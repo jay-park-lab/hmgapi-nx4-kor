@@ -50,7 +50,7 @@ if ko_on && [ "$_KO" != other ]; then
   if ko_umount; then echo "USB Wi-Fi 동글 드라이버($_KO)를 순정 자리에서 풂"
   else echo "USB Wi-Fi 동글 드라이버($_KO)를 순정 자리에서 풀지 못함(재부팅하면 풀림)"; fi
 fi
-rm -f $DONGLE $DONGLE.tmp
+rm -f $DONGLE $DONGLE.tmp "$HMGDATA/public/nx4-kor-diag.txt"
 modmsg=""
 # HMG-API를 먼저 지웠는가: hmgapid 명령도, 설치 기록(installed.txt, HMG-API 삭제가 지운다)도 없다.
 # 그때 HMG-API 삭제가 이 모드의 앱·서비스를 이미 내렸다(남은 모드 폴더·앱은 uninstall.sh가 지운다).

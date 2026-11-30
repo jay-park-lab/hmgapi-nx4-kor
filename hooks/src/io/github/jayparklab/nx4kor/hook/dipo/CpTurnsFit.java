@@ -483,14 +483,19 @@ final class CpTurnsFit implements CpTbt {
     }
 
     /** LaneGuidance (the build's applyLanes): up to 8 lanes as the cluster's 0xF1 frame */
-    public void lanes(Iap2NotiMsg msg) {
+    public void lanes(Iap2NotiMsg msg, LaneSession session) {
         Iap2NotiMsg.Iap2ObjGroup g = msg == null ? null : msg.getItemGroup();
-        if (g == null) return;
+        if (g == null) {
+            if (session != null) session.emptyGroup();
+            return;
+        }
+        int itemCount = g.getItemCnt();
+        if (session != null && itemCount == 0) session.emptyGroup();
         int[] status = new int[8], a = new int[8], b = new int[8], c = new int[8];
         int n = 0;
         Iap2NotiMsg.Iap2ObjGroup[] lanes = null;
         int index = -1;
-        for (int k = 0; k < g.getItemCnt(); k++) {
+        for (int k = 0; k < itemCount; k++) {
             Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
             if (it == null) continue;
             if (it.getItemParamType() == 13 && it.getItemId() == 2) lanes = it.getItemGroupArray();
@@ -521,6 +526,7 @@ final class CpTurnsFit implements CpTbt {
         }
         if (index >= 0) laneCounts.put(index, n);
         cluster.laneInfo(f);
+        if (session != null && itemCount > 0) session.output(index, n);
         hudShown = true;
         if (debug) {
             // 진단: 차로 안내(0x5204)를 받았는지와 그 번호·차로 수(숫자만, 같은 값이면 남기지 않음)
@@ -2179,7 +2185,10 @@ final class CpTurnsFit implements CpTbt {
                 switch (it.getItemParamType()) {
                     case 1: {
                         int[] v = n > 0 ? it.getItemIntArray() : null;
-                        if (item == 10) {
+                        if (item == 12 && v != null && v.length > 0) {
+                            linkedLane = v[0];
+                            hasLinked = true;
+                        } else if (item == 10) {
                             hasAngles = true;
                             if (v != null) {
                                 angles = new int[n];

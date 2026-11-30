@@ -46,6 +46,9 @@ public class ReportTest {
     }
 
     public static void main(String[] a) throws Exception {
+        check("진단은 같은 부팅의 경과 시간으로 이어 받음", Report.diagPending("boot1", "boot1", 250, 999, 750));
+        check("진단 시작·수집 시간 제한 경계", !Report.diagPending("boot1", "boot1", 250, 1000, 750));
+        check("이전 부팅의 진단 요청은 이어 받지 않음", !Report.diagPending("old", "new", 250, 999, 750));
         Report r = Report.parse(GOOD);
         check("상태 파일 해석", "NX4.KOR.0000.V039.001.260902".equals(r.get("product")) && r.yes("ap"));
 
@@ -249,16 +252,6 @@ public class ReportTest {
             hn.size() == 1 && "1".equals(hn.get(0)[0]) && "폰이 차 Wi-Fi에 연결됐지만 카플레이가 시작되지 않았습니다. 내비를 재부팅해 주세요.".equals(hn.get(0)[1]));
         check("  안내 문구에 SSID·비밀번호 같은 값이 들어갈 자리가 없음(코드만 읽음)",
             Report.hints(hb.replace("aa=\n", "aa=MyNet secret\n"), "boot-A", now).isEmpty());
-
-        // --- 진단 기록 확인 창(DiagActivity) ---
-        check("진단 답 파일은 '<id> <답>' 한 줄(usb/troubleShooter diag_ans가 첫 두 칸을 읽음), id 앞뒤 공백은 뺌",
-            "1700000000123 yes\n".equals(Report.diagLine(" 1700000000123\n", "yes")) && " shown\n".equals(Report.diagLine(null, "shown")));
-        check("  확인 창 문구: 1~2분·USB를 빼지 말 것·건너뛰어도 설치는 이어짐·기다리는 초, 버튼 [모으기]·[건너뛰기]",
-            Report.diagAsk(60).contains("1~2분") && Report.diagAsk(60).contains("USB를 빼지 마세요") && Report.diagAsk(60).contains("설치는 그대로 이어집니다")
-            && Report.diagAsk(45).contains("45초 안에 고르지 않으면 건너뜁니다") && "모으기".equals(Report.DIAG_YES) && "건너뛰기".equals(Report.DIAG_NO));
-        check("  설치기가 창을 기다리는 시각(until)이 지난 뒤 열린 창은 늦음(쓰지 않고 닫음), 그 시각까지·until 없음은 늦지 않음",
-            Report.diagLate(1700000016L, 1700000015L) && !Report.diagLate(1700000015L, 1700000015L)
-            && !Report.diagLate(1700000010L, 1700000015L) && !Report.diagLate(1700000016L, 0L));
 
         // --- [지금 재부팅] ---
         check("재부팅 요청 파일 내용은 '요청 id(부팅 뒤 밀리초) boot_id 부팅 뒤 초' 한 줄뿐(svc/lib.sh req_peek과 같은 꼴)",

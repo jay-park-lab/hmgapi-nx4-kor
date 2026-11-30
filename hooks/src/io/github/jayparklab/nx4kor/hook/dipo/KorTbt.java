@@ -210,6 +210,7 @@ public final class KorTbt {
 
             @Override
             public void onServiceDisconnected(ComponentName name) {
+                listener.queueLaneSessionEnd();
                 iap2 = null;
                 log("CarPlay (NX4 KOR): iAP2 server gone");
             }
@@ -285,7 +286,10 @@ public final class KorTbt {
 
     static void noteActive() {
         int t = gate.setActive(turns.active());
-        if (t < 0) log("CarPlay (NX4 KOR): guidance off: the official mod's cluster calls pass again");
+        if (t < 0) {
+            endLaneSession();
+            log("CarPlay (NX4 KOR): guidance off: the official mod's cluster calls pass again");
+        }
         else if (t > 0) log("CarPlay (NX4 KOR): guidance on: the official mod's cluster calls get ours");
     }
 
@@ -368,19 +372,43 @@ public final class KorTbt {
         }
     }
 
+    // Session boundaries and parse results run on the guidance handler in callback order.
+    static LaneSession laneSession;
+    static int nextSession;
+
+    static void endLaneSession() {
+        if (laneSession != null) laneSession.summary("end");
+        laneSession = null;
+    }
+
+    static LaneSession recordGuidanceCallback(int what, boolean missingBody) {
+        if (laneSession == null) laneSession = new LaneSession(++nextSession, KorTbt::log);
+        laneSession.callback(what == RG_LANES, missingBody);
+        return laneSession;
+    }
+
     /** this mod's iAP2 listener for route guidance: everything goes to CpTurnsFit on its thread */
     static final class Listener extends IIap2Listener.Stub {
+        private long laneArrivals;
+
+        synchronized void queueLaneSessionEnd() {
+            post(new Runnable() {
+                public void run() { endLaneSession(); }
+            });
+        }
+
         @Override
         public void connected(int component, String serial) {}
 
         @Override
-        public void disconnected(int component) {
+        public synchronized void disconnected(int component) {
             // as the official mod's listener: component 2 isn't a session.
             // (The official mod also skips its wireless bridge's own sessions; this mod can't see those.)
             if (component == 2) return;
             post(new Runnable() {
                 @Override
                 public void run() {
+                    endLaneSession();
                     turns.disconnected();
                     // the next connection's held calls get log lines of their own (PR #85 review 6)
                     gate.heldLogsReset();
@@ -389,12 +417,24 @@ public final class KorTbt {
         }
 
         @Override
-        public void notify(final int what, int a1, int a2, final Iap2NotiMsg msg) {
-            if ((what != RG_UPDATE && what != RG_MANEUVER && what != RG_LANES) || msg == null) return;
+        public synchronized void notify(final int what, int a1, int a2, final Iap2NotiMsg msg) {
+            if (what != RG_UPDATE && what != RG_MANEUVER && what != RG_LANES) return;
             // turned off in the HMG-API app: the official mod's turn-by-turn alone (its calls already pass).
             // What's missed meanwhile is asked for again when it's back on
             if (!mod.enabled()) {
                 wasOff = true;
+                return;
+            }
+            final boolean trace = turns.debug;
+            if (trace && what == RG_LANES) {
+                laneArrivals++;
+                if ((laneArrivals & (laneArrivals - 1)) == 0)
+                    log("CarPlay lane 122: listener received total=" + laneArrivals);
+            }
+            if (msg == null) {
+                if (trace) post(new Runnable() {
+                    public void run() { recordGuidanceCallback(what, true); }
+                });
                 return;
             }
             final long seq = gate.heard(SystemClock.elapsedRealtime());
@@ -421,9 +461,10 @@ public final class KorTbt {
             post(new Runnable() {
                 @Override
                 public void run() {
+                    LaneSession session = trace ? recordGuidanceCallback(what, false) : null;
                     if (what == RG_UPDATE) turns.routeGuidance(msg);
                     else if (what == RG_MANEUVER) turns.maneuver(msg);
-                    else turns.lanes(msg);
+                    else turns.lanes(msg, session);
                 }
             }, seq);
         }

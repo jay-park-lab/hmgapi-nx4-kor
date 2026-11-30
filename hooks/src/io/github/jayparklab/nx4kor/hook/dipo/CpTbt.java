@@ -16,7 +16,7 @@ interface CpTbt {
 
     void maneuver(Iap2NotiMsg msg);
 
-    void lanes(Iap2NotiMsg msg);
+    void lanes(Iap2NotiMsg msg, LaneSession session);
 
     void refresh();
 
