@@ -248,6 +248,7 @@ NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 셋입니다.
 | `docs/troubleshooting.md` | 차에서 설치하다 문제가 생길 때 |
 | `docs/emulator-test.md` | 에뮬레이터에서 관리 앱 테스트 |
 | `docs/qemu-dongle-test.md` | QEMU에서 USB Wi-Fi 동글 테스트(PC에 꽂은 동글로 우리 드라이버·패치) |
+| `docs/development.md` | 개발 기본 규칙(성능: 모든 로직은 성능 문제가 없을지 따져서 만들기) |
 | `docs/git-flow.md` | 브랜치 전략(Git Flow) |
 | [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues) | 정하지 않은 것(라벨 `결정 필요`), 차에서 확인할 일(`차 확인`), 릴리스 일(`릴리스`) |
 | `docs/release.md` | 태그로 도는 배포(GitHub Actions)와 배포 키 |
