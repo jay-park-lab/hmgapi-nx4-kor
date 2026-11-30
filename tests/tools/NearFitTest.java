@@ -313,6 +313,26 @@ public class NearFitTest {
         int[] w9 = nearAt(t9f, u9f, exit, 500);
         is(w9 != null && w9[3] == 70 && w9[4] == 700 && "in-d+same".equals(t9f.nearWhy),
                 "57 at 500 m, 4 s and 100 m after 54's 600 m: the same spot, D stays 700 (54's first distance), bar 70 (a new turn: D 500, bar 90)");
+        // boundary (PR #125 review 3): nearAt moves the fake clock 1 s per call, so 1 s after 54 at 700 m the allowed fall is
+        // SAME_SPOT_M 20 + SAME_SPOT_MPS 40 = 60 m: a fall of exactly 60 m is the same spot, 61 m is a new turn
+        CpTurnsFit t9g = new CpTurnsFit(null, null, null);
+        t9g.farBig = true;
+        t9g.clock = 1000L;
+        CpTurnsFit.Update u9g = new CpTurnsFit.Update(0, null);
+        u9g.list = new int[] { 54 };
+        nearAt(t9g, u9g, exit, 700);
+        u9g.list = new int[] { 57 };
+        int[] q9 = nearAt(t9g, u9g, exit, 640);
+        is(q9 != null && q9[4] == 700 && t9g.nearWhy.endsWith("+same"), "57 at 640 m, 1 s and exactly 60 m after 54's 700 m: the same spot, D stays 700");
+        CpTurnsFit t9h = new CpTurnsFit(null, null, null);
+        t9h.farBig = true;
+        t9h.clock = 1000L;
+        CpTurnsFit.Update u9h = new CpTurnsFit.Update(0, null);
+        u9h.list = new int[] { 54 };
+        nearAt(t9h, u9h, exit, 700);
+        u9h.list = new int[] { 57 };
+        int[] q9b = nearAt(t9h, u9h, exit, 639);
+        is(q9b != null && q9b[4] == 639 && !t9h.nearWhy.endsWith("+same"), "57 at 639 m, 1 s and 61 m after 54's 700 m: a new turn, D 639");
         // not the same spot: the new number's distance grew (the next real turn), or fell more than the car could drive, or another kind
         CpTurnsFit t9b = new CpTurnsFit(null, null, null);
         t9b.farBig = true;

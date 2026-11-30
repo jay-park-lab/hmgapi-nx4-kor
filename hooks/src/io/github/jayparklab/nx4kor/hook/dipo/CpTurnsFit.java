@@ -229,7 +229,7 @@ final class CpTurnsFit implements CpTbt {
      */
     // NX4 KOR: 300 here, not KP's 1200 (with kor_tbt_log on, HMG-API's Logs tab shows only the last 64 KB, PR #74)
     static final int DIAG_LOGS_MAX = 300;
-    /** 마지막 near() 판정의 이유(진단 줄용): in-d(D 안, 곧 회전), hold(D와 D + NEAR_EXIT_MARGIN 사이에서 곧 회전 유지, 1.7.3), no-dist, stale-dist(새 회전인데 이번 갱신에 거리 없음), put-off(새 회전의 거리를 앞 회전의 값으로 보고 미룸, 2.4.4 후보), jump-hold(같은 회전에서 거리가 뛰어 한 번 붙잡음, 2.4.4 후보), type(큰 그림 없는 종류), far, far-big(farBig: D 밖도 큰 그림, NX4 KOR #89) */
+    /** 마지막 near() 판정의 이유(진단 줄용): 끝에 +same이 붙은 in-d+same·hold+same·far-big+same은 같은 출구를 새 번호로 다시 받아 같은 자리로 이어 간 것(NX4 KOR #108, sameSpot). in-d(D 안, 곧 회전), hold(D와 D + NEAR_EXIT_MARGIN 사이에서 곧 회전 유지, 1.7.3), no-dist, stale-dist(새 회전인데 이번 갱신에 거리 없음), put-off(새 회전의 거리를 앞 회전의 값으로 보고 미룸, 2.4.4 후보), jump-hold(같은 회전에서 거리가 뛰어 한 번 붙잡음, 2.4.4 후보), type(큰 그림 없는 종류), far, far-big(farBig: D 밖도 큰 그림, NX4 KOR #89) */
     String nearWhy = "";
     /**
      * NX4 KOR (#89, owner's decision 2026-11-27): no far-turn icon card. A turn past D gets the near-turn picture with the bar
@@ -1246,7 +1246,8 @@ final class CpTurnsFit implements CpTbt {
             nearWhy = sameSpot ? "far-big+same" : "far-big";
             return picture(x, disp, BAR_FULL, d);
         }
-        nearWhy = (remain > d ? "hold" : "in-d") + (sameSpot ? "+same" : "");
+        // constant strings, no concatenation: this runs on every update inside a near turn (docs/development.md)
+        nearWhy = remain > d ? (sameSpot ? "hold+same" : "hold") : (sameSpot ? "in-d+same" : "in-d");
         u.nearOn = true;
         return picture(x, disp, bar(remain, d), d);
     }
@@ -2018,7 +2019,11 @@ final class CpTurnsFit implements CpTbt {
          * 경로가 새로 시작되면 -1: 앞 경로의 거리와 견주지 않는다
          */
         int nearPrevLast = -1;
-        /** nearPrevLast를 받아들인 때(ms, now()). 같은 자리 판단(SAME_SPOT_M)이 그사이 달린 거리를 셈하는 데 쓴다(NX4 KOR #108) */
+        /**
+         * nearPrevLast를 판단한 때(ms, now()). 같은 자리 판단(SAME_SPOT_M)이 그사이 달린 거리를 셈하는 데 쓴다(NX4 KOR #108).
+         * 1초 타이머 refresh()가 같은 Update로 다시 판단해도 갱신되므로 폰이 값을 준 때가 아니라 마지막 판단 때다: 허용 거리가
+         * 실제 경과보다 작게 잡히는 쪽(덜 이어 붙이는 쪽)으로만 틀어진다
+         */
         long nearPrevAt;
         /** 2.4.4 후보: 처음 거리 판단을 한 번 미룬 회전(같은 회전은 다시 미루지 않음, 경로가 새로 시작되면 비움) */
         String nearPutOff;

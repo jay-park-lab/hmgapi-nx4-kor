@@ -47,7 +47,14 @@
 
 ## 브랜치 (Git Flow, 반드시 지킴)
 
-[`docs/git-flow.md`](docs/git-flow.md)의 규칙을 따릅니다(작업은 워크트리에서 `origin/develop`으로 시작, `main`·`develop`에 직접 커밋하지 않음, 커밋·푸시·PR·태그는 사용자가 시킬 때만).
+[`docs/git-flow.md`](docs/git-flow.md)의 규칙을 따릅니다. 어기면 피해가 큰 것만 여기에 한 줄씩 적습니다.
+
+- **작업은 워크트리에서 시작합니다:** `git fetch origin`, `git worktree add --no-track -b feature/<주제> .claude/worktrees/<주제> origin/develop` 뒤 `EnterWorktree`의 **`path`**로 들어갑니다(`name`으로 만들지 않습니다: `main`에서 규칙에 맞지 않는 브랜치가 생김). 메인 체크아웃은 `develop`에 두고 고치지 않습니다.
+- **새 작업 브랜치는 늘 `origin/develop`에서 시작합니다**(예외는 `hotfix/`의 `origin/main`뿐). `release/<판>`에서 시작하는 `feature/`는 만들지 않습니다.
+- `main`·`develop`에 직접 커밋·푸시하지 않습니다. PR의 `--base`는 `feature/` → `develop`, `release/`·`hotfix/` → `main`과 `develop`입니다.
+- **판 번호**(`mod/mod.json` `version`, `app/AndroidManifest.xml` `versionName`·`versionCode`)는 `release/`·`hotfix/`에서만 바꿉니다. 베타는 `-beta.<n>`을 붙이고, `versionCode`는 지금까지 낸 묶음(`v2.*` 태그) 중 가장 큰 값보다 1 크게 합니다.
+- 로컬 `develop`·`main`·`release/*`를 `git fetch origin <브랜치>:<브랜치>`로 옮기지 않습니다(다른 트리에 열린 브랜치면 그 트리가 어긋납니다).
+- 커밋·푸시·PR·태그는 사용자가 시킬 때만 합니다.
 
 ## 저장소 밖 경로
 
