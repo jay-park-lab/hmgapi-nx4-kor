@@ -118,6 +118,9 @@ GitHub 작업은 `gh` 와 `gh api` 로 한다(github.com). 아래 `<R>` 은 `jay
    - 비교를 마치면 0 의 기록 폴더도 지운다.
 3. **판단** — 다음을 본다.
    - 정확성: 버그, 경계 조건, 오류 처리, 회귀
+   - 성능(`docs/development.md`): 반복해서 도는 곳(폰 갱신마다·1초마다·부팅·상주 루프·앱 화면 갱신)에 불필요한 할당(문자열 이어 붙이기·새
+     객체), 셸의 불필요한 프로세스 띄우기, 큰 파일 통째로 읽기, 락 안의 느린 일·동기 Binder 호출, 상한 없는 루프·폴링, 로그 폭주가 없는지.
+     PR 본문의 성능 한 줄이 실제 코드와 맞는지도 본다
    - 차에서 도는 스크립트(`mod/svc`, `mod/bin`, `mod/scripts`, `usb/troubleShooter`): 차의 셸은 mksh 다. bash 전용
      문법이 없는지, busybox 가 없을 때, root 권한·경로(`/data/...`)·부팅 단계 시점, 실패했을 때 차를 원래대로 두는지
    - HMG-API 모드: `mod/mod.json`(차종 제한 NX4·NX4HEV KOR 260902, `hmgapi` 최소 판, `conflicts`, 훅 지점),
