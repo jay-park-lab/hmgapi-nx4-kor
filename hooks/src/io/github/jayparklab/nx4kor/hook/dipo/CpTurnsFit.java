@@ -30,6 +30,10 @@ package io.github.jayparklab.nx4kor.hook.dipo;
 //   hysteresis and the largest D base seen (Update.nearBase), so the gauge doesn't refill; staysNear uses that base too.
 //   With farBig, a turn with no distance yet (for NO_DIST_PICTURE_MS from the first such update: a guidance start) and
 //   a put-off with nothing shown yet get the turn's picture with the bar full, not the icon card.
+// Modified by NX4 KOR, 2026-11-30 (#108, 2.2.0-beta.5 car): the phone also sends the same exit again under a new number
+//   (54 -> 57 -> 60, same kind, the first distance is the old number's last). A new number of the same kind whose distance did
+//   not grow (it fell by no more than the car can drive since the last update, SAME_SPOT_M, SAME_SPOT_MPS) is the same spot:
+//   first distance, D base and hysteresis go on, so the gauge doesn't refill (the diag line's reason ends in "+same").
 // Modified by Korea Projection (StopDragon/HMG-API, branch korea-build), 2026-11-07:
 //   - an icon for every maneuver (angle bands, then the type alone, then the blank icon 8);
 //     turn() no longer stops before the distance, HUD and trip when the exact table has none
@@ -225,7 +229,7 @@ final class CpTurnsFit implements CpTbt {
      */
     // NX4 KOR: 300 here, not KP's 1200 (with kor_tbt_log on, HMG-API's Logs tab shows only the last 64 KB, PR #74)
     static final int DIAG_LOGS_MAX = 300;
-    /** 마지막 near() 판정의 이유(진단 줄용): in-d(D 안, 곧 회전), hold(D와 D + NEAR_EXIT_MARGIN 사이에서 곧 회전 유지, 1.7.3), no-dist, stale-dist(새 회전인데 이번 갱신에 거리 없음), put-off(새 회전의 거리를 앞 회전의 값으로 보고 미룸, 2.4.4 후보), jump-hold(같은 회전에서 거리가 뛰어 한 번 붙잡음, 2.4.4 후보), type(큰 그림 없는 종류), far, far-big(farBig: D 밖도 큰 그림, NX4 KOR #89) */
+    /** 마지막 near() 판정의 이유(진단 줄용): 끝에 +same이 붙은 in-d+same·hold+same·far-big+same은 같은 출구를 새 번호로 다시 받아 같은 자리로 이어 간 것(NX4 KOR #108, sameSpot). in-d(D 안, 곧 회전), hold(D와 D + NEAR_EXIT_MARGIN 사이에서 곧 회전 유지, 1.7.3), no-dist, stale-dist(새 회전인데 이번 갱신에 거리 없음), put-off(새 회전의 거리를 앞 회전의 값으로 보고 미룸, 2.4.4 후보), jump-hold(같은 회전에서 거리가 뛰어 한 번 붙잡음, 2.4.4 후보), type(큰 그림 없는 종류), far, far-big(farBig: D 밖도 큰 그림, NX4 KOR #89) */
     String nearWhy = "";
     /**
      * NX4 KOR (#89, owner's decision 2026-11-27): no far-turn icon card. A turn past D gets the near-turn picture with the bar
@@ -282,6 +286,13 @@ final class CpTurnsFit implements CpTbt {
      * 같은 꼴 연속 회전 규칙과 같은 값이다. GPS 흔들림(약 10~20m)은 걸리지 않는다
      */
     static final int NEAR_PASS_RISE = 20, NEAR_NEW_TURN_JUMP = 100;
+    /**
+     * NX4 KOR (#108, 2026-11-30): 새 회전 번호의 첫 거리가 앞 번호의 마지막 거리보다 늘지 않았고, 줄어든 만큼이 그사이 달릴 수 있는
+     * 거리(SAME_SPOT_M + 초당 SAME_SPOT_MPS m x 앞 값을 받은 뒤 흐른 초) 이내이고 종류가 같으면 같은 자리의 이어짐이다. 폰이 같은
+     * 출구를 번호만 바꿔 다시 보낸다(11-28 기록 54 → 57 → 60: 620 → 620 → 538, 57의 101 m에서 60의 22 m까지는 4초). 초당 40 m는
+     * 시속 144 km, 20 m는 GPS 흔들림 여유
+     */
+    static final int SAME_SPOT_M = 20, SAME_SPOT_MPS = 40;
     /**
      * 3차 리뷰 중간 2: 앞 값으로 보고 미룬 회전을 폰의 새 item 10 없이 받아들이기까지 기다리는 시간(ms).
      * 네이버 지도의 실제 거리는 미룬 뒤 약 1초에 왔다(이슈 76번 로그 0.93~0.98초). Dipo의 1초 타이머 refresh()는 마지막 전송 뒤
@@ -1189,17 +1200,25 @@ final class CpTurnsFit implements CpTbt {
             nearWhy = "jump-hold";
             return null;
         }
-        if (turnChanged) u.nearOn = false;   // 다른 회전: 히스테리시스는 새로 시작(N-3). 종류만 바뀐 같은 회전은 이어 감(#108)
+        // NX4 KOR (#108, 2026-11-30, 2.2.0-beta.5 car): the phone sends the same exit again under a new number (54 -> 57 -> 60, the
+        // kind stays 23) and the new number's first distance is the old one's last (620 -> 620, then 538). It is the same spot, not a
+        // new turn: its first distance, D base and hysteresis go on, so the gauge doesn't refill at 620 m. Same kind, and the distance
+        // didn't grow (it shrinks by what the car drove since the last update)
+        boolean sameSpot = turnChanged && u.nearKey != null && u.nearType == x.type && u.nearPrevLast >= 0
+                && remain <= u.nearPrevLast
+                && u.nearPrevLast - remain <= SAME_SPOT_M + SAME_SPOT_MPS * ((now() - u.nearPrevAt) / 1000L);
+        if (turnChanged && !sameSpot) u.nearOn = false;   // 다른 회전: 히스테리시스는 새로 시작(N-3). 종류만 바뀐 같은 회전·같은 자리는 이어 감(#108)
         // 받아들였다: 미루기 상태를 비운다(4차 리뷰 낮음 2). 다른 회전(앞 회전으로 돌아감 등)을 받아들여도 비운다: 남겨 두면 나중에 미룬
         // 회전이 item 10 없이 오면 2초 한도로 그때의 묵은 값을 받는다(5차 리뷰 낮음 3)
         u.nearPutOff = null;
         // NX4 KOR (#108): the kind's D base, the largest seen on this turn (an exit's 1050 m stays when the kind becomes a fork)
         int base = expressway(x.type) ? D_EXPRESSWAY : D_GENERAL;
-        if (turnChanged || remain > u.nearFirst) {
+        if ((turnChanged && !sameSpot) || remain > u.nearFirst) {
             u.nearFirst = remain;
         }
-        u.nearBase = turnChanged ? base : Math.max(u.nearBase, base);
+        u.nearBase = turnChanged && !sameSpot ? base : Math.max(u.nearBase, base);
         u.nearKey = key;
+        u.nearType = x.type;
         // 같은 회전에서 앞 값보다 늘어난 값을 받아들였다(붙잡았던 뛴 값이거나 문턱 아래로 조금 늚, 3차 리뷰 중간 1): 그 값은 다음 회전의
         // 거리가 먼저 온 것일 수 있다(카카오내비 순서, 다음 회전이 가까우면 오름이 20m 이하). 다음 회전이 이 값 이하로 와도 미루지 않는다.
         // 네이버 지도의 묵은 값은 앞 값과 같아(늘지 않음) 그대로 미룬다
@@ -1209,6 +1228,7 @@ final class CpTurnsFit implements CpTbt {
             if (u.nearLastJump) u.nearRiseAt = now();
         }
         u.nearPrevLast = remain;
+        u.nearPrevAt = now();
         // 소유자 결정 2026-11-09: 차로 안내 조건을 뺐다(카카오내비는 카플레이로 차로 안내를 보내지 않음). D 안의 회전이면 곧 회전
         int[] disp = nearDisplay(x.type, x.side, x.junction, x.exit, icon);
         nearWhy = "type";
@@ -1223,10 +1243,11 @@ final class CpTurnsFit implements CpTbt {
             u.nearOn = false;
             if (!farBig) return null;
             // NX4 KOR (#89): past D, the same picture with the bar full; it shrinks from D (nearOn stays the hysteresis)
-            nearWhy = "far-big";
+            nearWhy = sameSpot ? "far-big+same" : "far-big";
             return picture(x, disp, BAR_FULL, d);
         }
-        nearWhy = remain > d ? "hold" : "in-d";
+        // constant strings, no concatenation: this runs on every update inside a near turn (docs/development.md)
+        nearWhy = remain > d ? (sameSpot ? "hold+same" : "hold") : (sameSpot ? "in-d+same" : "in-d");
         u.nearOn = true;
         return picture(x, disp, bar(remain, d), d);
     }
@@ -1984,6 +2005,8 @@ final class CpTurnsFit implements CpTbt {
         boolean distNextSeen;
         /** 이 구성요소의 곧 회전 판단 상태: 지금 회전의 열쇠(구성요소·번호·종류)와 처음 거리(m, D 계산) */
         String nearKey;
+        /** nearKey 회전의 종류(Maneuver.type). 같은 자리 판단(NX4 KOR #108)이 갱신마다 문자열을 만들지 않고 정수로 견주려고 따로 둔다 */
+        int nearType = -1;
         int nearFirst;
         /** NX4 KOR (#108): this turn's D base (600 or 1050 m), the largest of the kinds seen on the same turn number */
         int nearBase = D_GENERAL;
@@ -1996,6 +2019,12 @@ final class CpTurnsFit implements CpTbt {
          * 경로가 새로 시작되면 -1: 앞 경로의 거리와 견주지 않는다
          */
         int nearPrevLast = -1;
+        /**
+         * nearPrevLast를 판단한 때(ms, now()). 같은 자리 판단(SAME_SPOT_M)이 그사이 달린 거리를 셈하는 데 쓴다(NX4 KOR #108).
+         * 1초 타이머 refresh()가 같은 Update로 다시 판단해도 갱신되므로 폰이 값을 준 때가 아니라 마지막 판단 때다: 허용 거리가
+         * 실제 경과보다 작게 잡히는 쪽(덜 이어 붙이는 쪽)으로만 틀어진다
+         */
+        long nearPrevAt;
         /** 2.4.4 후보: 처음 거리 판단을 한 번 미룬 회전(같은 회전은 다시 미루지 않음, 경로가 새로 시작되면 비움) */
         String nearPutOff;
         /** nearPutOff를 미룬 때(ms, now()). PUT_OFF_MAX_MS가 지나면 새 item 10 없이도 받아들인다 */
@@ -2009,6 +2038,7 @@ final class CpTurnsFit implements CpTbt {
 
         void nearForget() {
             nearKey = null;
+            nearType = -1;
             nearOn = false;
             nearPrevLast = -1;
             nearPutOff = null;

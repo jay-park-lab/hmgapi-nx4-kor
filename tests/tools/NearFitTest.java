@@ -265,6 +265,115 @@ public class NearFitTest {
         is(nearAt(t8s, u8s, keep, 800) == null && t8s.nearHeld && "jump-hold".equals(t8s.nearWhy),
                 "farBig off, keep right 14 (was exit 23) jumps 550 -> 800 m: held once, D 1050 from nearBase");
 
+        // #108 (2026-11-30, 2.2.0-beta.5 car, 11-28 log): the phone sends the same exit under a new number and its first distance is
+        // the old number's last: 54 at 620 m, then 57 at 620 m (held once as put-off), then 538 m. Same spot: the gauge goes on
+        CpTurnsFit t9 = new CpTurnsFit(null, null, null);
+        t9.farBig = true;
+        t9.shown = true;
+        t9.clock = 1000L;
+        CpTurnsFit.Update u9 = new CpTurnsFit.Update(0, null);
+        u9.list = new int[] { 54 };
+        int[] f9 = nearAt(t9, u9, exit, 2474);
+        is(f9 != null && f9[3] == 90 && "far-big".equals(t9.nearWhy), "exit 54 first seen at 2474 m: far-big, bar 90");
+        int[] g9 = nearAt(t9, u9, exit, 1034);
+        is(g9 != null && g9[3] == 90 && g9[4] == 1050, "exit 54 at 1034 m: in D 1050, bar 90");
+        int[] a9 = nearAt(t9, u9, exit, 620);
+        is(a9 != null && a9[3] == 50 && a9[4] == 1050, "exit 54 at 620 m: bar 50");
+        u9.list = new int[] { 57 };
+        is(nearAt(t9, u9, exit, 620) == null && "put-off".equals(t9.nearWhy), "the same exit as 57 at 620 m: held once (put-off)");
+        int[] b9 = nearAt(t9, u9, exit, 620);
+        is(b9 != null && b9[3] == 50 && b9[4] == 1050 && "in-d+same".equals(t9.nearWhy),
+                "57 at 620 m accepted as the same spot: bar stays 50, D 1050 (before: refilled to 90, D 620)");
+        int[] c9 = nearAt(t9, u9, exit, 538);
+        is(c9 != null && c9[3] == 50 && c9[4] == 1050 && "in-d".equals(t9.nearWhy), "57 at 538 m: bar 50, D 1050");
+        int[] d9 = nearAt(t9, u9, exit, 485);
+        is(d9 != null && d9[3] == 40, "57 at 485 m: bar 40");
+        nearAt(t9, u9, exit, 180);
+        int[] e9 = nearAt(t9, u9, exit, 101);
+        is(e9 != null && e9[3] == 10, "57 at 101 m: bar 10");
+        // 57 goes on to 22 m (the log shows a line only when the bar changes), then number 60 arrives at 22 m: put-off once, then the
+        // same spot, bar 10, not a new turn at D 30 (bar 70)
+        t9.clock += 3000L;
+        nearAt(t9, u9, exit, 22);
+        u9.list = new int[] { 60 };
+        is(nearAt(t9, u9, exit, 22) == null && "put-off".equals(t9.nearWhy), "60 at 22 m: held once (put-off)");
+        int[] h9 = nearAt(t9, u9, exit, 22);
+        is(h9 != null && h9[3] == 10 && h9[4] == 1050 && "in-d+same".equals(t9.nearWhy), "60 at 22 m: the same spot, bar 10, D 1050 (before: bar 70, D 30)");
+        // a new number whose distance is lower than the last by what the car drove in 4 s (no equal value, so no put-off): same spot
+        CpTurnsFit t9f = new CpTurnsFit(null, null, null);
+        t9f.farBig = true;
+        t9f.shown = true;
+        t9f.clock = 1000L;
+        CpTurnsFit.Update u9f = new CpTurnsFit.Update(0, null);
+        u9f.list = new int[] { 54 };
+        nearAt(t9f, u9f, exit, 700);
+        nearAt(t9f, u9f, exit, 600);
+        t9f.clock += 3000L;
+        u9f.list = new int[] { 57 };
+        int[] w9 = nearAt(t9f, u9f, exit, 500);
+        is(w9 != null && w9[3] == 70 && w9[4] == 700 && "in-d+same".equals(t9f.nearWhy),
+                "57 at 500 m, 4 s and 100 m after 54's 600 m: the same spot, D stays 700 (54's first distance), bar 70 (a new turn: D 500, bar 90)");
+        // boundary (PR #125 review 3): nearAt moves the fake clock 1 s per call, so 1 s after 54 at 700 m the allowed fall is
+        // SAME_SPOT_M 20 + SAME_SPOT_MPS 40 = 60 m: a fall of exactly 60 m is the same spot, 61 m is a new turn
+        CpTurnsFit t9g = new CpTurnsFit(null, null, null);
+        t9g.farBig = true;
+        t9g.clock = 1000L;
+        CpTurnsFit.Update u9g = new CpTurnsFit.Update(0, null);
+        u9g.list = new int[] { 54 };
+        nearAt(t9g, u9g, exit, 700);
+        u9g.list = new int[] { 57 };
+        int[] q9 = nearAt(t9g, u9g, exit, 640);
+        is(q9 != null && q9[4] == 700 && t9g.nearWhy.endsWith("+same"), "57 at 640 m, 1 s and exactly 60 m after 54's 700 m: the same spot, D stays 700");
+        CpTurnsFit t9h = new CpTurnsFit(null, null, null);
+        t9h.farBig = true;
+        t9h.clock = 1000L;
+        CpTurnsFit.Update u9h = new CpTurnsFit.Update(0, null);
+        u9h.list = new int[] { 54 };
+        nearAt(t9h, u9h, exit, 700);
+        u9h.list = new int[] { 57 };
+        int[] q9b = nearAt(t9h, u9h, exit, 639);
+        is(q9b != null && q9b[4] == 639 && !t9h.nearWhy.endsWith("+same"), "57 at 639 m, 1 s and 61 m after 54's 700 m: a new turn, D 639");
+        // not the same spot: the new number's distance grew (the next real turn), or fell more than the car could drive, or another kind
+        CpTurnsFit t9b = new CpTurnsFit(null, null, null);
+        t9b.farBig = true;
+        t9b.shown = true;
+        t9b.clock = 1000L;
+        CpTurnsFit.Update u9b = new CpTurnsFit.Update(0, null);
+        u9b.list = new int[] { 54 };
+        nearAt(t9b, u9b, exit, 700);
+        u9b.list = new int[] { 57 };
+        nearAt(t9b, u9b, exit, 700);
+        int[] n9 = nearAt(t9b, u9b, exit, 400);
+        is(n9 != null && n9[3] == 90 && n9[4] == 400 && !"in-d+same".equals(t9b.nearWhy),
+                "put-off at 700, then 57 at 400 m (300 m closer in 2 s, more than a car drives): a new turn, D 400, bar 90");
+        CpTurnsFit t9c = new CpTurnsFit(null, null, null);
+        t9c.farBig = true;
+        t9c.clock = 1000L;
+        CpTurnsFit.Update u9c = new CpTurnsFit.Update(0, null);
+        u9c.list = new int[] { 54 };
+        nearAt(t9c, u9c, exit, 700);
+        u9c.list = new int[] { 57 };
+        int[] r9 = nearAt(t9c, u9c, exit, 900);
+        is(r9 != null && r9[3] == 90 && r9[4] == 900 && !"in-d+same".equals(t9c.nearWhy), "new number with a bigger distance (900 after 700): a new turn, D 900, bar 90");
+        CpTurnsFit t9d = new CpTurnsFit(null, null, null);
+        t9d.farBig = true;
+        t9d.clock = 1000L;
+        CpTurnsFit.Update u9d = new CpTurnsFit.Update(0, null);
+        u9d.list = new int[] { 54 };
+        nearAt(t9d, u9d, exit, 700);
+        u9d.list = new int[] { 57 };
+        int[] s9 = nearAt(t9d, u9d, exit, 300);
+        is(s9 != null && s9[3] == 90 && s9[4] == 300 && !"in-d+same".equals(t9d.nearWhy), "new number 400 m closer in 1 s (more than a car drives): a new turn, D 300, bar 90");
+        CpTurnsFit t9e = new CpTurnsFit(null, null, null);
+        t9e.farBig = true;
+        t9e.clock = 1000L;
+        CpTurnsFit.Update u9e = new CpTurnsFit.Update(0, null);
+        u9e.list = new int[] { 54 };
+        nearAt(t9e, u9e, exit, 700);
+        u9e.list = new int[] { 57 };
+        int[] y9 = nearAt(t9e, u9e, turn, 690);
+        is(y9 != null && y9[3] == 90 && y9[4] == 600 && !"in-d+same".equals(t9e.nearWhy), "new number of another kind (left 1) at 690 m: a new turn, its own D 600, bar 90");
+
         System.out.println(n + " cases");
         System.out.println("ok");
     }
