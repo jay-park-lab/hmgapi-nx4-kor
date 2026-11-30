@@ -345,6 +345,11 @@ E
 printf '#!/bin/sh\ncommand -v "$1" >/dev/null 2>&1 || exit 127\nexec "$@"\n' > $T/bin/bb
 chmod +x $T/bin/*
 P0=$T/bin:/usr/bin:/bin:/usr/sbin:/sbin
+# The car's toolbox mv takes no options: "mv -f a b" fails with "failed on '-f' - No such file or directory" and moves nothing
+# (2.2.0-beta.5, #121). diag.sh runs in front of this shim, so a bare mv with an option fails the test the way it fails on the car.
+mkdir -p $T/tb
+printf '#!/bin/sh\ncase "$1" in -*) echo "failed on '"'"'$1'"'"' - No such file or directory" >&2; exit 1 ;; esac\nexec /bin/mv "$@"\n' > $T/tb/mv
+chmod +x $T/tb/mv
 echo test-boot-id > $T/bootid
 echo "100.00 50.00" > $T/uptime
 
@@ -823,6 +828,10 @@ for f in idVendor:0bda idProduct:b812 speed:480 bMaxPower:500mA bDeviceClass:00 
 for f in idVendor:1d6b idProduct:0002 speed:480; do echo ${f#*:} > $R/sys/bus/usb/devices/usb1/${f%%:*}; done
 echo MACX > $R/sys/class/net/wlan0/address
 STOP_SUBMIT='<4>[  501.006700] rtl8831bu: role-stop role=0 stage=submit phl=12 usb=0 removing=1 surprise=1 unloading=0 disp=63'
+# 커널 오류와 그 호출 스택(#122): 이 줄들은 USB·Wi-Fi 낱말이 없어도 남아야 한다
+KOOPS1='<0>[  502.100000] Unable to handle kernel NULL pointer dereference at virtual address 00000010'
+KOOPS2='<0>[  502.100100] PC is at nx4_log_role_stop_failure+0x20/0x90 [bcmdhd]'
+KOOPS3='<4>[  502.100200] [<c0123456>] (rtw_phl_wifi_role_stop+0x30/0x90 [bcmdhd]) from [<c0234567>] (khubd+0x10/0x20)'
 STOP_COMPLETE='<4>[  520.790100] rtl8831bu: role-stop role=0 stage=completion phl=8 usb=7 removing=1 surprise=0 unloading=1 disp=31'
 # MAC이 든 줄(순정 bcmdhd, Realtek, 대시 꼴)은 빠져야 한다(PR #66 리뷰 1)
 printf '%s\n' "<6>[   30.1] usb 1-1: new high-speed USB device number 2 using ehci-tcc" "<6>[   30.2] usb 1-1: SerialNumber: SERIALX" "<6>[   31.0] hmgapi-hook: something else" \
@@ -830,13 +839,14 @@ printf '%s\n' "<6>[   30.1] usb 1-1: new high-speed USB device number 2 using eh
   "<4>[   34.0] wlan0: link up 00-e0-4c-dd-ee-ff" "<4>[   35.0] RTW: rtw_ndev_init(wlan0) if1" \
   "$STOP_SUBMIT" "$STOP_COMPLETE" "<4>[   36.0] rtl88x2bu: hwaddr 00e04c445566" "<4>[   37.0] rtl88x2bu: probe 00E04C778899 done" \
   '<5>[   38.0] type=1400 audit(1795680663.510:42): avc: denied { module_load } for pid=245 comm="hmgapid" scontext=u:r:init:s0 tcontext=u:object_r:system_file:s0 tclass=system' \
-  '<5>[   38.1] type=1400 audit(1795680663.520:43): avc: denied { read } for pid=777 comm="com.example.app" laddr=00:e0:4c:aa:bb:cc tclass=file' > $T/ddmesg
+  '<5>[   38.1] type=1400 audit(1795680663.520:43): avc: denied { read } for pid=777 comm="com.example.app" laddr=00:e0:4c:aa:bb:cc tclass=file' \
+  "$KOOPS1" "$KOOPS2" "$KOOPS3" "<4>[   40.4] oops frame with MAC phl_x 00:e0:4c:12:34:56 dropped" "<6>[   41.0] mmc0: unrelated card line" > $T/ddmesg
 collect_usb() {
   mkdir -p "$R/data/data/io.github.jayparklab.nx4kor/files" "$HD/public" "$R/proc"
   echo 123 > "$R/data/data/io.github.jayparklab.nx4kor/files/diag.req"
   echo "test $U vfat rw 0 0" > "$R/proc/mounts"
   : > "$T/calls"
-  env $TSX PATH=$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$U" BOOT_ID=$T/bootid sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
+  env $TSX PATH=$T/tb:$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$U" BOOT_ID=$T/bootid sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
   echo $? > "$T/ts.rc"
 }
 # 이 회는 진단 기록만 본다. backup이 있어 설치기가 2.0.x 되돌리기 길을 타지 않게 legacy-2.0을 치워(가드에서 아무것도 바꾸지 않고 멈춤)
@@ -867,6 +877,8 @@ check "관리 앱 진단 수집(동글 준비): USB 장치(ID·속도·전력·�
   'grep -q "^1-1 0bda:b812 speed=480 maxpower=500mA class=00 manufacturer=Realtek product=802.11ac_NIC$" $DG/usb.txt && grep -q "^usb1 1d6b:0002 " $DG/usb.txt && grep -q "1-1" $DG/usb-ls.txt && grep -qx "== rtl88x2bu" $DG/usb-drivers.txt && grep -qx "1-1:1.0" $DG/usb-drivers.txt && grep -q "wlan0" $DG/net-ls.txt && grep -q "new high-speed USB device" $DG/dmesg-usb-wifi.txt && grep -q "rtw_ndev_init(wlan0)" $DG/dmesg-usb-wifi.txt && ! grep -q "hmgapi-hook" $DG/dmesg-usb-wifi.txt && ! grep -rqi -e SERIALX -e MACX -e 11:22:33 -e aa:bb:cc -e dd-ee-ff -e 445566 -e 778899 $K/diag && grep -q "동글 준비 정보를 모음" $T/diag.log' || cat $DG/usb.txt $DG/dmesg-usb-wifi.txt
 check "#117 진단 USB에 역할 정지 제출·완료 실패와 분리·언로드 상태가 보존됨" \
   'grep -Fxq "$STOP_SUBMIT" "$DG/dmesg-usb-wifi.txt" && grep -Fxq "$STOP_COMPLETE" "$DG/dmesg-usb-wifi.txt"'
+check "진단 USB에 커널 오류(Unable to handle·PC is at)와 호출 스택(bcmdhd 모듈·khubd)이 남고, MAC이 든 줄과 관계없는 줄은 빠짐(#122)" \
+  'grep -Fxq "$KOOPS1" "$DG/dmesg-usb-wifi.txt" && grep -Fxq "$KOOPS2" "$DG/dmesg-usb-wifi.txt" && grep -Fxq "$KOOPS3" "$DG/dmesg-usb-wifi.txt" && ! grep -q "oops frame with MAC" "$DG/dmesg-usb-wifi.txt" && ! grep -q "mmc0: unrelated" "$DG/dmesg-usb-wifi.txt"'
 check "관리 앱 진단 수집(동글 준비, #80): mount.txt에 SELinux(getenforce·enforce), init·설치기·system_server의 ppid·시작 시각·mount 이름공간·SELinux 도메인, 그 /·/system·/data mountinfo 줄(전파 표시)" \
   'grep -qx "selinux_getenforce: Permissive" $DG/mount.txt && grep -qx "selinux_enforce: 0" $DG/mount.txt && grep -qxF "proc init: pid=1 comm=init ppid=0 start=0.0s ns=mnt:[4026531840] se=u:r:init:s0" $DG/mount.txt && grep -qxF "proc self: pid=self comm=sh ppid=1 start=999.0s ns=mnt:[4026531840] se=?" $DG/mount.txt && grep -qxF "proc system_server: pid=200 comm=system_server ppid=150 start=12.3s ns=mnt:[4026532001] se=u:r:system_server:s0" $DG/mount.txt && grep -qx "== mountinfo system_server(200)" $DG/mount.txt && grep -q "^20 1 179:3 / /system ro,relatime master:2 " $DG/mount.txt && grep -q "^21 1 179:4 / /data .*shared:3" $DG/mount.txt && ! grep -q " /dev rw" $DG/mount.txt && grep -qx "wifi_check_module_info" $DG/wifi-strings.txt' || cat $DG/mount.txt
 check "  HMG-API: 이름에 hmgapi가 든 프로세스를 모두 적고 데몬(comm hmgapid, ppid 1)에만 데몬 표시, mountinfo는 데몬 것. 사전 순으로 앞선 클라이언트·차량 서비스를 데몬으로 고르지 않음, 명령줄만 맞는 것은 적지 않음, 이름의 공백·글롭에도 시작 시각이 맞음(PR #84 리뷰 1·4)" \
@@ -991,8 +1003,12 @@ check "같은 USB에 다시 시도하면 설치 파일 없이 진단 완료" 'gr
 U=$U_OLD
 # A stale mount directory is not a mounted stick.
 : > "$R/proc/mounts"
-ROOT=$R NX4_USB_DIRS="$U" sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
+PATH=$T/tb:$PATH ROOT=$R NX4_USB_DIRS="$U" sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
 check "USB가 없으면 관리 앱에 실패를 알림" 'grep -q "^123 error USB 저장장치를 찾지 못했습니다" "$HD/public/nx4-kor-diag.txt"'
+# #121: 차의 toolbox mv는 옵션을 받지 않는다("failed on '-f'"). diag.sh는 busybox 없이 맨 mv를 부르므로 옵션을 붙이지 않는다.
+# 위 두 실행은 이 동작을 흉내 낸 mv($T/tb/mv)를 앞세워 돌렸다
+check "diag.sh는 맨 mv에 옵션을 붙이지 않음(차의 toolbox mv는 옵션을 못 받음, #121), 흉내 낸 toolbox mv는 옵션이 있으면 실패" \
+  '! grep -qE "(^|[ ;&|(])mv +-" $B/mod/svc/diag.sh && : > $T/mva && ! $T/tb/mv -f $T/mva $T/mvb 2>/dev/null && [ -f $T/mva ] && $T/tb/mv $T/mva $T/mvb && [ -f $T/mvb ]'
 rm -rf $R/proc $R/sys
 : > $T/app-ready
 rm -rf $R/system $R/data/misc $R/data/nx4-kor $R/data/local/tmp/nx4-kor $R/data/local/tmp/nx4-kor-status.txt $HD/logs $HD/install.log $HD/public
