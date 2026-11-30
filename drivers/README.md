@@ -15,7 +15,7 @@ kernel.org linux-3.18.24 (빌드 뼈대)
   + 모비스 defconfig를 차 설정과 같게 맞춤 → modules_prepare           ← drivers/kernel/prepare.sh
   → 모비스 소스에 든 GCC 4.7로 드라이버 둘을 컴파일                      ← drivers/build-in-container.sh
       cilynx/rtl88x2bu + rtl88x2bu/ 패치 2개  → tcc803x/rtl88x2bu/bcmdhd.ko
-      hyeondg/rtl8831bu + rtl8831bu/ 패치 3개 → tcc803x/rtl8831bu/bcmdhd.ko
+      hyeondg/rtl8831bu + rtl8831bu/ 패치 4개 → tcc803x/rtl8831bu/bcmdhd.ko
   (둘 다 vermagic 3.18.24-tcc SMP preempt mod_unload ARMv7 p2v8, 모듈 이름 bcmdhd)
 ```
 
@@ -70,6 +70,16 @@ kernel.org linux-3.18.24 (빌드 뼈대)
 - `include/drv_conf.h`, `os_dep/linux/os_intfs.c`: 원본은 새 커널(`strlcpy`가 없어진 6.8 뒤)용으로 `#define strlcpy(a, b, c) strscpy(a, b, c)`를 두고, `rtw_ethtool_get_drvinfo`에서 `strscpy`를 바로 부릅니다. 3.18에는 `strscpy`가 없고(4.3에 생김) `strlcpy`는 매크로가 아닌 함수라 이 정의가 늘 켜집니다. 그래서 `.ko`가 `strscpy`를 불러 insmod가 `Unknown symbol strscpy`로 실패합니다. 정의를 빼고 다섯 곳을 `strlcpy`로 바꿉니다(PR #81 리뷰 1).
 - `Makefile`: 디버그 로그를 끕니다(`CONFIG_RTW_DEBUG = n`, 원본은 켜져 있고 수준 4). 순정 시스템의 dmesg·CPU 부하를 줄입니다. RTL88x2BU도 끈 채로 빌드됩니다.
 - 그 밖의 원본 설정은 그대로입니다: `-O1`(드라이버 Makefile이 붙임), 소프트 플로트(`-msoft-float -mfpu=vfp`, 커널과 같음), 공장 시험 기능(`CONFIG_MP_INCLUDED = y`), 동시 모드 끔.
+
+## RTL8831BU 분리 경고 진단 (#117)
+
+역할 정지 명령이 실패하면 기존 커널 경고 직전에 `rtl8831bu: role-stop` 한 줄을 남깁니다. USB 진단의 `dongle/dmesg-usb-wifi.txt`에서 이 줄을 찾아 같은 시각의 USB 분리·포트 전원 재인가·모듈 등록 해제 기록과 대조합니다. [실차 경고 기록](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/117)
+
+| 필드 | 읽는 법 |
+|---|---|
+| `role`, `stage`, `phl` | 역할 번호, 실패 단계, 드라이버가 공통 실패값으로 바꾸기 전의 PHL 반환값입니다. `submit`은 제출까지의 실패(메모리 할당 포함), `completion`은 제출 후 완료 대기의 실패입니다. 완료 상태 7·8·9·10은 각각 시간 초과·명령 오류·취소/드롭·I/O 불가입니다. |
+| `usb`, `removing`, `surprise`, `unloading` | 커널 USB 상태(0은 이미 분리, -1은 장치 정보 없음), 장치 제거 처리 중, 드라이버의 예기치 않은 분리 표시, 커널 모듈 언로드 진행 여부입니다. |
+| `disp` | 로그 시점의 디스패처 상태 비트 합계(십진수)입니다. `0x08`은 시작됨, `0x20`은 정지 예정, `0x40`은 I/O 불가이며 -1은 상태를 읽을 디스패처가 없다는 뜻입니다. |
 
 ## 두 드라이버와 자리 하나
 
@@ -212,7 +222,7 @@ docker context use colima
 | 파일 | 출처 | 라이선스 |
 |---|---|---|
 | `rtl88x2bu/0001-nx4-protect.diff`, `rtl88x2bu/0002-nx4-hal.diff` | 이 저장소(드라이버 원본에 대는 패치) | GPL-2.0 |
-| `rtl8831bu/0001-nx4-protect.diff`, `rtl8831bu/0002-nx4-hal.diff`, `rtl8831bu/0003-nx4-build.diff` | 이 저장소(드라이버 원본에 대는 패치) | GPL-2.0 |
+| `rtl8831bu/0001-nx4-protect.diff`, `rtl8831bu/0002-nx4-hal.diff`, `rtl8831bu/0003-nx4-build.diff`, `rtl8831bu/0004-nx4-role-stop-diag.diff` | 이 저장소(드라이버 원본에 대는 패치) | GPL-2.0 |
 | `kernel/prepare.sh`, `build-in-container.sh`, `lib.sh`, `config-sum.sh`, `Dockerfile`, `inputs.sh`, `README.md` | 이 저장소 | GPL-2.0 |
 | `COPYING` | GPL-2.0 전문(드라이버 원본 저장소의 `LICENSE`와 같음) | — |
 
