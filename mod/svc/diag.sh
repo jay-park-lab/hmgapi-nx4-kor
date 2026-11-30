@@ -49,11 +49,14 @@ diag_bb() {
   [ -f "$PAY/bin/busybox" ] && read -r expected < "$INST/bin/diag-busybox.sha256" || return 1
   # Verify the private copy that will run. The stick supplies neither the digest nor the verifier.
   b=$work/busybox
-  cp "$PAY/bin/busybox" "$b" && chmod 700 "$b" || return 1
-  sum=$(sha256sum < "$b" 2>/dev/null) ||
-    sum=$(diag_file sha256 "$b") || return 1
-  [ "${#expected}" = 64 ] && [ "${sum%% *}" = "$expected" ] && "$b" true >/dev/null 2>&1 || return 1
-  echo "$b"
+  if cp "$PAY/bin/busybox" "$b" && chmod 700 "$b" &&
+      { sum=$(sha256sum < "$b" 2>/dev/null) || sum=$(diag_file sha256 "$b"); } &&
+      [ "${#expected}" = 64 ] && [ "${sum%% *}" = "$expected" ] && "$b" true >/dev/null 2>&1; then
+    echo "$b"
+    return 0
+  fi
+  rm -f "$b"
+  return 1
 }
 diag_file() { CLASSPATH="$INST/hooks.jar" app_process /system/bin io.github.jayparklab.nx4kor.hook.DiagFile "$@"; }
 # 진단 기록의 동글 준비 정보(#48 1단계). 읽기만 한다. $1 폴더, $2 busybox(없으면 빈 값: md5·압축 풀기·문자열은 빠짐)

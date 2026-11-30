@@ -343,7 +343,6 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
 - 기록: 스틱의 `NX4/install.log`에 이어 씁니다. 시작할 때 스틱의 앞 기록을 내비 쪽 기록(`/data/local/tmp/nx4-kor-usb.log`)으로 옮겨 두고, 끝날 때 그 전체를 스틱에 씁니다. 그래서 여러 번 눌러도 앞의 시도가 남고(빈 줄로 나뉨), 한 번 누른 기록은 한 번만 들어갑니다. 비우려면 스틱에서 그 파일을 지웁니다.
 - 진단 기록(`diag`): 공식 무선 모드를 이 차에서 시험하기 전에 알아 둘 것([#38](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/38))을 adb 없이 가져오려고 둡니다.
   - 관리 앱의 [USB 진단 기록 모으기]가 HMG-API의 수동 서비스 `diag`를 시작합니다. 앱은 진행 상태를 표시하고 USB 저장이 끝나면 `NX4/diag/<시각>/` 경로를 보여 줍니다.
-  - 내비와 설치된 모드에 쓸 수 있는 BusyBox가 없으면 설치 USB의 사본을 내비의 작업 폴더에 복사합니다. 설치된 모드의 SHA-256과 일치하면 그 사본으로 라이브러리 해시, 커널 설정, 동글 관련 문자열을 수집합니다.
   - Car Report 등 일부 파일을 복사하지 못하면 수집한 나머지를 USB에 저장하고 앱에 부분 완료로 표시합니다. 같은 진단 폴더의 `collection-errors.txt`에서 파일과 사유를 확인할 수 있습니다. 전원이 끊긴 뒤 다시 모으면 이전 진단이 쓰던 임시 사본을 정리합니다.
   - 담는 것:
 
@@ -373,7 +372,7 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
 
     md5·압축 풀기·문자열은 busybox로 합니다. busybox가 없으면 `config.gz` 복사와 목록만 남기고 그렇다고 적습니다. 고른 busybox에 `gunzip`·`sha256sum`·`strings`(또는 `grep -m`·`-E`)가 없으면 빈 값 대신 그 까닭을 적고(`config-sum.txt`, `ko-vermagic.txt`, `wifi-strings.txt`, PR #66 리뷰 2), `config.gz`는 PC에서 풉니다. `config-sum.txt` 첫 줄에 쓴 busybox를 적습니다. 동글을 꽂은 채 모으면 그 동글의 ID와 경로도 담깁니다.
 
-  - md5는 busybox로 셉니다. 내비의 `/system/bin/busybox`, 설치된 모드의 `bin/busybox` 순으로 실행되는 첫 것을 씁니다. 모두 없으면 그렇다고 적고 이름·크기만 남깁니다.
+  - 라이브러리 해시, 커널 설정 압축 풀기, 동글 관련 문자열 추출에는 내비의 `/system/bin/busybox`, 설치된 모드의 `bin/busybox`, 설치 USB의 `NX4/install/payload/bin/busybox` 순으로 확인해 실행되는 첫 BusyBox를 씁니다. USB 파일은 내비 작업 폴더에 복사한 뒤 설치된 모드에 기록된 SHA-256과 일치할 때만 실행합니다. 쓸 수 있는 BusyBox가 없으면 사유를 적고 라이브러리 목록·크기, Car Report 등 기본 진단을 계속 모읍니다.
   - HMG-API 명령(`engine status`·`report`)은 HMG-API가 응답할 때만 부릅니다. 둘 다 읽기만 합니다(Car Report는 HMG-API 폴더의 `public/reports`에도 씀).
   - 비밀번호가 든 Wi-Fi 설정 파일(`softap.conf`, `hostapd-nx4.conf`, `wpa_supplicant.conf`)과 이 모드의 백업 폴더(`/data/nx4-kor/backup`)는 넣지 않습니다.
   - 선택 항목을 읽지 못하면 진단 서비스 기록에 사유를 남깁니다. USB 쓰기에 실패하면 관리 앱에 오류를 표시합니다.

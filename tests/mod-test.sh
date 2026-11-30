@@ -903,6 +903,20 @@ rm -rf $K/diag
 echo '# changed' >> "$K/install/payload/bin/busybox"
 collect_usb
 check "USB 사본이 설치 모드가 기록한 SHA-256과 다르면 쓰지 않음" 'grep -qx "md5_busybox: none" $(dg)/info.txt'
+rm -rf "$K/diag"
+cat > "$T/bin/cp" <<'CPEOF'
+#!/bin/sh
+case "$1" in
+  */payload/bin/busybox) echo incomplete > "$2"; exit 1 ;;
+  */car-report-test.json) [ ! -e "${2%/*}/../busybox" ] || exit 1 ;;
+esac
+exec /bin/cp "$@"
+CPEOF
+chmod 755 "$T/bin/cp"
+collect_usb
+check "USB BusyBox 복사 실패 시 Car Report 수집 전에 불완전한 사본을 지우고 기본 진단을 완료" \
+  'grep -qx "md5_busybox: none" $(dg)/info.txt && grep -q "^123 done " "$HD/public/nx4-kor-diag.txt" && cmp -s "$HD/public/reports/car-report-test.json" $(dg)/car-report-test.json && [ -f $(dg)/car-report-test.md ] && grep -qx hmgapilog1 $(dg)/logs/hmgapi-log.log.1'
+rm "$T/bin/cp"
 rm -rf $K/diag $K/install/payload/bin/busybox
 rm -f $R/system/lib/libiap2session.so $R/system/app/Iap2ServerApp.odex
 collect_usb
