@@ -15,7 +15,8 @@ read -r id < "$request" || exit 1
 case "$id" in ''|*[!0-9]*) exit 1 ;; esac
 
 publish() {
-  echo "$id $*" > "$result.$$" && chmod 644 "$result.$$" && mv -f "$result.$$" "$result"
+  # The car's toolbox mv takes no options (an option there prints "failed on '-f'" and moves nothing): plain mv replaces the file
+  echo "$id $*" > "$result.$$" && chmod 644 "$result.$$" && mv "$result.$$" "$result"
 }
 fail() { publish "error $1"; exit 1; }
 log() { echo "$1"; }
@@ -274,6 +275,11 @@ diag_dongle() {
     case "$_l" in
       *SerialNumber*|*[Mm][Aa][Cc]=*|*[Mm][Aa][Cc]\ [Aa]ddr*|*[Mm][Aa][Cc][Aa]ddr*|*[Hh][Ww][Aa]ddr*|*$_h:$_h:$_h:$_h:$_h:$_h*|*$_h-$_h-$_h-$_h-$_h-$_h*|*$_h$_h$_h$_h$_h$_h*) ;;
       *usb*|*USB*|*ehci*|*ohci*|*dwc*|*otg*|*dhd*|*DHD*|*wlan*|*cfg80211*|*80211*|*rtw*|*RTW*|*rtl*|*8822*|*88x2*|*8851*|*firmware*) echo "$_l" ;;
+      # 커널 오류(oops·WARN·panic)와 그 호출 스택: 동글 드라이버(모듈 이름 bcmdhd는 위 dhd에 이미 걸림, phl_·nx4_ 함수)나 USB 허브
+      # 처리에서 난 것을 잡는다(2.2.0-beta.5의 역할 정지 진단 패치가 분리 중에 도는 것을 확인하려고, #122). 위 MAC 줄은 이미 뺐다.
+      # 호출 스택 프레임 "[<c0123456>] (함수+0x../0x..) from [<..>] (함수)"는 함수 이름에 낱말이 없어도(kthread, ret_from_fork)
+      # 스택이 끊기지 않게 통째로 남긴다(PR #123 리뷰 2). case 패턴이라 <>는 따옴표로 묶는다
+      *Unable\ to\ handle*|*Internal\ error*|*Oops*|*BUG:*|*WARNING:*|*Kernel\ panic*|*PC\ is\ at*|*LR\ is\ at*|*Backtrace*|*Call\ [Tt]race*|*Modules\ linked\ in*|*phl_*|*nx4_*|*role-stop*|*khubd*|*hub_*|*'[<'*'>]'*) echo "$_l" ;;
     esac
   done > $_o/dmesg-usb-wifi.txt
   log "진단 기록: 동글 준비 정보를 모음(dongle/)"
