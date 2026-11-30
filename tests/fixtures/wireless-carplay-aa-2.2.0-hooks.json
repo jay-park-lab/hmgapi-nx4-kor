@@ -1,7 +1,7 @@
 {
-  "source": "Open-HMG/hmgapi-wireless-cp-aa v2.2.0-rc.9, wireless-carplay-aa/mod.json (VysseCodes, AGPL-3.0): id, version, hooks.points only",
+  "source": "Open-HMG/hmgapi-wireless-cp-aa v2.2.0, wireless-carplay-aa/mod.json (VysseCodes, AGPL-3.0): id, version, hooks.points only",
   "id": "wireless-carplay-aa",
-  "version": "2.2.0-rc.9",
+  "version": "2.2.0",
   "hooks": {
     "points": {
       "framework.context_impl.start_service": "replace",

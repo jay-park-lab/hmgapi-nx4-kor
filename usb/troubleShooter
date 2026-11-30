@@ -282,6 +282,19 @@ need_hmg() {
   echo "$_n"
 }
 
+# HMG-API 판 $1이 설치기의 바닥(HMG_MIN)과 두 모드의 요구를 모두 채우는지(채우면 0, 낮으면 1, 비교할 수 없으면 2). 모드의 요구(hmgapi ">=X")는
+# HMG-API 엔진의 규칙대로 꼬리를 떼고 보므로(rc.8은 ">=1.1.0"을 채움), 공식 무선 모드 2.2.0처럼 꼬리 없는 요구가 최소 판을 1.1.0으로 올리면
+# rc.8·rc.9가 통과해 버린다. HMG_MIN(꼬리까지 엄격히)은 따로 본다: LivePatch가 깔린 차에서 rc.9 이하를 올리거나 지우면 위험하다(Open-HMG/HMG-API#397)
+hmg_ok() {
+  hmg_meets "$1" "$2"
+  _hr=$?
+  if [ $_hr = 0 ]; then
+    vlt "$1" "$HMG_MIN"
+    [ $? = 0 ] && _hr=1
+  fi
+  return $_hr
+}
+
 # --- HMG-API 계획 읽기 ---
 # 계획 줄 하나의 모드 목록(첫 "[a, b]")이 모두 우리 두 모드(nx4-kor, wireless-carplay-aa)인가
 plan_ours() {
@@ -1166,12 +1179,12 @@ fi
 NEED=$(need_hmg "$(modneed $PAY/mod.json)" "$(modneed $WJ)")
 HAVE=$(hmgver)
 if [ -n "$HAVE" ]; then
-  hmg_meets "$HAVE" "$NEED"
+  hmg_ok "$HAVE" "$NEED"
   rc=$?
   if [ $rc = 1 ]; then
     SV=
     [ -f $U/HMGAPI/install/payload/VERSION ] && read -r SV < $U/HMGAPI/install/payload/VERSION
-    if [ -f $K/hmgapi/troubleShooter ] && [ -n "$SV" ] && hmg_meets "$SV" "$NEED"; then
+    if [ -f $K/hmgapi/troubleShooter ] && [ -n "$SV" ] && hmg_ok "$SV" "$NEED"; then
       toast "NX4 KOR: HMG-API를 ${HAVE}에서 $SV(으)로 먼저 올립니다. 재부팅된 뒤 Update OTA를 한 번 더 눌러 주세요."
       cp $LOG $K/install.log 2>/dev/null
       [ -n "$ROOT" ] && { echo "HMG-API 설치기로 넘김(업데이트)"; exit 0; }

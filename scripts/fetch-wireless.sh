@@ -12,7 +12,7 @@ B=$(cd "$(dirname "$0")/.." && pwd)
 D=$1
 [ -n "$D" ] || { echo "쓰는 법: sh scripts/fetch-wireless.sh <폴더>" >&2; exit 2; }
 # 판을 바꾸면 NOTICE.md의 판·파일 이름·SHA-256과 대응 소스 줄을 함께 바꾼다(tests/mod-test.sh가 둘이 같은지 본다)
-WV=2.2.0-rc.9
+WV=2.2.0
 NAME=wireless-carplay-aa-$WV.zip
 URL=${NX4_WIRELESS_URL:-https://github.com/Open-HMG/hmgapi-wireless-cp-aa/releases/download/v$WV/$NAME}
 EXP=$(sed -n 's/.*공식 모드 zip SHA-256 `\([0-9a-f]\{64\}\)`.*/\1/p' "$B/NOTICE.md" | head -1)

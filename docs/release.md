@@ -9,7 +9,7 @@
    - 태그의 판(`v`를 뗀 것)이 `mod/mod.json` `version`, `app/AndroidManifest.xml` `versionName`과 같은지 봅니다. 베타는 `-beta.<n>`까지 같아야 합니다(`v2.0.4-beta.2` ↔ `2.0.4-beta.2`, `git-flow.md` 규칙 4). 숫자에 앞자리 0이 있는 태그(`v2.0.4-beta.02`)는 받지 않습니다. 2.0.3-beta.1까지는 꼬리를 빼고 비교했습니다.
    - 정식 태그의 커밋이 `main`에 있는지, 베타 태그의 커밋이 `release/` 브랜치나 `main`에 있는지 봅니다.
    - 같은 태그의 릴리스가 이미 있는지 봅니다(아래 "같은 태그로 다시 만들지 않습니다").
-   - JDK 21(Temurin), HMG-API `v1.1.0-rc.10`(커밋 `daa0837`), mksh를 준비해 `sh tests/mod-test.sh`를 빌드·HMG-API 엔진 시험까지 돌립니다. 시험은 임시 키를 쓰고, 배포 키를 쓰는 job과 다른 러너에서 돕니다.
+   - JDK 21(Temurin), HMG-API `v1.1.0`(커밋 `03e6f25`), mksh를 준비해 `sh tests/mod-test.sh`를 빌드·HMG-API 엔진 시험까지 돌립니다. 시험은 임시 키를 쓰고, 배포 키를 쓰는 job과 다른 러너에서 돕니다.
      - `ANDROID_HOME`은 비웁니다. 러너 이미지에 미리 있는 SDK(판을 고정하지 않음)로 `hooks.jar`를 만들지 않으려는 것입니다. 그래서 이 job의 빌드 시험은 자리만 채운 `hooks.jar`로 보고, `hooks.jar`를 진짜로 만드는 시험(`scripts/build-hooks.sh`, 덱스 클래스 확인)은 건너뜁니다(`skip hooks.jar 빌드`). 진짜 `hooks.jar`는 4의 `build` job이 고정한 SDK로 만듭니다. PC에서는 `.env.local`의 `ANDROID_HOME`으로 그 시험까지 돕니다.
      - mksh는 러너의 apt로 설치합니다. apt가 멈출 때가 있어(v2.1.0-beta.1 첫 실행이 20분 멈춰 취소됨) 저장소에서 받는 명령(목록 갱신, 내려받기)마다 90초까지만 기다리고, 모두 3번까지 시도합니다. 설치 자체는 끊지 않습니다. 실패하면 어느 명령이 왜 실패했는지 경고로 남습니다. 그래도 이 단계가 실패하면 러너의 apt 저장소 쪽 문제일 수 있으니 실행을 다시 돌립니다(Actions의 **Re-run jobs**, 또는 `gh run rerun <실행 id>`). 릴리스가 아직 올라가지 않았으므로 같은 태그로 다시 돌려도 됩니다.
 3. Actions의 release 실행이 `production` 승인을 기다립니다. 실행 화면의 **Review deployments**에서 아래 "승인하기 전에"를 확인하고 승인합니다.
@@ -144,7 +144,7 @@ gh secret list --env production
 - **라이선스:** HMG-API(AGPL-3.0)에서 설치에 쓰는 것만 고치지 않고 함께 배포합니다. `build.sh`가 USB 맨 위 `HMGAPI-SOURCE.txt`에 판, 대응 소스(태그), 뺀 것을 적습니다. 릴리스 글에는 대응 소스를 `HMGAPI_COMMIT`(커밋)으로 적습니다. 태그는 옮겨질 수 있기 때문입니다.
 - **PC 빌드:** `.env.local`의 `HMGAPI_USB_ZIP`이 없으면 NX4 KOR만 넣습니다.
 - **어느 HMG-API 판을 쓰나(2026-11-20 결정, [#22](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/22)):** 시험·빌드(`HMGAPI_COMMIT`)와 USB 묶음(`HMGAPI_USB_URL`·`HMGAPI_USB_SHA256`)에 쓰는 HMG-API 판의 규칙입니다.
-  - HMG-API 1.1.0 정식판이 나오기 전까지는 그때 나와 있는 가장 새 시험판(`1.1.0-rc.N`)을 따라갑니다.
+  - HMG-API 1.1.0 정식판이 나오기 전까지는 그때 나와 있는 가장 새 시험판(`1.1.0-rc.N`)을 따라갑니다. 2026-11-28 1.1.0 정식판(과 공식 무선 모드 2.2.0)이 나와 이 저장소의 USB 묶음도 정식판으로 바꿨습니다(2.2.0-beta.4부터).
   - 1.1.0 정식판이 나온 뒤에는 정식 릴리스(GitHub에서 Pre-release가 아닌 판, 판 번호에 `-rc`·`-beta` 같은 꼬리가 없는 판)만 씁니다.
   - HMG-API 파일의 사본을 이 저장소에 두지 않습니다. 늘 HMG-API 릴리스 주소에서 받고 SHA-256으로 확인합니다.
   - 그래서 1.1.0 전에 쓰던 시험판이 지워지면 아래 "HMG-API가 릴리스를 지우면"대로 그때 가장 새 시험판으로 옮깁니다. 지금까지 HMG-API가 지운 것은 시험판(rc.4, rc.5)뿐이고, 정식판 1.0.2는 남아 있습니다.

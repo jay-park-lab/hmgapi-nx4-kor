@@ -172,7 +172,7 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
   - KP의 순정 층 `CpTurns`(설정 `tbt_fit` 끔)와 무선 전환 뒤 다시 요청 `RgAsk`는 가져오지 않았습니다(무선 전환 뒤 다시 요청은 공식 모드가 함).
   - 공식 모드의 iAP2 스텁 4개(`hooks/stubs/com/tcc/iap2`, 컴파일할 때만 쓰고 `hooks.jar`에는 넣지 않음).
 - **빌드:** `scripts/build-hooks.sh`가 `hooks/src`를 HMG-API 런타임 소스(`HMGAPI_SRC`의 `core/runtime`)에 대고 컴파일해 d8로 `hooks.jar`를 만듭니다(Android SDK, `ANDROID_HOME`). `scripts/build.sh`가 그것을 모드에 넣어 서명합니다.
-- **테스트**(`tests/mod-test.sh`): HMG-API 엔진의 `HookPlan`에 이 모드와 공식 모드 rc.9의 훅 선언(`tests/fixtures/wireless-carplay-aa-2.2.0-rc.9-hooks.json`)을 NX4 map 지점(`tests/fixtures/nx4-map-points.txt`, 2026-11-25 Car Report의 393점)으로 함께 올려 둘 다 올라오는지, `replace`를 하나라도 섞으면 공식 모드가 꺼지는지를 봅니다. `hooks.jar` 덱스에 이 모드의 클래스만 들었는지도 봅니다.
+- **테스트**(`tests/mod-test.sh`): HMG-API 엔진의 `HookPlan`에 이 모드와 공식 모드 2.2.0의 훅 선언(`tests/fixtures/wireless-carplay-aa-2.2.0-hooks.json`, rc.9와 훅 지점이 같음)을 NX4 map 지점(`tests/fixtures/nx4-map-points.txt`, 2026-11-25 Car Report의 393점)으로 함께 올려 둘 다 올라오는지, `replace`를 하나라도 섞으면 공식 모드가 꺼지는지를 봅니다. `hooks.jar` 덱스에 이 모드의 클래스만 들었는지도 봅니다.
 - **한계(차에서 확인):**
   - 리스너 둘이 같은 종류(4096)로 함께 받는지는 iAP2 서버 소스가 없어 차에서만 확인됩니다. 이 모드의 리스너가 아무것도 받지 못하면 공식 모드가 그대로 보내고, 공식 모드가 받지 못하면 이 모드가 혼자 보냅니다. 받다가 이 모드만 끊기면 3초 뒤 비켜 줍니다(위 3). HMG-API 기록의 `CarPlay (NX4 KOR): route guidance reaches this listener`가 받은 표시입니다.
   - 남의 멈춤을 2초 미루므로, 카플레이가 끝난 뒤 계기판의 화살표가 지워지기까지 2초쯤 걸립니다.
@@ -277,6 +277,7 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
   - `status.sh`는 busybox awk를 쓰고 설치기는 툴박스·mksh만 쓰므로 같은 계산을 mksh로 옮겨 두었습니다(`zygote_info`·`zyg_scan`·`guard_files`). `tests/mod-test.sh`가 `zyg_scan`을 차의 셸 계열(mksh·ksh·dash 중 있는 것)마다 돌려 `status.sh` `zygote_info`와 답을 맞춥니다. 바꾸면 둘을 함께 봅니다.
 - HMG-API가 없으면 같은 스틱의 HMG-API 설치기로 넘기거나 멈춥니다.
 - 최소 판은 설치기의 `HMG_MIN`(`1.1.0-rc.10`, 2.1.1부터. 2.1.0은 rc.8)과 스틱의 두 모드 `mod.json` `hmgapi`(`>=…`) 중 가장 높은 것입니다. 설치된 판(`installed.txt`의 `version`)이 낮으면 같은 스틱의 HMG-API 설치기가 그 판 이상(`HMGAPI/install/payload/VERSION`)일 때 그것으로 넘기고(업데이트 뒤 재부팅, Update OTA를 한 번 더), 아니면 "HMG-API <최소 판> 이상으로 먼저 올려 주세요"로 멈춥니다.
+  - 공식 무선 모드 2.2.0(2.2.0-beta.4부터 스틱에 들어감)은 꼬리 없는 `>=1.1.0`을 요구합니다. HMG-API 엔진은 이 요구를 꼬리를 떼고 보므로(rc.8도 채움) 그대로 두면 rc.8·rc.9가 통과합니다. 그래서 설치기는 `hmg_ok`로 바닥 `HMG_MIN`(`1.1.0-rc.10`)을 꼬리까지 엄격히 따로 봅니다(NEMESIS 1.17 차의 rc.9 이하를 올려야 하는 까닭은 #397). rc.10은 바닥을 채우므로 정식판으로 올리지 않습니다(같은 코드).
 - 판 비교는 HMG-API `Version`과 같은 규칙(semver, `-rc.N`까지)입니다. 최소 판에 꼬리가 없으면 그 판의 rc도 채웁니다(`meetsHmgapi`). 판을 읽지 못하거나 비교할 수 없는 꼬리면 기록만 하고 지나갑니다(엔진이 설치할 때 다시 봄).
 
 **설치·업데이트 순서**(같은 판도 같은 순서로 돌고, 이미 된 단계는 건너뜁니다)
@@ -423,7 +424,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
 ## 차에서 확인할 것
 
 - **HMG-API가 NX4에서 map을 만들고(`map-car --write`) 확인(`verify-map`)을 통과하는지.** 실패하면 무선 기능을 적용하지 않습니다(`/data/local/tmp/nx4-kor/map-car.txt`, `verify-map.txt`). 2026-11-23 만들기, 11-25 확인 393/393으로 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
-- **공식 무선 모드(2.2.0-rc.9)의 훅 41개 지점이 NX4 map으로 켜지는지.** 하나라도 없으면 HMG-API가 그 모드의 훅을 끕니다(HMG-API 로그 `mods: wireless-carplay-aa not loaded: …`, 관리 앱 판정 `wmhooksoff`). 켜지면 `mods: loaded wireless-carplay-aa …`가 남고 관리 앱 상태표의 "공식 무선 모드"가 "…, 켜짐"입니다. 2026-11-25 2.1.0-beta.3에서 켜짐을 확인했습니다(`wm_hooks=on`, [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
+- **공식 무선 모드(2.2.0)의 훅 41개 지점이 NX4 map으로 켜지는지.** 하나라도 없으면 HMG-API가 그 모드의 훅을 끕니다(HMG-API 로그 `mods: wireless-carplay-aa not loaded: …`, 관리 앱 판정 `wmhooksoff`). 켜지면 `mods: loaded wireless-carplay-aa …`가 남고 관리 앱 상태표의 "공식 무선 모드"가 "…, 켜짐"입니다. 2026-11-25 2.1.0-beta.3에서 켜짐을 확인했습니다(`wm_hooks=on`, [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **공식 모드의 네이티브 레시피가 NX4 라이브러리에 맞는지**(`libCarPlayCore.so` 등). 맞지 않는 레시피는 아무것도 쓰지 않습니다. USB 진단 기록의 `system-lib-md5.txt`(순정 상태일 때)나 `hmgapi-status.txt`의 순정 md5로 레시피의 기대 md5와 견줍니다. 2026-11-25 진단 기록으로 견줘 5개 중 4개 라이브러리가 맞거나 고칠 것이 없었고, `libCarPlayAudio.so`만 판이 달라 무선 소리로 확인합니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)).
 - **USB 진단 기록이 모이는지.** 2026-11-25 확인 창에서 [모으기]를 골라 `NX4/diag/20261125-173958`이 모였습니다(Car Report 포함, [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)). USB `NX4/install.log`로 보면 [모으기](17:39:58)부터 다 모일 때(17:40:30)까지 약 30초 걸렸습니다.
   - 진단 확인 창이 DSP OTA 화면 위에 뜨는지, [모으기]·[건너뛰기]가 눌리는지(`install.log`의 "진단 기록: …" 줄).

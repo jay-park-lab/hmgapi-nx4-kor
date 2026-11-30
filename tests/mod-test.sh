@@ -101,7 +101,7 @@ check "hooks 소스: KP(korea-build ebca56f, 모드 2.4.10)에서 온 CpTurnsFit
      grep -q "static int distStrState" $HK/dipo/CpIcons.java && grep -q "CpIcons.distStrState" $HK/dipo/CpTurnsFit.java || exit 1
      for f in CpTurnsFit CpTbt CpIcons; do grep -q "^// Updated by NX4 KOR, 2026-11-26: taken again from KP.s mod 2.4.10" $HK/dipo/$f.java || exit 1; done
      grep -q "^    static final int DIAG_LOGS_MAX = 300;$" $HK/dipo/CpTurnsFit.java || exit 1
-     for f in IIap2Listener IIap2Service Iap2ListenerInfo Iap2NotiMsg; do head -n 1 $B/hooks/stubs/com/tcc/iap2/$f.java | grep -q "hmgapi-wireless-cp-aa v2.2.0-rc.9" || exit 1; done
+     for f in IIap2Listener IIap2Service Iap2ListenerInfo Iap2NotiMsg; do head -n 1 $B/hooks/stubs/com/tcc/iap2/$f.java | grep -q "hmgapi-wireless-cp-aa v2.2.0" || exit 1; done
      grep -q "HMG-Seogaemo" $HK/dipo/CpTurnsFit.java )'
 check "hooks 소스: 설정 kor_tbt·kor_tbt_log, DiPO 패키지, 앱 파트 클래스 이름, 리스너 종류 4096, 계기판 호출 8곳이 mod.json과 같음" 'python3 - "$PKG/mod.json" "$HK" <<PY
 import json, re, sys
@@ -641,6 +641,24 @@ ts $U
 check "USB 설치기: 스틱의 공식 무선 모드가 HMG-API 1.2.0 이상을 요구하면 HMG-API ${NEEDV}에서 멈춤(스틱의 HMG-API도 $NEEDV)" \
   '[ "$(cat $T/ts.rc)" = 1 ] && grep -q "HMG-API 1.2.0 이상으로 먼저 올려" $T/ts.out && ! engcalls'
 cp $T/wj.keep $K/wireless/mod.json
+# 공식 무선 모드 2.2.0은 꼬리 없는 ">=1.1.0"을 요구한다. 엔진의 규칙(꼬리를 떼고 봄)으로는 rc.8·rc.9도 채우지만, 설치기는 바닥 HMG_MIN($NEEDV)을
+# 꼬리까지 엄격히 따로 본다(NEMESIS 1.17 차의 rc.9 이하는 올려야 함, #397). 스틱의 HMG-API가 1.1.0 정식판일 때
+modset $K/wireless/mod.json "hmgapi=>=1.1.0"
+echo 1.1.0 > $U/HMGAPI/install/payload/VERSION
+for hv in 1.1.0-rc.8 1.1.0-rc.9; do
+  printf 'version %s\n' $hv > $HD/installed.txt
+  ts $U
+  check "USB 설치기: 스틱의 공식 무선 모드가 꼬리 없는 >=1.1.0을 요구해도 HMG-API ${hv}는 바닥($NEEDV)보다 낮아 스틱의 1.1.0으로 먼저 올림" \
+    '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "HMG-API 설치기로 넘김(업데이트)" $T/ts.out && grep -q "${hv}에서 1.1.0(으)로" $T/ts.out && ! engcalls' || cat $T/ts.out
+done
+printf 'version 1.1.0-rc.10\n' > $HD/installed.txt
+pset plan-new; mapnew
+ts $U
+check "  HMG-API 1.1.0-rc.10(정식판과 같은 코드)은 바닥을 채우고 엔진의 규칙으로 >=1.1.0도 채우므로 올리지 않고 설치함" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && ! grep -q "HMG-API 설치기로 넘김" $T/ts.out && grep -q "^hmgapid engine install .*/nx4-kor.zip$" $T/calls' || cat $T/ts.out
+rm -rf $HD/mods/nx4-kor $HD/mods/wireless-carplay-aa
+cp $T/wj.keep $K/wireless/mod.json
+echo $NEEDV > $U/HMGAPI/install/payload/VERSION
 rm -rf $K/hmgapi $U/HMGAPI $HD/mods/wireless-carplay-aa
 for hv in $NEEDV 1.1.0-rc.11 1.1.0 1.2.0-beta.1; do
   printf 'version %s\n' $hv > $HD/installed.txt
@@ -2425,12 +2443,12 @@ if [ -n "$HMGAPI_SRC" ]; then
   python3 -c 'import tarfile,sys; t=tarfile.open(sys.argv[1],"w"); t.add(sys.argv[2],"troubleShooter"); t.close()' $T/hu/ota_package.tar $T/hu/troubleShooter
   printf '[nemesis]\n' > $T/hu/NEMESIS.data; echo hmgapi > $T/hu/README.txt; rm $T/hu/troubleShooter
   (cd $T/hu && zip -q -r $T/hmgapi-usb.zip .)
-  # HMG-API 엔진의 훅 계획(#67): 이 모드와 공식 무선 모드 v2.2.0-rc.9(그 훅 선언, tests/fixtures)를 NX4 map(차에서 만든 393점)에 함께 올린다.
+  # HMG-API 엔진의 훅 계획(#67): 이 모드와 공식 무선 모드 v2.2.0(그 훅 선언, tests/fixtures)를 NX4 map(차에서 만든 393점)에 함께 올린다.
   # 같은 지점을 둘 다 replace할 때만 뒤쪽이 꺼지므로(HookPlan), 우리 change·observe는 공식 모드와 함께 올라와야 한다
   javac --release 8 -Xlint:-options -nowarn -cp $T/eh -d $T/eh $B/tests/tools/HookPlanCheck.java 2>/dev/null
-  hpc() { java -cp $T/eh HookPlanCheck "$1" $B/tests/fixtures/wireless-carplay-aa-2.2.0-rc.9-hooks.json $B/tests/fixtures/nx4-map-points.txt > $T/hp.out 2>&1; echo $? > $T/hp.rc; }
+  hpc() { java -cp $T/eh HookPlanCheck "$1" $B/tests/fixtures/wireless-carplay-aa-2.2.0-hooks.json $B/tests/fixtures/nx4-map-points.txt > $T/hp.out 2>&1; echo $? > $T/hp.rc; }
   hpc $PKG/mod.json
-  check "HMG-API 훅 계획: NX4 map에서 이 모드와 공식 무선 모드 rc.9가 함께 올라옴(거부 없음, 순서 nx4-kor 다음 wireless-carplay-aa, 계기판 8곳 change와 replace 함께, Stop은 observe 둘)" \
+  check "HMG-API 훅 계획: NX4 map에서 이 모드와 공식 무선 모드 2.2.0이 함께 올라옴(거부 없음, 순서 nx4-kor 다음 wireless-carplay-aa, 계기판 8곳 change와 replace 함께, Stop은 observe 둘)" \
     '[ "$(cat $T/hp.rc)" = 0 ] && grep -qx "order \[nx4-kor, wireless-carplay-aa\]" $T/hp.out && [ "$(grep -c "^hooks    framework.navigation_cluster.update_[a-z0-9_]*: nx4-kor (change), wireless-carplay-aa (replace) share it$" $T/hp.out)" = 8 ] && grep -qx "hooks    dipo.iap2_proxy.stop_route_guidance: nx4-kor (observe), wireless-carplay-aa (observe) share it" $T/hp.out && ! grep -q "won.t load" $T/hp.out' || cat $T/hp.out
   # 이 테스트가 막아야 할 것을 막는지: 우리가 계기판 한 곳을 replace로 걸면 공식 모드가 통째로 꺼진다
   python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); m["hooks"]["points"]["framework.navigation_cluster.update_tbt_info"]="replace"; json.dump(m, open(sys.argv[2],"w"))' $PKG/mod.json $T/mod-replace.json
