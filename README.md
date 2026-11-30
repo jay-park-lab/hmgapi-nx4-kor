@@ -17,8 +17,8 @@
 ## 2.1.0 구조
 
 2.1.0은 다음 셋으로 됩니다.
-- **HMG-API**(1.1.0-rc.10 이상. 2.1.0은 rc.8 이상이었고 2.1.1에서 올림)
-- **공식 무선 모드**([Open-HMG/hmgapi-wireless-cp-aa](https://github.com/Open-HMG/hmgapi-wireless-cp-aa) 2.2.0-rc.9 이상): 고치지 않고, NX4에는 HMG-API의 "Install anyway"(`--any-car`)로 넣습니다.
+- **HMG-API**(1.1.0 정식판 이상. 2.1.1~2.1.2는 rc.10 이상, 2.1.0은 rc.8 이상이었고 2.2.0에서 정식판으로 올림)
+- **공식 무선 모드**([Open-HMG/hmgapi-wireless-cp-aa](https://github.com/Open-HMG/hmgapi-wireless-cp-aa) 2.2.0 이상. 2.1.x는 2.2.0-rc.9 이상): 고치지 않고, NX4에는 HMG-API의 "Install anyway"(`--any-car`)로 넣습니다.
 - **이 저장소의 NX4 추가분**
 
 | 일 | 맡는 곳 |
@@ -40,7 +40,7 @@
 
 - **HMG-API와 공식 무선 모드 위에 관리 앱을 얹습니다.** 원본은 NEMESIS 패키지이고, 한국 차 빌드 무선 모드(`wireless-carplay-aa`)를 HMG-API에 따로 설치합니다. 이 저장소의 2.1.0은 무선을 HMG-API와 공식 무선 모드(고치지 않음)에 맡기고, HMG-API 모드 `nx4-kor`에는 관리 앱만 담습니다. Engineering Mode의 USB 설치(DSP Update OTA)로 설치·업데이트·삭제합니다.
 - **투싼 NX4 전용입니다.** 다른 차의 map·패치 세트·차 목록을 뺐습니다.
-- **HMG-API 1.1.0-rc.10 이상에 맞췄습니다**(2.1.1부터). 공식 무선 모드 2.2.0-rc.9(2.2.0도 같음)는 rc.8 이상을 요구하지만, 두 가지 까닭으로 올렸습니다([Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)).
+- **HMG-API 1.1.0 정식판 이상에 맞췄습니다**(2.2.0부터. 2026-11-30 사용자 결정: HMG-API 1.1.0과 공식 무선 모드 2.2.0이 정식으로 나왔고, 공식 무선 모드 2.2.0이 HMG-API 1.1.0 이상을 요구합니다. 1.1.0은 rc.10과 같은 코드입니다). 2.1.1~2.1.2는 rc.10 이상이었습니다. rc.10을 정했던 까닭은 둘입니다([Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)).
   - rc.8 이하는 NEMESIS 1.17에서 지우면 Android가 뜨지 않을 수 있습니다.
   - rc.9는 `FORCE`로 설치한 NEMESIS 1.17 차를 올리면 Android가 뜨지 않습니다.
 - **이 차의 map은 HMG-API가 차에서 만들어** `state/local-map.json`에 둡니다.
@@ -55,8 +55,8 @@
 
 | 구성 | 내용 |
 |---|---|
-| HMG-API(1.1.0-rc.10 이상) | 훅, 이 차의 map, 순정 핫스팟 기능, 프로젝션 AP |
-| 공식 무선 모드 `wireless-carplay-aa`(2.2.0-rc.9 이상) | 무선 카플레이·안드로이드 오토, 계기판·HUD 길안내. 고치지 않고 NX4에는 "Install anyway"(`--any-car`)로 넣습니다 |
+| HMG-API(1.1.0 이상) | 훅, 이 차의 map, 순정 핫스팟 기능, 프로젝션 AP |
+| 공식 무선 모드 `wireless-carplay-aa`(2.2.0 이상) | 무선 카플레이·안드로이드 오토, 계기판·HUD 길안내. 고치지 않고 NX4에는 "Install anyway"(`--any-car`)로 넣습니다 |
 | HMG-API 모드 `nx4-kor` | 관리 앱과 서비스 `launch`(화면이 열릴 때 `bin/status.sh`로 상태 파일을 새로 씀), 서비스 `nochip`(Wi-Fi 칩이 없는 차에서만 HMG-API가 운전 내내 30초마다 Wi-Fi를 다시 켜려는 것을 멈춤, 2.1.2-beta.4부터), 한국 카플레이 길안내 훅(`hooks.jar`, DiPO 안, 그리고 곧 회전 게이지 막대만 순정 내비 안). 시스템 파일·Wi-Fi 설정을 바꾸지 않습니다 |
 | 한국 카플레이 길안내 | 공식 무선 모드는 카플레이 안내 중 자기 아이콘 표에 없는 것(차선 유지, 각도 없는 "약간 좌회전" 등)을 계기판에 보내지 않아, 앞 안내(예: 좌회전 0 m)에서 멈출 수 있습니다. 이 모드가 Korea Projection의 보정(HMG-Seogaemo 차선 그림 포함)으로 모든 안내에 화살표를 주고 1초마다 다시 보내, 공식 모드가 보내는 값을 그것으로 바꿉니다([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67), [`docs/design.md`](docs/design.md) "한국 카플레이 길안내"). 곧 회전 큰 그림의 거리 게이지는 계기판이 순정 내비의 단속 정보 프레임에서 그리므로, 그 막대 칸만 폰 막대로 바꿉니다(단속 카메라·제한속도는 그대로, [#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96)) |
 | 관리 앱 | "NX4 KOR"(`io.github.jayparklab.nx4kor`). 앱 메뉴에 타일이 생깁니다 |
@@ -82,9 +82,9 @@
 ## 필요한 것
 
 - **USB 묶음** `hmgapi-nx4-kor-버전-usb.zip`: 이 저장소의 [릴리스](https://github.com/jay-park-lab/hmgapi-nx4-kor/releases)에서 받습니다. 직접 만들려면 [만들기와 시험](#만들기와-시험).
-  - 2.1.0부터 **HMG-API**와 **공식 무선 모드** `wireless-carplay-aa`(2.2.0 정식판, 공식 릴리스 파일 그대로)가 함께 들어 있어, HMG-API가 없는 차도 이 USB 하나로 설치합니다. 함께 넣은 HMG-API와 공식 무선 모드는 2.2.0-beta.4부터 정식판(HMG-API 1.1.0, 공식 무선 모드 2.2.0)이고, 2.1.1~2.2.0-beta.3은 HMG-API 1.1.0-rc.10과 공식 무선 모드 2.2.0-rc.9, 2.1.0은 HMG-API rc.8입니다. 요구하는 최소 판(HMG-API rc.10, 공식 무선 모드 rc.9)은 같은 코드라 그대로입니다. 2.1.0 묶음의 rc.8은 NEMESIS 1.17이 먼저 깔린 차에 설치되지 않습니다("isn't a known stock build"). 2.1.2부터는 NEMESIS가 깔린 차에 아무것도 설치하지 않습니다([#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75), 아래 "알아 두실 점").
+  - 2.1.0부터 **HMG-API**와 **공식 무선 모드** `wireless-carplay-aa`(2.2.0 정식판, 공식 릴리스 파일 그대로)가 함께 들어 있어, HMG-API가 없는 차도 이 USB 하나로 설치합니다. 함께 넣은 HMG-API와 공식 무선 모드는 2.2.0-beta.4부터 정식판(HMG-API 1.1.0, 공식 무선 모드 2.2.0)이고, 2.1.1~2.2.0-beta.3은 HMG-API 1.1.0-rc.10과 공식 무선 모드 2.2.0-rc.9, 2.1.0은 HMG-API rc.8입니다. 최소 판도 2.2.0부터 정식판(HMG-API 1.1.0, 공식 무선 모드 2.2.0)입니다. 2.1.0 묶음의 rc.8은 NEMESIS 1.17이 먼저 깔린 차에 설치되지 않습니다("isn't a known stock build"). 2.1.2부터는 NEMESIS가 깔린 차에 아무것도 설치하지 않습니다([#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75), 아래 "알아 두실 점").
   - 2.0.x 베타 묶음: `v2.0.0-beta.3`부터 HMG-API(1.1.0-rc.7)가 들어 있고 공식 무선 모드는 없습니다. `v2.0.0-beta.1`에는 HMG-API도 없습니다. `v2.0.0-beta.2`는 빌드가 멈춰 릴리스가 없습니다.
-- **HMG-API는 1.1.0-rc.10 이상**이어야 합니다(2.1.1부터. USB 설치기와 이 모드가 요구). 이미 있는 HMG-API가 이보다 낮으면(2.1.0을 쓰던 차의 rc.8, rc.9 포함) USB 묶음의 HMG-API로 먼저 올립니다(아래 "설치" 2).
+- **HMG-API는 1.1.0 이상**이어야 합니다(2.2.0부터. USB 설치기와 이 모드가 요구). 이미 있는 HMG-API가 이보다 낮으면(rc.8, rc.9, rc.10 포함) USB 묶음의 HMG-API로 먼저 올립니다(아래 "설치" 2).
   - rc.10으로 올리는 업데이트는 NEMESIS 1.17에서도 안전합니다. 예전에 `FORCE`로 설치한 차도 rc.10이 NEMESIS가 남긴 순정 파일로 다시 설치합니다.
   - 다만 2.1.2부터 USB 설치기는 **NEMESIS가 깔린 차에서 아무것도 하지 않습니다**(HMG-API도 올리지 않음, 아래 "알아 두실 점", [#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75)). 그런 차에서 HMG-API를 올리거나 다시 설치할 때는 HMG-API [릴리스](https://github.com/Open-HMG/HMG-API/releases)의 NEMESIS용 묶음(`hmgapi-<판>-nemesis.zip`, NEMESIS Manager의 Package Store), USB 묶음(`hmgapi-<판>-usb.zip`)이나 update zip(HMG-API 앱 "Check USB updates")을 씁니다(1.1.0-rc.10 이상). 2.1.1 이전의 이 저장소 USB도 쓰지 않습니다(HMG-API를 올린 뒤 NX4 KOR까지 설치함).
   - 그런 차를 1.1.0-rc.9로 올리면 안 됩니다(HMG-API 1.1.0-rc.10 릴리스 노트).
@@ -109,8 +109,8 @@
    - **NEMESIS가 깔린 차:** "NEMESIS가 깔린 차에는 NX4 KOR를 설치하지 않습니다"가 나오고 아무것도 바꾸지 않습니다(HMG-API 설치 전에 멈춤). 아래 "알아 두실 점".
    - **NEMESIS에 Korea Projection이 있는 차:** "NEMESIS에 Korea Projection이 설치되어 있어 설치하지 않았습니다"가 나오고 아무것도 바꾸지 않습니다(HMG-API 설치 전에 멈춤). NEMESIS에서 Korea Projection을 지우고 내비를 재부팅한 뒤 다시 누릅니다. 아래 "알아 두실 점".
    - **HMG-API가 없는 차:** "NX4 KOR: HMG-API를 먼저 설치합니다"가 나오고 HMG-API가 설치된 뒤 재부팅됩니다. 부팅이 끝나면 바로 **같은 USB로 Update OTA를 한 번 더** 눌러도 됩니다. 설치기가 HMG-API가 준비될 때까지 스스로 기다립니다(최대 약 5분, "HMG-API가 준비되기를 기다리는 중입니다" 토스트).
-   - **HMG-API가 1.1.0-rc.10보다 낮은 차**(2.1.0을 쓰던 rc.8 차, rc.9 차 포함)**:** "NX4 KOR: HMG-API를 …에서 …(으)로 먼저 올립니다"가 나오고 HMG-API가 업데이트된 뒤 재부팅됩니다. 위와 같이 한 번 더 누릅니다. USB에 HMG-API가 없으면 아무것도 바꾸지 않고 멈춥니다.
-   - **HMG-API 1.1.0-rc.10 이상인 차:** 바로 아래 3으로 갑니다.
+   - **HMG-API가 1.1.0보다 낮은 차**(2.1.0을 쓰던 rc.8 차, 2.1.1~2.1.2를 쓰던 rc.10 차, rc.9 차 포함)**:** "NX4 KOR: HMG-API를 …에서 …(으)로 먼저 올립니다"가 나오고 HMG-API가 업데이트된 뒤 재부팅됩니다. 위와 같이 한 번 더 누릅니다. USB에 HMG-API가 없으면 아무것도 바꾸지 않고 멈춥니다.
+   - **HMG-API 1.1.0 이상인 차:** 바로 아래 3으로 갑니다.
    - USB의 `HMGAPI/install.log`에 `isn't a known stock build`가 있으면, HMG-API가 이 차의 소프트웨어 판(`app_process`)을 아직 확인하지 않은 것입니다. 아무것도 바뀌지 않았습니다.
      - 1.1.0-rc.10부터는 `HMGAPI/FORCE`로 넘길 수 없습니다. [HMG-API 이슈](https://github.com/Open-HMG/HMG-API/issues/new/choose)에 그 줄과 차, 내비 소프트웨어 판을 올리면 HMG-API가 그 판을 더합니다.
      - 투싼 하이브리드(NX4HEV) 260902의 순정 `app_process`는 HMG-API가 아는 판입니다(2026-11-21 차에서 `FORCE` 없이 설치, [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
@@ -289,7 +289,7 @@ cp mod/icons/icon_night.png app/res/drawable-night-hdpi/ic_launcher.png
 ```
 
 **PC 시험**
-- `sh tests/mod-test.sh`: `mod.json`(뺀 것 포함), 앱 메뉴 타일 그림과 앱 아이콘, 서비스 래퍼, 삭제 전 정리, 상태 판정(공식 무선 모드·훅·프로젝션 AP·Wi-Fi 부품·USB Wi-Fi 동글), [지금 재부팅]·[동글 켜기] 요청, 동글 부팅 서비스, USB 설치기(공식 무선 모드 설치, 옛 2.0.x 되돌리기, map 만들기·확인, 계획 읽기와 적용, 진행 기록), 지우기(HMG-API를 먼저 지운 경우, `UNINSTALL-ALL` 포함), 공식 무선 모드 받기(`fetch-wireless.sh`), 관리 앱의 `ReportTest`, 한국 카플레이 길안내의 판단(`TbtGateTest`), 정적 검사. `HMGAPI_SRC`에 HMG-API 소스를 주면 빌드와 HMG-API 엔진(PC) 설치·계획·지우기, 차종 제한(NX4.KOR 260902만)까지 봅니다. `ANDROID_HOME`도 있으면 `hooks.jar`를 진짜로 만들고 곧 회전 그림 판단과 곧 회전 거리(`NearFitTest`)도 돌립니다. 이 모드는 HMG-API 1.1.0-rc.10 이상을 요구하므로 `HMGAPI_SRC`도 v1.1.0-rc.10 이상이어야 합니다(낮으면 엔진이 설치를 거절하고 테스트가 실패로 알림).
+- `sh tests/mod-test.sh`: `mod.json`(뺀 것 포함), 앱 메뉴 타일 그림과 앱 아이콘, 서비스 래퍼, 삭제 전 정리, 상태 판정(공식 무선 모드·훅·프로젝션 AP·Wi-Fi 부품·USB Wi-Fi 동글), [지금 재부팅]·[동글 켜기] 요청, 동글 부팅 서비스, USB 설치기(공식 무선 모드 설치, 옛 2.0.x 되돌리기, map 만들기·확인, 계획 읽기와 적용, 진행 기록), 지우기(HMG-API를 먼저 지운 경우, `UNINSTALL-ALL` 포함), 공식 무선 모드 받기(`fetch-wireless.sh`), 관리 앱의 `ReportTest`, 한국 카플레이 길안내의 판단(`TbtGateTest`), 정적 검사. `HMGAPI_SRC`에 HMG-API 소스를 주면 빌드와 HMG-API 엔진(PC) 설치·계획·지우기, 차종 제한(NX4.KOR 260902만)까지 봅니다. `ANDROID_HOME`도 있으면 `hooks.jar`를 진짜로 만들고 곧 회전 그림 판단과 곧 회전 거리(`NearFitTest`)도 돌립니다. 이 모드는 HMG-API 1.1.0 이상을 요구하므로 `HMGAPI_SRC`도 v1.1.0 이상이어야 합니다(낮으면 엔진이 설치를 거절하고 테스트가 실패로 알림).
 - 에뮬레이터: 관리 앱을 1920x720 에뮬레이터에 띄워 상태별 화면과 [지금 재부팅] 흐름을 봅니다. 준비와 순서는 [`docs/emulator-test.md`](docs/emulator-test.md).
 - QEMU 동글 테스트: PC에 꽂은 USB Wi-Fi 동글을 QEMU 가상 머신(같은 판 3.18.24 커널)으로 넘겨, 우리 드라이버·패치로 드라이버 올리기, 채널 표, 2.4GHz·5GHz AP, 뽑기를 봅니다(`sh scripts/qemu-dongle-test.sh`). 준비와 결과는 [`docs/qemu-dongle-test.md`](docs/qemu-dongle-test.md).
 

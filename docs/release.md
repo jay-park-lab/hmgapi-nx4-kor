@@ -272,7 +272,7 @@ GitHub은 로그에서 secret 값을 가리지만, `build` job에서 도는 코�
   - `release.yml`의 `HMGAPI_USB_URL`, `HMGAPI_USB_SHA256`(같은 판의 `hmgapi-<판>-usb.zip`)
   - 이 문서
   - `mod/mod.json` `hmgapi`
-  - 최소 판까지 올리면 `usb/troubleShooter` `HMG_MIN`, `mod/svc/lib.sh` `HMG_MIN`, 관리 앱 `Report.MIN_HMGAPI`, 이를 보는 테스트(`tests/mod-test.sh`, `tests/ReportTest.java`), 에뮬레이터 시나리오(`tests/emu/scen.sh`)와 문서의 판 언급도 함께 바꿉니다. 2.1.1에서 rc.10으로 올린 까닭(NEMESIS 1.17, [Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397))은 [`design.md`](design.md) "2.1.0 모드 구성"의 `hmgapi`
+  - 최소 판까지 올리면(2.2.0에서 1.1.0 정식판으로, 공식 무선 모드는 `mod/svc/lib.sh` `WM_MIN`·관리 앱 `Report.MIN_WIRELESS`도 2.2.0으로 올림) `usb/troubleShooter` `HMG_MIN`, `mod/svc/lib.sh` `HMG_MIN`, 관리 앱 `Report.MIN_HMGAPI`, 이를 보는 테스트(`tests/mod-test.sh`, `tests/ReportTest.java`), 에뮬레이터 시나리오(`tests/emu/scen.sh`)와 문서의 판 언급도 함께 바꿉니다. 2.1.1에서 rc.10으로 올린 까닭(NEMESIS 1.17, [Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397))은 [`design.md`](design.md) "2.1.0 모드 구성"의 `hmgapi`
   - 2.1.1은 처음에 rc.9로 고정했는데, PR #70 리뷰 중(2026-11-25) HMG-API가 rc.10을 내며 rc.9 릴리스를 지워 주소가 404가 됐습니다. 태그를 달기 직전에 아래 `curl` 확인을 꼭 돌립니다.
 - `HMGAPI_USB_SHA256`은 HMG-API 릴리스의 `SHA256SUMS`나 GitHub이 기록한 파일 digest에서 읽습니다. 받은 파일로 `shasum -a 256`을 돌려 같은지도 봅니다.
 

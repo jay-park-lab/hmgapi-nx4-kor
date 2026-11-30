@@ -43,11 +43,11 @@ USB로 설치하다 멈추거나, 설치 뒤 관리 앱이 빨강·노랑일 때
 | 확인 창 "진단 기록 모으기" | 정상 흐름. 관리 앱이 있으면 누를 때마다 아무것도 바꾸기 전에 묻습니다(HMG-API를 기다린 뒤. USB·NEMESIS·Korea Projection 확인에서 멈출 때는 멈추기 전에) | 기록이 필요하면 [모으기], 아니면 [건너뛰기]. 60초 안에 고르지 않으면 건너뜁니다. 어느 쪽이든 설치기는 이어집니다 |
 | 진단 기록을 USB에 모으는 중입니다(1~2분). USB를 빼지 마세요 | [모으기]를 고름 | 다음 메시지가 나올 때까지 기다립니다 |
 | HMG-API를 먼저 설치합니다 | 정상 흐름(HMG-API가 없는 차) | 재부팅을 기다렸다가, 부팅이 끝나면 바로 같은 USB로 **한 번 더** 누릅니다. 설치기가 HMG-API를 기다립니다(아래 줄) |
-| HMG-API를 …에서 …(으)로 먼저 올립니다 | 정상 흐름(HMG-API가 1.1.0-rc.10보다 낮은 차(2.1.0을 쓰던 rc.8, rc.9 포함), 또는 USB의 모드가 더 높은 판을 요구). 아직 아무것도 바꾸지 않았습니다 | 위와 같이 한 번 더 누릅니다 |
+| HMG-API를 …에서 …(으)로 먼저 올립니다 | 정상 흐름(HMG-API가 1.1.0보다 낮은 차(2.1.0을 쓰던 rc.8, 2.1.1~2.1.2를 쓰던 rc.10, rc.9 포함), 또는 USB의 모드가 더 높은 판을 요구). 아직 아무것도 바꾸지 않았습니다 | 위와 같이 한 번 더 누릅니다 |
 | HMG-API가 준비되기를 기다리는 중입니다(최대 N분). USB를 빼지 마세요 | 정상 흐름. 부팅 직후라 HMG-API가 아직 답하지 않음. 답할 때까지 3초마다 다시 묻습니다(부팅 뒤 5분까지, 적어도 30초). USB 묶음이 잘못됐거나 NEMESIS·Korea Projection 패키지가 있으면 기다리지 않고 그 문구로 먼저 멈춥니다 | 다음 메시지가 나올 때까지 기다립니다 |
 | 기다려도 HMG-API가 응답하지 않습니다 | 위처럼 기다렸는데도 HMG-API가 답하지 않음(멈췄거나 설치가 덜 됨). 아무것도 바꾸지 않았습니다 | 내비를 재부팅하고 부팅이 끝나면 다시 누릅니다. 같으면 USB의 `NX4/install.log`("HMG-API가 … 기다려도 응답하지 않음")와 HMG-API 설치 기록을 남깁니다 |
 | HMG-API 시작 확인을 기다리는 중입니다(최대 N분). 아직 재부팅하지 마세요 | 정상 흐름. 설치는 끝났고, 이번 시작이 HMG-API 부팅 보호에 확인되기 전(켜진 지 2분 남짓 전)이라 재부팅 안내를 미룸. 지우기는 스스로 재부팅하기 전에 기다립니다 | 다음 메시지(재부팅 안내)가 나올 때까지 기다립니다. 그 전에 RESET으로 재부팅하지 마세요 |
-| HMG-API …에는 설치할 수 없습니다. … 이상으로 먼저 올려 주세요 | HMG-API가 낮은데 USB에 그 판 이상의 HMG-API가 없음 | HMG-API가 든 2.1.1 이후 릴리스 USB 묶음(HMG-API 1.1.0-rc.10 포함, 2.2.0-beta.4부터 정식판 1.1.0)을 씁니다 |
+| HMG-API …에는 설치할 수 없습니다. … 이상으로 먼저 올려 주세요 | HMG-API가 낮은데 USB에 그 판 이상의 HMG-API가 없음 | HMG-API가 든 2.2.0 이후 릴리스 USB 묶음(HMG-API 1.1.0 포함)을 씁니다 |
 | HMG-API가 없습니다. HMG-API USB 설치(HMGAPI 폴더)를 먼저 해 주세요 | HMG-API가 없는데 USB에 HMG-API가 없음 | 위와 같습니다 |
 | USB에서 복사하지 못했습니다 / USB에 NX4/install(…)이 없습니다 / USB에 NX4/wireless(…)가 없습니다 | USB 읽기 문제나 파일 빠짐(2.0.x 묶음에는 `NX4/wireless`가 없음) | 2.1.0 이후 묶음인지 보고, USB를 다시 포맷해 zip을 다시 풉니다 |
 | 이 USB의 NX4 KOR(…)는 옛 2.0.x 꼴(공식 무선 모드와 충돌)이라 이 설치기와 함께 쓸 수 없습니다 | 2.1.0 설치기에 2.0.x 모드가 든 묶음(직접 만든 묶음 등). 아무것도 바꾸지 않았습니다 | 2.1.0 이후의 릴리스 USB 묶음을 씁니다 |
@@ -101,7 +101,7 @@ HMG-API 설치기가 멈추면 USB의 `HMGAPI/install.log` 맨 아래 `FAIL:` �
 | 이 차의 내비에는 Wi-Fi 부품이 없는 것으로 보여… (`nowifipart`) | 이 차에서는 무선을 쓸 수 없습니다. 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로입니다. 2.1.2-beta.4부터는 순정 드라이버가 이번 부팅에 칩 켜기를 포기한 것을 보고 부팅 직후부터 이렇게 나오고, 이 모드의 `nochip` 서비스가 HMG-API의 Wi-Fi 다시 시도(30초마다)를 그 부팅 동안 멈춥니다(USB 진단 기록 `logs/service/nochip.log`). 무선은 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48), 2.2.0)로 합니다. 동글을 꽂은 채 시동을 켜거나, 부팅 뒤 꽂으면 이 모드가 알아서 켭니다(2.2.0-beta.3부터, 뺐다 다시 꽂아도 같음, [#107](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/107)). 꽂은 지 1분이 넘도록 켜지지 않으면 관리 앱 [동글 켜기]를 누릅니다(동글이 켜지면 이 판정이 사라짐). 결과를 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)에 적어 주세요 |
 | HMG-API가 무선 연결용 Wi-Fi를 켜는 중입니다 (`apwait`) | 1~2분 뒤 화면을 다시 엽니다. 켜는 것은 이 모드가 아니라 HMG-API이고, 관리 앱은 부팅 뒤 5분까지 기다립니다. Wi-Fi 부품이 없는 차는 2.1.2-beta.4부터 바로 "부품 없음"이 나오고, 커널 기록이 밀려나 그것을 못 본 때만 5분 동안 이렇게 나옵니다 |
 | 무선 연결용 Wi-Fi가 지금 꺼져 있습니다 (`apoff`) / HMG-API가 무선 연결용 Wi-Fi를 켜지 못했습니다·켜지 않았습니다 (`apfail`) | 폰을 연결해 보고, 안 되면 재부팅합니다. 같으면 adb로 `/data/hmgapi/logs/hmgapi/wifi.log`를 봅니다 |
-| 지원하지 않는 HMG-API 버전입니다 (`oldhmgapi`) / HMG-API가 없습니다 (`nohmgapi`) | HMG-API(1.1.0-rc.10 이상, 2.2.0-beta.4부터 든 것은 정식판 1.1.0)가 든 2.1.1 이후 릴리스 USB로 다시 누릅니다. 2.1.0을 쓰던 차(HMG-API rc.8)나 따로 rc.9를 넣은 차도 같은 방법으로 올립니다. NEMESIS가 깔린 차는 이 저장소의 USB 대신 HMG-API 릴리스(NEMESIS Manager용 `hmgapi-<판>-nemesis.zip`, USB 묶음, update zip)로 올립니다([#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75): 2.1.2 이후 USB는 멈추고 2.1.1 USB는 NX4 KOR까지 설치함) |
+| 지원하지 않는 HMG-API 버전입니다 (`oldhmgapi`) / HMG-API가 없습니다 (`nohmgapi`) | HMG-API(1.1.0 이상)가 든 2.2.0 이후 릴리스 USB로 다시 누릅니다. 2.1.0을 쓰던 차(HMG-API rc.8)나 2.1.1~2.1.2를 쓰던 차(rc.10), 따로 rc.9를 넣은 차도 같은 방법으로 올립니다. NEMESIS가 깔린 차는 이 저장소의 USB 대신 HMG-API 릴리스(NEMESIS Manager용 `hmgapi-<판>-nemesis.zip`, USB 묶음, update zip)로 올립니다([#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75): 2.1.2 이후 USB는 멈추고 2.1.1 USB는 NX4 KOR까지 설치함) |
 | 연결됨·준비됨(시안 글자)인데 폰이 붙지 않음 | USB를 뺐는지 봅니다. 폰의 Wi-Fi 설정에서 차 네트워크를 지우고 다시 연결해 봅니다 |
 
 ### HMG-API 앱을 열 수 없을 때

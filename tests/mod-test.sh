@@ -38,12 +38,12 @@ check "한국 길안내: 일반 도로 곧 회전 거리 600m(2026-11-26 사용�
   'grep -q "static final int D_GENERAL = 600, D_EXPRESSWAY = 1050;" $B/hooks/src/io/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit.java'
 
 # --- mod.json: NX4 KOR 모드(관리 앱과 그 서비스, 한국 카플레이 길안내 훅 #67. 무선은 HMG-API와 공식 무선 모드 wireless-carplay-aa가 맡음) ---
-check "mod.json: launch 서비스·앱·런처, 한국 길안내 훅(DiPO), NX4.KOR 260902만, HMG-API 1.1.0-rc.10 이상, 무선 부분·Wi-Fi 요청·충돌·requires 없음" 'python3 - "$PKG" "$B" <<PY
+check "mod.json: launch 서비스·앱·런처, 한국 길안내 훅(DiPO), NX4.KOR 260902만, HMG-API 1.1.0 이상, 무선 부분·Wi-Fi 요청·충돌·requires 없음" 'python3 - "$PKG" "$B" <<PY
 import json, os, sys
 d = sys.argv[1]
 m = json.load(open(os.path.join(d, "mod.json")))
 assert m["id"] == "nx4-kor"
-assert m["hmgapi"] == ">=1.1.0-rc.10", m["hmgapi"]
+assert m["hmgapi"] == ">=1.1.0", m["hmgapi"]
 for s in m["services"]:
     assert os.path.isfile(os.path.join(d, s["script"])), s
 # launch: 관리 앱이 부름. nochip: 칩 없는 차에서 HMG-API 지기의 다시 시도를 멈춤(부팅 때 한 번, 상주는 inotifyd뿐).
@@ -197,7 +197,7 @@ else
   echo "skip TrapBar 테스트(javac 없음)"
 fi
 check "lib.sh: 모드 id·HMG-API 최소 판이 mod.json과 같음, 공식 무선 모드 최소 판, env.sh의 NX4_MOD_ID도 같음, 앱 Report의 최소 판도 같음" \
-  'grep -q "^MOD_ID=\${NX4_MOD_ID:-nx4-kor}$" $PKG/svc/lib.sh && grep -q "^HMG_MIN=1.1.0-rc.10$" $PKG/svc/lib.sh && grep -q "^WM_ID=wireless-carplay-aa$" $PKG/svc/lib.sh && grep -q "^WM_MIN=2.2.0-rc.9$" $PKG/svc/lib.sh && grep -q "^NX4_MOD_ID=nx4-kor$" $PKG/svc/env.sh && grep -q "MIN_HMGAPI = \"1.1.0-rc.10\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java && grep -q "MIN_WIRELESS = \"2.2.0-rc.9\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java'
+  'grep -q "^MOD_ID=\${NX4_MOD_ID:-nx4-kor}$" $PKG/svc/lib.sh && grep -q "^HMG_MIN=1.1.0$" $PKG/svc/lib.sh && grep -q "^WM_ID=wireless-carplay-aa$" $PKG/svc/lib.sh && grep -q "^WM_MIN=2.2.0$" $PKG/svc/lib.sh && grep -q "^NX4_MOD_ID=nx4-kor$" $PKG/svc/env.sh && grep -q "MIN_HMGAPI = \"1.1.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java && grep -q "MIN_WIRELESS = \"2.2.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java'
 check "launch 서비스 이름 = 앱이 부르는 이름" 'grep -q "\"service-start\", \"launch\"" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java'
 # 앱 메뉴 타일 그림(#47): HMG-API tools/mkicon.sh가 만드는 순정 꼴(99x99 투명 타일) 넷. 원본 모양은 art/tile.svg
 check "mod.json: 앱 메뉴 타일에 낮·밤·꺼짐(낮·밤) 그림 넷(icons/), 모두 모드 안의 99x99 투명 PNG(RGBA, 꺼짐은 투명 팔레트일 수 있음)" 'python3 - "$PKG" <<PY
@@ -641,22 +641,16 @@ ts $U
 check "USB 설치기: 스틱의 공식 무선 모드가 HMG-API 1.2.0 이상을 요구하면 HMG-API ${NEEDV}에서 멈춤(스틱의 HMG-API도 $NEEDV)" \
   '[ "$(cat $T/ts.rc)" = 1 ] && grep -q "HMG-API 1.2.0 이상으로 먼저 올려" $T/ts.out && ! engcalls'
 cp $T/wj.keep $K/wireless/mod.json
-# 공식 무선 모드 2.2.0은 꼬리 없는 ">=1.1.0"을 요구한다. 엔진의 규칙(꼬리를 떼고 봄)으로는 rc.8·rc.9도 채우지만, 설치기는 바닥 HMG_MIN($NEEDV)을
-# 꼬리까지 엄격히 따로 본다(NEMESIS 1.17 차의 rc.9 이하는 올려야 함, #397). 스틱의 HMG-API가 1.1.0 정식판일 때
+# 공식 무선 모드 2.2.0은 꼬리 없는 ">=1.1.0"을 요구한다. 엔진의 규칙(꼬리를 떼고 봄)으로는 rc.8~rc.10도 채우지만, 설치기는 바닥 HMG_MIN($NEEDV)을
+# 꼬리까지 엄격히 따로 본다(rc.9 이하를 올려야 하는 까닭은 #397, 2.2.0부터 바닥이 정식판이라 rc.10도 올린다). 스틱의 HMG-API가 1.1.0 정식판일 때
 modset $K/wireless/mod.json "hmgapi=>=1.1.0"
 echo 1.1.0 > $U/HMGAPI/install/payload/VERSION
-for hv in 1.1.0-rc.8 1.1.0-rc.9; do
+for hv in 1.1.0-rc.8 1.1.0-rc.9 1.1.0-rc.10; do
   printf 'version %s\n' $hv > $HD/installed.txt
   ts $U
   check "USB 설치기: 스틱의 공식 무선 모드가 꼬리 없는 >=1.1.0을 요구해도 HMG-API ${hv}는 바닥($NEEDV)보다 낮아 스틱의 1.1.0으로 먼저 올림" \
     '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "HMG-API 설치기로 넘김(업데이트)" $T/ts.out && grep -q "${hv}에서 1.1.0(으)로" $T/ts.out && ! engcalls' || cat $T/ts.out
 done
-printf 'version 1.1.0-rc.10\n' > $HD/installed.txt
-pset plan-new; mapnew
-ts $U
-check "  HMG-API 1.1.0-rc.10(정식판과 같은 코드)은 바닥을 채우고 엔진의 규칙으로 >=1.1.0도 채우므로 올리지 않고 설치함" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && ! grep -q "HMG-API 설치기로 넘김" $T/ts.out && grep -q "^hmgapid engine install .*/nx4-kor.zip$" $T/calls' || cat $T/ts.out
-rm -rf $HD/mods/nx4-kor $HD/mods/wireless-carplay-aa
 # 스틱의 HMG-API가 바닥보다 낮은 rc.9이면(요구는 꼬리를 떼고 보면 채움) 그것으로 올리지 않고 멈춘다(PR #114 리뷰 1)
 echo 1.1.0-rc.9 > $U/HMGAPI/install/payload/VERSION
 printf 'version 1.1.0-rc.8\n' > $HD/installed.txt
@@ -667,7 +661,7 @@ rm -rf $HD/mods/nx4-kor $HD/mods/wireless-carplay-aa
 cp $T/wj.keep $K/wireless/mod.json
 echo $NEEDV > $U/HMGAPI/install/payload/VERSION
 rm -rf $K/hmgapi $U/HMGAPI $HD/mods/wireless-carplay-aa
-for hv in $NEEDV 1.1.0-rc.11 1.1.0 1.2.0-beta.1; do
+for hv in $NEEDV 1.1.1 1.2.0-beta.1; do
   printf 'version %s\n' $hv > $HD/installed.txt
   pset plan-new; mapnew
   ts $U
@@ -1344,18 +1338,18 @@ for s in (b"NX4 Hotspot", b"CarPlayNX4", b"x", b"SECRETPW123"):
     d += struct.pack(">H", len(s)) + s
 open(sys.argv[1], "wb").write(d)
 PY
-# 준비된 차: HMG-API rc.10(훅 켜짐, map 확인됨), 공식 모드 2.2.0-rc.9가 켜지고 훅이 켜짐, 무선 기능·순정 핫스팟 기능 켜짐,
+# 준비된 차: HMG-API 1.1.0(훅 켜짐, map 확인됨), 공식 모드 2.2.0이 켜지고 훅이 켜짐, 무선 기능·순정 핫스팟 기능 켜짐,
 # 프로젝션 AP 요청이 있고 이번 부팅에 떠서 netd(99)가 띄운 hostapd(1234)가 카플레이 SSID(S2)로 돎, Wi-Fi 칩을 본 기록
 streset() {
   rm -rf $SH $T/sw $T/sproc $T/sysnet $T/procnet $T/shlog $T/sprog $T/status.txt $T/ps.out $T/wifiseen $T/shook $T/snochip $T/susb
   mkdir -p $SH/mods/wireless-carplay-aa $SH/state $SH/wifi $SH/settings $T/sw $T/sproc/1234 $T/sproc/99 $T/sysnet/wlan0 $T/procnet $T/shlog $T/shook
-  printf '{\n  "id": "wireless-carplay-aa",\n  "version": "2.2.0-rc.9"\n}\n' > $SH/mods/wireless-carplay-aa/mod.json
-  printf 'version 1.1.0-rc.10\nbuild x\n' > $T/sinst
+  printf '{\n  "id": "wireless-carplay-aa",\n  "version": "2.2.0"\n}\n' > $SH/mods/wireless-carplay-aa/mod.json
+  printf 'version 1.1.0\nbuild x\n' > $T/sinst
   printf '%s\n' feature:com.hkmc.software.connectivity.carplay_wireless feature:com.hkmc.software.connectivity.androidauto_wireless \
     feature:com.hkmc.software.wifihotspot > $T/features
   printf '%s\n' "11-23 06:00:01.000 I/HMG-API: hook map: verified for hyundai/nx4/kor/260902, hooks on" \
     "11-23 06:00:02.000 I/HMG-API: mods: wireless-carplay-aa: this mod is for other cars; overrides.ignore_system is set, loading it at the owner's risk" \
-    "11-23 06:00:02.000 I/HMG-API: mods: loaded wireless-carplay-aa 2.2.0-rc.9" \
+    "11-23 06:00:02.000 I/HMG-API: mods: loaded wireless-carplay-aa 2.2.0" \
     "11-23 06:00:02.000 I/HMG-API: mods: loaded nx4-kor $V" > $T/shlog/log.log
   echo "projection wireless-carplay-aa" > $SH/state/wifi.txt
   cat $T/bootid > $SH/wifi/ap.boot
@@ -1370,7 +1364,7 @@ streset() {
 noap() { : > $T/ps.out; rm -rf $T/sysnet/wlan0; }
 streset; stsh
 check "status.sh: 준비된 차 → verdict=ready(수준 0), 공식 모드·훅·프로젝션 AP 값, 요약 '무선 Wi-Fi: 켜짐(HMG-API)'" \
-  '[ "$(sv verdict)" = ready ] && [ "$(sv verdict_lv)" = 0 ] && [ "$(sv wm)" = yes ] && [ "$(sv wm_ver)" = 2.2.0-rc.9 ] && [ "$(sv wm_on)" = yes ] && [ "$(sv wm_hooks)" = on ] && [ "$(sv hooks)" = on ] && [ "$(sv hookmap)" = verified ] && [ "$(sv proj)" = yes ] && [ "$(sv ap_boot)" = yes ] && [ "$(sv ap)" = yes ] && [ "$(sv ap_mode)" = projection ] && [ "$(sv chip)" = yes ] && [ "$(sv feat_hotspot)" = yes ] && [ "$(sv s2)" = "무선 Wi-Fi: 켜짐(HMG-API)" ] && [ "$(sv pkgver)" = "$V" ]' || cat $T/st.out $T/status.txt
+  '[ "$(sv verdict)" = ready ] && [ "$(sv verdict_lv)" = 0 ] && [ "$(sv wm)" = yes ] && [ "$(sv wm_ver)" = 2.2.0 ] && [ "$(sv wm_on)" = yes ] && [ "$(sv wm_hooks)" = on ] && [ "$(sv hooks)" = on ] && [ "$(sv hookmap)" = verified ] && [ "$(sv proj)" = yes ] && [ "$(sv ap_boot)" = yes ] && [ "$(sv ap)" = yes ] && [ "$(sv ap_mode)" = projection ] && [ "$(sv chip)" = yes ] && [ "$(sv feat_hotspot)" = yes ] && [ "$(sv s2)" = "무선 Wi-Fi: 켜짐(HMG-API)" ] && [ "$(sv pkgver)" = "$V" ]' || cat $T/st.out $T/status.txt
 check "  상태 파일·한 줄 요약에 SSID·비밀번호가 없고, 2.0.x 키(우리 핫스팟·합친 무선 모드)가 없음, 한 줄 요약에 판정 코드" \
   '! grep -qE "CarPlayNX4|SECRETPW|NX4 Hotspot" $T/status.txt $T/st.out && ! grep -qE "^(our_ap|our_dhcp|stock_ssid|stock_seen|applied|oldmod|mod_on|mod_hooks|nowlan|softap_strings|ssid_len|pass_len)=" $T/status.txt && grep -qx "NX4 KOR: 무선 연결용 Wi-Fi 켜짐, 카플레이 연결 0개, 판정 ready" $T/st.out' || cat $T/st.out
 # #71: 이 모드의 한국 카플레이 길안내(훅·설정). 판정은 바꾸지 않는다
@@ -1383,30 +1377,34 @@ streset; printf '{"kor_tbt": false, "kor_tbt_log": true}\n' > $SH/settings/nx4-k
 check "  HMG-API에 저장된 설정을 읽음(kor_tbt 끔 → off, kor_tbt_log 켬 → on)" '[ "$(sv kor_tbt)" = off ] && [ "$(sv kor_tbt_log)" = on ] && [ "$(sv verdict)" = ready ]' || cat $T/status.txt
 streset; printf '{"kor_tbt_log": false, "kor_tbt": true}\n' > $SH/settings/nx4-kor.json; stsh
 check "  kor_tbt 켬·kor_tbt_log 끔 저장(키 차례가 달라도) → on·off" '[ "$(sv kor_tbt)" = on ] && [ "$(sv kor_tbt_log)" = off ]' || cat $T/status.txt
-streset; printf '%s\n' "x I/HMG-API: hook map: verified for hyundai/nx4/kor/260902, hooks on" "x I/HMG-API: mods: loaded wireless-carplay-aa 2.2.0-rc.9" \
+streset; printf '%s\n' "x I/HMG-API: hook map: verified for hyundai/nx4/kor/260902, hooks on" "x I/HMG-API: mods: loaded wireless-carplay-aa 2.2.0" \
   "x I/HMG-API: mods: nx4-kor not loaded: hook point framework.navigation_cluster.update_lane_info isn't mapped on this car (none): its hooks are off here, its other parts still apply" > $T/shlog/log.log; stsh
 check "  이 모드의 훅이 안 켜졌으면 kor_hooks=off와 이유(HMG-API 영문 그대로), 공식 모드는 on, 판정 그대로" \
   '[ "$(sv kor_hooks)" = off ] && [ "$(sv kor_hooks_why)" = "hook point framework.navigation_cluster.update_lane_info isn'"'"'t mapped on this car (none): its hooks are off here, its other parts still apply" ] && [ "$(sv wm_hooks)" = on ] && [ "$(sv verdict)" = ready ]' || cat $T/status.txt
 # PR #83 리뷰 3: 이번 부팅에 HMG-API 훅이 꺼졌으면("mods:" 줄 없음) 지난 부팅(log.log.1)의 "loaded"를 쓰지 않는다
-streset; printf '%s\n' "x I/HMG-API: hook map: verified for hyundai/nx4/kor/260902, hooks on" "x I/HMG-API: mods: loaded wireless-carplay-aa 2.2.0-rc.9" "x I/HMG-API: mods: loaded nx4-kor $V" > $T/shlog/log.log.1
+streset; printf '%s\n' "x I/HMG-API: hook map: verified for hyundai/nx4/kor/260902, hooks on" "x I/HMG-API: mods: loaded wireless-carplay-aa 2.2.0" "x I/HMG-API: mods: loaded nx4-kor $V" > $T/shlog/log.log.1
 printf '%s\n' "x I/HMG-API: hook map: none for hyundai/nx4/kor/260902, hooks off" > $T/shlog/log.log; stsh
 check "  이번 부팅에 HMG-API 훅이 꺼졌으면 지난 부팅의 loaded가 남지 않음(kor_hooks·wm_hooks 빈 값), 판정 hooksoff" \
   '[ -z "$(sv kor_hooks)" ] && [ -z "$(sv wm_hooks)" ] && [ "$(sv hooks)" = off ] && [ "$(sv verdict)" = hooksoff ]' || cat $T/status.txt
-streset; printf '%s\n' "x I/HMG-API: hook map: verified for hyundai/nx4/kor/260902, hooks on" "x I/HMG-API: mods: loaded wireless-carplay-aa 2.2.0-rc.9" > $T/shlog/log.log; stsh
+streset; printf '%s\n' "x I/HMG-API: hook map: verified for hyundai/nx4/kor/260902, hooks on" "x I/HMG-API: mods: loaded wireless-carplay-aa 2.2.0" > $T/shlog/log.log; stsh
 check "  이 모드의 줄이 없으면 kor_hooks 빈 값(관리 앱은 '-')" '[ -z "$(sv kor_hooks)" ] && grep -qx "kor_hooks=" $T/status.txt' || cat $T/status.txt
 streset; stsh FAKE_PROD=DEPEHEV.KOR.0000.V039.001.260902
 check "status.sh: NX4가 아니면 verdict=nocar, verdict_end=yes" '[ "$(sv verdict)" = nocar ] && [ "$(sv verdict_end)" = yes ] && [ "$(sv tested)" = no ]'
 check "status.sh: 상태 파일과 한 줄 요약에 NEMESIS·Korea Projection·제보 문구 없음" '! grep -qE "NEMESIS|Korea Projection|제보|QR" $T/status.txt $T/st.out'
 streset; rm -f $T/sinst; stsh
-check "status.sh: HMG-API가 없으면 verdict=nohmgapi(1.1.0-rc.10 이상을 먼저)" '[ "$(sv verdict)" = nohmgapi ] && grep -q "1.1.0-rc.10 이상" $T/status.txt'
+check "status.sh: HMG-API가 없으면 verdict=nohmgapi(1.1.0 이상을 먼저)" '[ "$(sv verdict)" = nohmgapi ] && grep -q "1.1.0 이상" $T/status.txt'
 streset; printf 'version 1.1.0-rc.7\n' > $T/sinst; stsh
-check "status.sh: HMG-API 1.1.0-rc.7(2.0.x가 받던 판)은 rc 꼬리까지 비교해 verdict=oldhmgapi" '[ "$(sv verdict)" = oldhmgapi ] && grep -q "1.1.0-rc.10 이상으로" $T/status.txt' || cat $T/status.txt
+check "status.sh: HMG-API 1.1.0-rc.7(2.0.x가 받던 판)은 rc 꼬리까지 비교해 verdict=oldhmgapi" '[ "$(sv verdict)" = oldhmgapi ] && grep -q "1.1.0 이상으로" $T/status.txt' || cat $T/status.txt
 streset; printf 'version 1.1.0-rc.8\n' > $T/sinst; stsh
-check "  1.1.0-rc.8(2.1.0이 받던 판, NEMESIS 1.17에서 지우면 위험 Open-HMG/HMG-API#397)도 verdict=oldhmgapi" '[ "$(sv verdict)" = oldhmgapi ] && grep -q "1.1.0-rc.10 이상으로" $T/status.txt' || cat $T/status.txt
+check "  1.1.0-rc.8(2.1.0이 받던 판, NEMESIS 1.17에서 지우면 위험 Open-HMG/HMG-API#397)도 verdict=oldhmgapi" '[ "$(sv verdict)" = oldhmgapi ] && grep -q "1.1.0 이상으로" $T/status.txt' || cat $T/status.txt
 streset; printf 'version 1.1.0-rc.9\n' > $T/sinst; stsh
-check "  1.1.0-rc.9(FORCE로 설치한 NEMESIS 1.17 차를 올리면 위험, rc.10이 고침)도 verdict=oldhmgapi(rc.9 < rc.10)" '[ "$(sv verdict)" = oldhmgapi ] && grep -q "1.1.0-rc.10 이상으로" $T/status.txt' || cat $T/status.txt
-streset; printf 'version 1.1.0-rc.11\n' > $T/sinst; stsh
-check "  1.1.0-rc.11은 지원(ready)" '[ "$(sv verdict)" = ready ]' || cat $T/status.txt
+check "  1.1.0-rc.9(FORCE로 설치한 NEMESIS 1.17 차를 올리면 위험, rc.10이 고침)도 verdict=oldhmgapi(rc.9 < 1.1.0)" '[ "$(sv verdict)" = oldhmgapi ] && grep -q "1.1.0 이상으로" $T/status.txt' || cat $T/status.txt
+streset; printf 'version 1.1.0-rc.10\n' > $T/sinst; stsh
+check "  1.1.0-rc.10(정식판과 같은 코드지만 2.2.0부터 정식판이 최소 판)도 verdict=oldhmgapi(rc.10 < 1.1.0)" '[ "$(sv verdict)" = oldhmgapi ] && grep -q "1.1.0 이상으로" $T/status.txt' || cat $T/status.txt
+streset; printf 'version 1.1.0\n' > $T/sinst; stsh
+check "  1.1.0(정식판)은 지원(ready)" '[ "$(sv verdict)" = ready ]' || cat $T/status.txt
+streset; printf 'version 1.1.1\n' > $T/sinst; stsh
+check "  1.1.1은 지원(ready)" '[ "$(sv verdict)" = ready ]' || cat $T/status.txt
 # 설치 진행 기록(USB 설치기가 지금 형식 그대로 씀): 이번 부팅 것만
 spr() { printf 'pct=%s\nstate=%s\nstage=%s\nstart=1\nt=2\nboot=%s\nstep=\nust=1\nut=95\n' "$1" "$2" "$3" "${4:-test-boot-id}" > $T/sprog; }
 streset; spr 40 run "map을 확인하는 중입니다"; stsh
@@ -1422,16 +1420,18 @@ streset; rm -rf $SH/mods/wireless-carplay-aa; stsh
 check "status.sh: 공식 무선 모드가 없으면 verdict=nowireless(USB 설치기로 다시 설치), wm=no" '[ "$(sv verdict)" = nowireless ] && [ "$(sv wm)" = no ] && [ "$(sv verdict_lv)" = 2 ] && grep -q "USB 설치기로 다시 설치" $T/status.txt' || cat $T/status.txt
 streset; : > $SH/mods/wireless-carplay-aa/.disabled; stsh
 check "  HMG-API 앱에서 꺼 두었으면 verdict=wirelessoff, wm_on=no" '[ "$(sv verdict)" = wirelessoff ] && [ "$(sv wm_on)" = no ]'
-streset; sed 's/2.2.0-rc.9/2.2.0-rc.5/' $SH/mods/wireless-carplay-aa/mod.json > $T/wmj; mv $T/wmj $SH/mods/wireless-carplay-aa/mod.json; stsh
-check "  판이 2.2.0-rc.9보다 낮으면 verdict=oldwireless(그 판과 최소 판)" '[ "$(sv verdict)" = oldwireless ] && grep -q "2.2.0-rc.5" $T/status.txt && grep -q "2.2.0-rc.9 이상으로" $T/status.txt' || cat $T/status.txt
-streset; sed 's/2.2.0-rc.9/2.2.1/' $SH/mods/wireless-carplay-aa/mod.json > $T/wmj; mv $T/wmj $SH/mods/wireless-carplay-aa/mod.json; stsh
+streset; sed 's/"2.2.0"/"2.2.0-rc.5"/' $SH/mods/wireless-carplay-aa/mod.json > $T/wmj; mv $T/wmj $SH/mods/wireless-carplay-aa/mod.json; stsh
+check "  판이 2.2.0보다 낮으면 verdict=oldwireless(그 판과 최소 판)" '[ "$(sv verdict)" = oldwireless ] && grep -q "2.2.0-rc.5" $T/status.txt && grep -q "2.2.0 이상으로" $T/status.txt' || cat $T/status.txt
+streset; sed 's/"2.2.0"/"2.2.0-rc.9"/' $SH/mods/wireless-carplay-aa/mod.json > $T/wmj; mv $T/wmj $SH/mods/wireless-carplay-aa/mod.json; stsh
+check "  2.2.0-rc.9(정식판과 같은 코드지만 정식판이 최소 판)도 verdict=oldwireless(rc.9 < 2.2.0)" '[ "$(sv verdict)" = oldwireless ] && grep -q "2.2.0-rc.9" $T/status.txt && grep -q "2.2.0 이상으로" $T/status.txt' || cat $T/status.txt
+streset; sed 's/"2.2.0"/"2.2.1"/' $SH/mods/wireless-carplay-aa/mod.json > $T/wmj; mv $T/wmj $SH/mods/wireless-carplay-aa/mod.json; stsh
 check "  2.2.1은 지원(ready)" '[ "$(sv verdict)" = ready ] && [ "$(sv wm_ver)" = 2.2.1 ]'
 # HMG-API 훅·map(마지막 부팅 기록)
 streset; printf '%s\n' "x I/HMG-API: hook map: none for hyundai/nx4/kor/260902, hooks off" > $T/shlog/log.log; stsh
 check "status.sh: map이 없어 훅이 꺼졌으면 verdict=hooksoff, USB 설치기를 다시 실행하라고 안내" '[ "$(sv verdict)" = hooksoff ] && [ "$(sv hookmap)" = none ] && grep -q "USB 설치기를 다시 실행" $T/status.txt' || cat $T/status.txt
 # 공식 모드의 훅: 같은 지점을 replace하는 다른 모드와 겹침(#17)과 그 밖의 이유
 streset; printf '%s\n' "x I/HMG-API: hook map: verified for hyundai/nx4/kor/260902, hooks on" \
-  "x I/HMG-API: mods: wireless-carplay-aa not loaded: conflict: wireless-carplay-aa 2.2.0-rc.9 and kr-tbt 1.0.0 both replace framework.navigation_cluster.update_tbt_info; turn one of them off" > $T/shlog/log.log; stsh
+  "x I/HMG-API: mods: wireless-carplay-aa not loaded: conflict: wireless-carplay-aa 2.2.0 and kr-tbt 1.0.0 both replace framework.navigation_cluster.update_tbt_info; turn one of them off" > $T/shlog/log.log; stsh
 check "status.sh: 공식 모드가 다른 모드와 훅이 겹쳐 꺼졌으면 verdict=wmhooksoff, 겹치는 모드를 끄라고 안내" '[ "$(sv verdict)" = wmhooksoff ] && [ "$(sv wm_hooks)" = off ] && grep -q "겹치는 모드를 끈" $T/status.txt' || cat $T/status.txt
 streset; printf '%s\n' "x I/HMG-API: hook map: verified for hyundai/nx4/kor/260902, hooks on" "x I/HMG-API: mods: wireless-carplay-aa not loaded: hook point dipo.carplay.session_created isn't in this car's map" > $T/shlog/log.log; stsh
 check "  그 밖의 이유면 HMG-API 앱의 Mods에서 이유를 보라고 안내" '[ "$(sv verdict)" = wmhooksoff ] && grep -q "Mods에서 이유를" $T/status.txt' || cat $T/status.txt
@@ -1682,7 +1682,7 @@ check "  설치가 진행 중(이번 부팅 run, 마지막 기록 5초 전) → 
 # HMG-API 부팅 보호 거절(#18, HMG-API rc.6 이후). [지금 재부팅]은 새 커널 부팅이라 다음 zygote 시작의 이번 부팅 횟수는 0부터:
 # starts(올린 뒤 값)가 6이면 다음 시작에, 5면 그다음 시작에 훅이 꺼진다. 그래서 5·6만 거절(code=guard). 부팅 뒤 100초
 # (위 테스트까지는 HMG-API 설치 기록 $RW/inst가 없어 부팅 보호로는 막지 않았다)
-rm -f $RW/prog; printf 'version 1.1.0-rc.10\n' > $RW/inst; mkdir -p $RW/hook; : > $RW/hook/enable; : > $RW/dmesg
+rm -f $RW/prog; printf 'version 1.1.0\n' > $RW/inst; mkdir -p $RW/hook; : > $RW/hook/enable; : > $RW/dmesg
 rbn() { grep -c reboot $RW/rbcalls; }
 # rgset <starts> [hook/boot 내용, 없으면 파일 없음]. starts는 zygote처럼 줄바꿈 없이 쓴다
 rgset() { rm -f $RW/hook/starts $RW/hook/boot; printf %s "$1" > $RW/hook/starts; [ -n "$2" ] && echo "$2" > $RW/hook/boot; return 0; }
@@ -1709,7 +1709,7 @@ rgset 7 "other-boot 2"; c0=$(rbn); rbreq 5019 test-boot-id 95; _ro7=$(rbn)
 rgset 7; rbreq 5020 test-boot-id 95
 check "  hook/boot가 다른 부팅 것이거나 없고 starts=7이면 막지 않음(거절은 5·6까지)" '[ "$_ro7" = $((c0+1)) ] && [ "$(rbn)" = $((c0+2)) ] && grep -qx "id=5020" $RW/rbres && grep -qx "code=cmd" $RW/rbres'
 rgset 6 "test-boot-id 1"; : > $RW/hook/disable; c0=$(rbn); rbreq 5014 test-boot-id 95; rm -f $RW/hook/disable; _rdis=$(rbn)
-rm -f $RW/inst; rbreq 5015 test-boot-id 95; printf 'version 1.1.0-rc.10\n' > $RW/inst
+rm -f $RW/inst; rbreq 5015 test-boot-id 95; printf 'version 1.1.0\n' > $RW/inst
 check "  hook/disable이 있거나 HMG-API가 설치돼 있지 않으면 막지 않음" '[ "$_rdis" = $((c0+1)) ] && [ "$(rbn)" = $((c0+2)) ]'
 # 커널 줄이 있으면 그것을 따른다. watcher는 "hooks on" 줄 시각 + 120초에 돌므로 그 + 15초까지 막는다(10초면 145초)
 rgset 6 "test-boot-id 4"
@@ -2604,7 +2604,7 @@ PY'
     '[ "$(cat $T/build.rc)" = 0 ] && [ ! -e $T/ux2/NX4/install/payload/drivers ] && grep -q "동글 드라이버를 넣지 않습니다(NX4_DRIVERS 없음)" $T/build.out' || cat $T/build.out
   check "라이선스: NX4_BUSYBOX=none·HMG-API 없이 만들면 busybox·BUSYBOX-LICENSE.txt·HMGAPI-SOURCE.txt 없음, LICENSE·NOTICE.md는 있음" \
     '[ "$(cat $T/build.rc)" = 0 ] && grep -q "NX4_BUSYBOX=none" $T/build.out && [ ! -f $T/ux2/NX4/install/payload/bin/busybox ] && [ ! -f $T/ux2/BUSYBOX-LICENSE.txt ] && [ ! -f $T/ux2/NX4/install/payload/bin/busybox-LICENSE.txt ] && [ ! -f $T/ux2/HMGAPI-SOURCE.txt ] && [ -f $T/ux2/LICENSE ] && [ -f $T/ux2/NOTICE.md ]' || cat $T/build.out
-  # HMG-API 엔진(PC JVM)으로 설치: 가짜 헤드유닛. 이 모드는 HMG-API 1.1.0-rc.10 이상을 요구한다(mod.json "hmgapi").
+  # HMG-API 엔진(PC JVM)으로 설치: 가짜 헤드유닛. 이 모드는 HMG-API 1.1.0 이상을 요구한다(mod.json "hmgapi").
   # 엔진은 자기 판(Engine.HMGAPI_VERSION)으로 그것을 보므로, HMGAPI_SRC가 그보다 낮으면 설치 시험을 할 수 없다
   MV=$(sed -n 's/.*"hmgapi": *">=\([^"]*\)".*/\1/p' $PKG/mod.json)
   HSV=$(sed -n 's/.*HMGAPI_VERSION = "\(.*\)";/\1/p' $HS/core/runtime/java/hmgapi/engine/Engine.java)

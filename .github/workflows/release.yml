@@ -22,9 +22,9 @@ env:
   NX4_ENV_FILE: ''
   # HMG-API v1.1.0 정식판(2026-11-28, 태그는 옮길 수 있으므로 커밋으로 고정한다. 바꾸면 docs/release.md도).
   # 정식판이 나온 뒤에는 정식 릴리스만 쓴다(docs/release.md "어느 HMG-API 판을 쓰나"). 1.1.0은 rc.10과 같은 코드이고, 같은 판의 공식 무선 모드
-  # 2.2.0이 HMG-API 1.1.0 이상을 요구한다. 설치기와 nx4-kor의 최소 판(usb/troubleShooter HMG_MIN, mod/svc/lib.sh HMG_MIN, mod/mod.json)은
-  # rc.10 그대로다: rc.8 이하는 NEMESIS 1.17에서 지우면 Android가 뜨지 않을 수 있고, rc.9는 FORCE로 설치한 NEMESIS 1.17 차를
-  # 올리면 Android가 뜨지 않는다(https://github.com/Open-HMG/HMG-API/issues/397). rc.10이 고쳤다
+  # 2.2.0이 HMG-API 1.1.0 이상을 요구하므로 설치기와 nx4-kor의 최소 판도 1.1.0이다(usb/troubleShooter HMG_MIN, mod/svc/lib.sh HMG_MIN,
+  # mod/mod.json). 2.1.1~2.1.2의 rc.10은 NEMESIS 1.17 차에서 rc.8 이하를 지우거나 rc.9로 올리면 Android가 뜨지 않는 문제
+  # (https://github.com/Open-HMG/HMG-API/issues/397)를 고친 판이었다
   HMGAPI_COMMIT: 03e6f251f9abb61b140ee46b4a29876ebd1de541
   # 같은 판의 HMG-API USB 묶음. USB 묶음에 함께 넣어, HMG-API가 없는 차는 그것부터 설치한다(scripts/build.sh).
   # 릴리스 파일은 바뀔 수 있으므로 SHA-256으로 고정한다. 판은 위 커밋의 판과 같아야 한다(build job이 확인).
