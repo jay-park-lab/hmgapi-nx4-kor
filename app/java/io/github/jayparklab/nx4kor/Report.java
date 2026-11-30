@@ -36,10 +36,10 @@ final class Report {
     boolean nobb() { return "nobb".equals(v.get("support")); }
 
     /** mod.json "hmgapi"와 같은 최소 버전 (바꾸면 mod.json·svc/lib.sh HMG_MIN·README도 함께 고친다) */
-    static final String MIN_HMGAPI = "1.1.0-rc.10";
+    static final String MIN_HMGAPI = "1.1.0";
 
     /** 공식 무선 모드(wireless-carplay-aa)의 최소 버전 (svc/lib.sh WM_MIN과 같게) */
-    static final String MIN_WIRELESS = "2.2.0-rc.9";
+    static final String MIN_WIRELESS = "2.2.0";
 
     static final String NO_STATUS = "상태를 읽지 못했습니다. 잠시 뒤 화면을 닫았다가 다시 열어 주세요.";
     static final String NOBB_MSG = "이 내비에서는 동작하지 않습니다(busybox를 실행하지 못함). 무선 설정은 하지 않았습니다.";
