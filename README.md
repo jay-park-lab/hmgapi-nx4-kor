@@ -25,8 +25,8 @@
 |---|---|
 | 무선 카플레이·안드로이드 오토 훅, 계기판·HUD 길안내 | 공식 무선 모드. 카플레이 계기판·HUD 길안내는 이 저장소의 모드가 한국 차에 맞춰 덮어씁니다(Korea Projection·HMG-Seogaemo 보정, [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)). 공식 모드와 같은 훅 지점은 `change`·`observe`로만 겁니다(`replace` 둘은 함께 켜지지 않음, [#17](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/17)). 그 밖의 한국 맞춤도 이 저장소의 모드에 넣습니다([#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)) |
 | 핫스팟(프로젝션 AP), 순정 핫스팟 기능 | HMG-API(공식 모드가 `"wifi": {"projection": true}`로 요청) |
-| HMG-API 설치·업데이트, 공식 모드 설치, NX4 map 만들기·확인, 진단, 되돌리기(옛 NX4 KOR 2.0.x 정리 포함. 2.0.x는 공식 모드와 함께 설 수 없음, `conflicts`) | 이 저장소의 USB 설치기 |
-| 설치 진행·판정 화면 | 이 저장소의 관리 앱. 지금 UI를 그대로 둡니다(지우기 버튼은 두지 않음, [#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)) |
+| HMG-API 설치·업데이트, 공식 모드 설치, NX4 map 만들기·확인, 되돌리기(옛 NX4 KOR 2.0.x 정리 포함. 2.0.x는 공식 모드와 함께 설 수 없음, `conflicts`) | 이 저장소의 USB 설치기 |
+| 설치 진행·판정 화면, USB 진단 기록 수집 | 이 저장소의 관리 앱. 지금 UI를 그대로 둡니다(지우기 버튼은 두지 않음, [#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)) |
 | USB Wi-Fi 동글 | 이 저장소(2.2.0, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). Wi-Fi 부품이 없는 차를 위한 길 |
 
 - 뺀 것: 한국 포크 무선 모드 2.4.5(`hooks.jar`·레시피·`libleafiaaac.so`·`patches.json`·`settings.json`과 저장소의 `wireless/`), 순정 칩용 핫스팟 서비스(서비스 `ap`, `svc/hotspot.sh`의 핫스팟·칩 깨우기·Wi-Fi 잠금·자동 설정). `nx4-kor` 모드에는 관리 앱과 그 서비스가 남았고, 한국 카플레이 길안내 훅을 더했습니다(아래 "무엇을 하나", [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)).
@@ -131,7 +131,7 @@
 
 - **업데이트:** 새 판 USB로 같은 방법으로 합니다. 같은 판이면 다시 설치하지 않고 map 확인과 적용할 것만 봅니다("설정이 끝나 있습니다"). 같은 판을 다시 설치하려면 `NX4/REINSTALL` 빈 파일을 만듭니다(같은 판의 공식 무선 모드도 다시 설치).
 - **차주가 넣은 공식 무선 모드:** 같거나 높은 판이면 그대로 쓰고, 낮으면 USB의 판으로 올립니다. 꺼 두었으면 켭니다.
-- **진단 기록:** 관리 앱이 있으면 누를 때마다 설치기가 먼저 "진단 기록 모으기" 확인 창을 띄웁니다. [모으기]를 고르면 아무것도 바꾸기 전에 내비의 기록(HMG-API 앱 Logs 탭의 기록 포함), HMG-API Car Report, `/system/lib` 파일의 이름·md5, USB Wi-Fi 동글 드라이버를 만드는 데 쓸 커널 설정과 USB 장치 목록([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)), 카플레이 차선 안내를 살필 순정 iAP2 라이브러리·앱 사본과 관련 파일 목록([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90))을 USB의 `NX4/diag/<시각>/`에 모읍니다(1~2분, 그동안 USB를 빼지 마세요). [건너뛰기]를 고르거나 60초 동안 고르지 않으면 모으지 않고 이어집니다. 담는 것은 [`docs/design.md`](docs/design.md) "진단 기록"에 있습니다. 기록을 이슈에 올릴 때 `iap2/` 폴더는 순정 바이너리이므로 빼 주세요. `logs/hmgapi-log.log*`는 가리지 않은 원본이라 길 이름·목적지 이름, 폰의 블루투스 주소, VIN·일련번호 등이 들 수 있으니 올리기 전에 살펴 주세요.
+- **진단 기록:** USB를 꽂고 관리 앱의 **USB 진단 기록 모으기**를 누르면 내비의 기록(HMG-API 앱 Logs 탭의 기록 포함), HMG-API Car Report, `/system/lib` 파일의 이름·md5, USB Wi-Fi 동글 드라이버를 만드는 데 쓸 커널 설정과 USB 장치 목록([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)), 카플레이 차선 안내를 살필 순정 iAP2 라이브러리·앱 사본과 관련 파일 목록([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90))을 USB의 `NX4/diag/<시각>/`에 모읍니다(1~2분, 그동안 USB를 빼지 마세요). 앱에 완료와 저장 경로가 표시됩니다. 담는 것은 [`docs/design.md`](docs/design.md) "진단 기록"에 있습니다. 기록을 이슈에 올릴 때 `iap2/` 폴더는 순정 바이너리이므로 빼 주세요. `logs/hmgapi-log.log*`는 가리지 않은 원본이라 길 이름·목적지 이름, 폰의 블루투스 주소, VIN·일련번호 등이 들 수 있으니 올리기 전에 살펴 주세요.
 - USB를 꽂아 둔 채로 두면 유선 안드로이드 오토가 시작되어 무선이 붙지 않을 수 있습니다. 끝나면 빼 주세요.
 - **문제가 생기면:** 설치기와 관리 앱의 문구별 할 일, 부팅 보호, 되돌리는 길은 [`docs/troubleshooting.md`](docs/troubleshooting.md)에 있습니다.
 
@@ -148,7 +148,7 @@
 - **[동글 켜기]**(2.2.0, [지금 재부팅] 위, Wi-Fi 칩이 없는 내비에서 묶음에 동글 드라이버가 있을 때만): 부팅 뒤 USB Wi-Fi 동글(RTL8831BU·RTL88x2BU)을 꽂았을 때 재부팅 없이 켭니다. 동글을 꽂은 뒤 누르면 1~2분 동안 드라이버를 걸고 무선 연결용 Wi-Fi를 다시 켭니다(그동안 무선 카플레이가 끊길 수 있음). 동글을 꽂은 채 시동을 켜거나, 부팅 뒤 꽂거나 뺐다 다시 꽂으면 이 모드가 알아서 켜므로 보통은 누르지 않아도 됩니다(2.2.0-beta.3부터, [#107](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/107)·[#110](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/110)). 꽂은 지 1분이 넘도록 켜지지 않을 때 누릅니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48), [#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60)).
 - **[지금 재부팅]**(오른쪽 칸 맨 아래): 차를 세운 상태에서만 누르세요. 켜진 지 2분이 안 돼 재부팅되거나 꺼지는 일이 6번 이어지면 HMG-API가 훅을 끄므로, 그 횟수에 가까우면 켜진 지 3~5분이 될 때까지 막힙니다. 그래서 재부팅하라는 안내가 나오면 바로 눌러도 됩니다.
 
-더 자세한 기록은 HMG-API 쪽에 있습니다: 프로젝션 AP는 `/data/hmgapi/logs/hmgapi/wifi.log`, 모드·훅은 HMG-API 앱의 Logs 탭. adb가 없으면 설치 USB로 Update OTA를 누르고 확인 창에서 [모으기]를 고르면 USB의 `NX4/diag/<시각>/logs/`에 함께 모입니다.
+더 자세한 기록은 HMG-API 쪽에 있습니다: 프로젝션 AP는 `/data/hmgapi/logs/hmgapi/wifi.log`, 모드·훅은 HMG-API 앱의 Logs 탭. adb가 없으면 USB를 꽂고 관리 앱에서 [USB 진단 기록 모으기]를 누르면 USB의 `NX4/diag/<시각>/logs/`에 함께 모입니다.
 
 ## HMG-API 앱의 설정
 

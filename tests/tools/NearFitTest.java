@@ -39,6 +39,38 @@ public class NearFitTest {
     }
 
     public static void main(String[] a) {
+        java.util.List<String> lines = new java.util.ArrayList<String>();
+        LaneSession quiet = new LaneSession(1, lines::add);
+        quiet.callback(false, false);
+        quiet.summary("end");
+        is(lines.get(lines.size() - 1).contains("session=1 end received=0 noBody=0 noGroup=0 emptyList=0 requested=0"), "session without lane 122");
+        LaneSession lanes = new LaneSession(2, lines::add);
+        lanes.callback(true, true);
+        lanes.callback(true, false);
+        lanes.emptyGroup();
+        lanes.callback(true, false);
+        lanes.output(0, 0);
+        for (int i = 0; i < 700; i++) {
+            lanes.callback(true, false);
+            lanes.output(i, 3);
+        }
+        lanes.summary("end");
+        is(lines.get(lines.size() - 1).endsWith("session=2 end received=703 noBody=1 noGroup=1 emptyList=1 requested=700 lastIndex=699 lastCount=3"), "lane 122 totals at session end");
+        LaneSession fresh = new LaneSession(3, lines::add);
+        fresh.callback(false, false);
+        is(lines.get(lines.size() - 1).endsWith("session=3 guidance received=0 noBody=0 noGroup=0 emptyList=0 requested=0 lastIndex=-1 lastCount=0"), "new session resets counters");
+        for (int type : new int[] { 1, 5 }) {
+            com.tcc.iap2.Iap2NotiMsg msg = new com.tcc.iap2.Iap2NotiMsg();
+            msg.getItemGroup().add(12, type, new int[] { 0 });
+            CpTurnsFit.Maneuver turn = new CpTurnsFit.Maneuver(1, 0, msg);
+            is(turn.hasLane && turn.linkedLane == 0, "linked lane zero, item 12 type " + type);
+            com.tcc.iap2.Iap2NotiMsg next = new com.tcc.iap2.Iap2NotiMsg();
+            next.getItemGroup().add(12, type, new int[] { 7 });
+            turn.read(1, 0, next);
+            is(turn.hasLane && turn.linkedLane == 7, "linked lane seven, item 12 type " + type);
+            turn.read(1, 0, new com.tcc.iap2.Iap2NotiMsg());
+            is(turn.hasLane && turn.linkedLane == 7, "partial update keeps lane, type " + type);
+        }
         // roundabout 32 (2.4.10 L-1): right-hand traffic (side 0) with an exit angle, not when entering (type 6)
         is(eq(CpTurnsFit.nearDisplay(33, 0, 1, 90, 105), 32, 4, 12), "roundabout, side 0, exit 90: 32, bit 4, slot 12");
         is(eq(CpTurnsFit.nearDisplay(33, 0, 1, -90, 105), 32, 11, 36), "roundabout, side 0, exit -90: 32, bit 11, slot 36");

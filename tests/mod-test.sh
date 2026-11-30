@@ -48,7 +48,7 @@ for s in m["services"]:
     assert os.path.isfile(os.path.join(d, s["script"])), s
 # launch: 관리 앱이 부름. nochip: 칩 없는 차에서 HMG-API 지기의 다시 시도를 멈춤(부팅 때 한 번, 상주는 inotifyd뿐).
 # dongle: USB Wi-Fi 동글 드라이버를 순정 자리에 걺(부팅 때 한 번, 상주 없음, #80)
-assert [(s["name"], s["start"], s["user"], s["restart"]) for s in m["services"]] == [("launch", "manual", "root", False), ("nochip", "boot", "root", False), ("dongle", "boot", "root", False)], m["services"]
+assert [(s["name"], s["start"], s["user"], s["restart"]) for s in m["services"]] == [("launch", "manual", "root", False), ("diag", "manual", "root", False), ("nochip", "boot", "root", False), ("dongle", "boot", "root", False)], m["services"]
 # 차 이벤트(car_events)를 쓰면 HMG-API가 차량 서비스(상주 Dalvik)를 새로 띄우므로(ModRuntime) 두지 않는다
 assert "car_events" not in m and "vehicle" not in m, m.keys()
 assert m["apps"] == [{"apk": "app/NX4KOR.apk", "package": "io.github.jayparklab.nx4kor"}], m["apps"]
@@ -312,27 +312,13 @@ echo "pm \$*" >> $T/calls
 [ "\$1 \$2" = "list features" ] && cat $T/features 2>/dev/null
 exit 0
 E
-# 진단 기록 확인 창(DiagActivity): $T/diag.reply가 앱의 답. 없으면 확인 창이 없는 예전 판 앱(am이 Error를 냄).
-# yes·no·timeout은 그 답을, silent는 창만 뜨고(shown) 답이 없음, noshow는 창이 뜨지 않음, wrongid는 다른 id의 yes를 쓴다
 cat > $T/bin/am <<E
 #!/bin/sh
 echo "am \$*" >> $T/calls
 case "\$*" in
   # 관리 앱이 열릴 때의 설치 진행 기록을 남긴다(USB 설치기가 쓰는 중인 기록의 꼴을 본다)
   *StatusActivity*) cp $T/root/data/local/tmp/nx4-kor-progress.txt $T/prog-at-open 2>/dev/null ;;
-  *DiagActivity*)
-    id=; prev=
-    for a in "\$@"; do [ "\$prev" = id ] && id=\$a; prev=\$a; done
-    r=\$(cat $T/diag.reply 2>/dev/null)
-    [ -n "\$r" ] || { echo "Error: Activity class {io.github.jayparklab.nx4kor/io.github.jayparklab.nx4kor.DiagActivity} does not exist."; exit 0; }
-    A=$T/root/data/data/io.github.jayparklab.nx4kor/files
-    mkdir -p \$A
-    case "\$r" in
-      noshow) ;;
-      silent) echo "\$id shown" > \$A/diag.ans ;;
-      wrongid) echo "0\$id yes" > \$A/diag.ans ;;
-      *) echo "\$id \$r" > \$A/diag.ans ;;
-    esac ;;
+
 esac
 exit 0
 E
@@ -454,7 +440,7 @@ oldmod() {
 old_conf() { grep -q '"conflicts"' $HD/mods/nx4-kor/mod.json; }
 # 설치기는 스틱의 NX4/install.log에 이어 쓴다. 테스트마다 그 회의 기록만 보도록 지우고 돌린다(KEEPLOG=1이면 남김)
 # TSX: 그 회에만 더 줄 환경(예: HMG-API 기다리기의 짧은 시간)
-ts() { : > $T/calls; rm -f $PG $T/prog-at-open; [ -n "$KEEPLOG" ] || rm -f $K/install.log; (env -u NX4_APP $TSX PATH=$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$1" NX4_APP_WAIT=4 NX4_DIAG_WAIT=1 NX4_DIAG_SHOWN=1 BOOT_ID=$T/bootid UPTIME=$T/uptime sh $B/usb/troubleShooter) > $T/ts.out 2>&1; echo $? > $T/ts.rc; }
+ts() { : > $T/calls; rm -f $PG $T/prog-at-open; [ -n "$KEEPLOG" ] || rm -f $K/install.log; (env -u NX4_APP $TSX PATH=$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$1" NX4_APP_WAIT=4 BOOT_ID=$T/bootid UPTIME=$T/uptime sh $B/usb/troubleShooter) > $T/ts.out 2>&1; echo $? > $T/ts.rc; }
 pg() { sed -n "s/^$1=//p" $PG; }
 # 호출 기록에서 그 줄이 처음 나온 위치(없으면 99999)
 at() { _n=$(grep -n -- "$1" $T/calls | head -1 | cut -d: -f1); echo ${_n:-99999}; }
@@ -480,8 +466,6 @@ P
 pset() { rm -f $T/plan.out.* $T/plan.rc.* $T/plan.n; cp $T/$1 $T/plan.out; shift; _n=2; for _p in "$@"; do cp $T/$_p $T/plan.out.$_n; _n=$((_n+1)); done; return 0; }
 # 처음 설치처럼: map 없음, map-car --write가 map을 씀, verify-map 통과
 mapnew() { rm -rf $HD/state $T/verify.rc; echo "written: /data/hmgapi/state/local-map.json (this car's own map, status probed): run \`hmgapid engine verify-map\`, then restart, for its hooks" > $T/mapcar.out; : > $T/mapcar.writes; rm -f $T/mapcar.rc; }
-# 진단 기록 확인 창에는 [모으기]로 답한다(아래 확인 창 테스트에서만 바꿈). 앱이 있는지는 $T/app-ready(가짜 pm)
-echo yes > $T/diag.reply
 # 진단 기록(diag)은 읽기만 하는 engine status·report를 부른다. "엔진을 부르지 않음"은 그 둘을 빼고 본다
 engcalls() { grep -v -E "^hmgapid engine (status|report)$" $T/calls | grep -q "engine"; }
 # 진단 기록 폴더(NX4/diag/<시각>) 하나: 테스트 전에 rm -rf $K/diag 해 두고 그 회의 것만 본다
@@ -494,8 +478,7 @@ mv $HD $T/hd.away
 rm -rf $K/diag; : > $T/app-ready
 ts $U
 check "USB 설치기: HMG-API가 없으면 멈춤(설치 안 함, 진행 기록 없음)" '[ "$(cat $T/ts.rc)" = 1 ] && grep -q "HMG-API가 없습니다" $T/ts.out && ! grep -q "engine install" $T/calls && [ ! -f $PG ]'
-check "USB 설치기 진단 기록: HMG-API가 없어도 [모으기]면 모으고(info·/system/lib), HMG-API 명령(engine status·report)은 부르지 않음" \
-  '[ -f $(dg)/info.txt ] && [ -f $(dg)/system-lib-md5.txt ] && [ ! -f $(dg)/car-report.txt ] && ! grep -q "engine" $T/calls && grep -q "HMG-API가 응답하지 않아" $K/install.log && grep -qx "usb_wireless: $WV" $(dg)/info.txt'
+check "설치기는 진단을 실행하지 않음" '! grep -q DiagActivity $T/calls && [ ! -d $K/diag ]'
 rm -f $T/app-ready
 mkdir -p $K/hmgapi $U/HMGAPI/install/payload; echo "# hmg-api" > $K/hmgapi/troubleShooter
 ts $U
@@ -681,9 +664,7 @@ check "  진행 기록: 끝은 state=reboot(설정을 마쳤습니다, 100%, 이
 # 진행 기록의 꼴은 2.0.x 서비스(hotspot.sh prog)와 같다: 관리 앱(Report.java)이 그대로 읽는다
 check "  진행 기록 꼴: 줄 차례 pct·state·stage·start·t·boot·step·ust·ut, 진행 중(관리 앱을 열 때)은 state=run·step=4/6, 시각·부팅 뒤 초(ust·ut=100)" \
   '[ "$(cut -d= -f1 $PG | tr "\n" " ")" = "pct state stage start t boot step ust ut " ] && [ "$(sed -n "s/^state=//p" $T/prog-at-open)" = run ] && [ "$(sed -n "s/^step=//p" $T/prog-at-open)" = 4/6 ] && [ "$(sed -n "s/^ust=//p" $T/prog-at-open)" = 100 ] && [ "$(sed -n "s/^ut=//p" $T/prog-at-open)" = 100 ] && [ "$(sed -n "s/^start=//p" $T/prog-at-open)" -ge $T0 ] && [ "$(sed -n "s/^t=//p" $T/prog-at-open)" -le $T1 ] && [ "$(pg step)" = "" ]' || { cat $T/prog-at-open; cat $PG; }
-DUNTIL=$(sed -n 's/^am start -n .*DiagActivity .* --el until \([0-9][0-9]*\)$/\1/p' $T/calls)
-check "USB 설치기 진단 기록: 확인 창(DiagActivity, id·기다릴 초·창을 기다리는 마지막 시각 until=시작+NX4_DIAG_SHOWN)을 먼저 띄우고 [모으기]면 아무것도 바꾸기 전에 모음(engine report가 engine install보다 먼저), 결과 안내가 마지막" \
-  'grep -q "^am start -n io.github.jayparklab.nx4kor/.DiagActivity --es id [0-9][0-9]* --ei wait 1 --el until [0-9][0-9]*$" $T/calls && [ -n "$DUNTIL" ] && [ "$DUNTIL" -ge $((T0 + 1)) ] && [ "$DUNTIL" -le $((T1 + 1)) ] && [ $(at DiagActivity) -lt $(at "^hmgapid engine report") ] && [ $(at "^hmgapid engine report") -lt $(at "^hmgapid engine install") ] && [ "$(grep -n "진단 기록을 USB에 모으는 중입니다(1~2분)" $T/ts.out | cut -d: -f1)" -lt "$(grep -n "설치하는 중" $T/ts.out | head -1 | cut -d: -f1)" ] && tail -n 1 $T/ts.out | grep -q "설치를 마쳤습니다. 관리 앱의 \[지금 재부팅\]" && grep -q "\[모으기\]를 고름" $K/install.log'
+check "설치 중 진단 수집·확인 창 없음" '! grep -Eq "DiagActivity|engine report" $T/calls && [ ! -d $K/diag ]'
 cp $K/install.log $T/first.log; FIRSTN=$(($(wc -l < $T/first.log)))
 # 같은 판: nx4-kor·공식 무선 모드를 다시 설치하지 않고 map도 만들지 않음. 있는 map을 확인하고, 계획에 할 일이 없으면 "설정이 끝나 있음"
 pset plan-same
@@ -699,13 +680,13 @@ ts $U
 check "USB 설치기: 판은 같은지만 봄. 설치된 판이 $V-beta.1이면 ${V}와 다른 판이라 예전 판 정리 뒤 engine install(공식 무선 모드는 같은 판이라 그대로)" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "^hmgapid engine install .*/nx4-kor.zip$" $T/calls && ! grep -q "wireless-carplay-aa.zip" $T/calls && grep -q "$V-beta.1에서 $V(으)로 바꾸는 중" $T/ts.out && ! grep -q "같은 판" $K/install.log && grep -q "\"version\": \"$V\"" $HD/mods/nx4-kor/mod.json && [ "$(pg state)" = reboot ]' || { cat $T/ts.out; cat $K/install.log; }
 # --- HMG-API 기다리기(부팅 직후에 Update OTA를 눌러도 됨, 2026-11-25) --- 대기 간격 1초, 최대 시간은 몇 초로 줄여 돌린다(uptime 100초)
-# 1) hmgapid가 처음 두 번 답하지 않다가 답함: 기다린 뒤 진단 묻기·설치
+# 1) hmgapid가 처음 두 번 답하지 않다가 답함: 기다린 뒤 설치
 rm -rf $HD/mods/nx4-kor $HD/mods/wireless-carplay-aa $K/diag; pset plan-new; mapnew
 echo 2 > $T/ping.fails
 TSX="NX4_HMG_POLL=1 NX4_HMG_WAIT=103 NX4_HMG_TRY=2"; ts $U; TSX=
 PING3=$(grep -n "^hmgapid ping$" $T/calls | sed -n 3p | cut -d: -f1)
-check "USB 설치기 HMG-API 기다리기: ping이 처음 두 번 실패해도 기다린 뒤(최대 부팅 뒤 NX4_HMG_WAIT초까지, 토스트 한 번) 진단 묻기·설치를 끝까지 함" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && [ "$(grep -c "HMG-API가 준비되기를 기다리는 중입니다(최대 1분). USB를 빼지 마세요." $T/ts.out)" = 1 ] && grep -q "부팅 뒤 100초): 최대 3초 기다림" $K/install.log && grep -q "HMG-API가 응답함(2초 기다림)" $K/install.log && [ -n "$PING3" ] && [ "$PING3" -lt $(at DiagActivity) ] && [ $(at DiagActivity) -lt $(at "^hmgapid engine install") ] && [ -f $HD/mods/nx4-kor/mod.json ] && [ "$(pg state)" = reboot ]' || { cat $T/ts.out; cat $T/calls; }
+check "USB 설치기 HMG-API 기다리기: ping이 처음 두 번 실패해도 기다린 뒤(최대 부팅 뒤 NX4_HMG_WAIT초까지, 토스트 한 번) 설치를 끝까지 함" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && [ "$(grep -c "HMG-API가 준비되기를 기다리는 중입니다(최대 1분). USB를 빼지 마세요." $T/ts.out)" = 1 ] && grep -q "부팅 뒤 100초): 최대 3초 기다림" $K/install.log && grep -q "HMG-API가 응답함(2초 기다림)" $K/install.log && [ -n "$PING3" ] && [ "$PING3" -lt $(at "^hmgapid engine install") ] && [ -f $HD/mods/nx4-kor/mod.json ] && [ "$(pg state)" = reboot ]' || { cat $T/ts.out; cat $T/calls; }
 # 2) 끝까지 답하지 않음: 지금처럼 "재부팅하고 다시"로 멈춤. 늦게 눌렀어도(부팅 뒤 NX4_HMG_WAIT초가 지남) NX4_HMG_TRY초는 다시 묻는다
 echo always > $T/ping.fails; cp $HD/mods/nx4-kor/mod.json $T/nx4mod.keep; rm -rf $K/diag
 TSX="NX4_HMG_POLL=1 NX4_HMG_WAIT=0 NX4_HMG_TRY=2 NX4_TOAST_EVERY=1"; ts $U; TSX=
@@ -718,7 +699,7 @@ check "  지우기(UNINSTALL)도 기다린 뒤 답이 없으면 아무것도 지
 rm -f $K/UNINSTALL
 # 3) HMG-API가 없는 차(hmgapid 없음)는 기다리지 않고 지금처럼 멈춤(스틱에 HMG-API 설치기가 있으면 그것으로 넘김)
 mv $HD $T/hd.away; rm -f $K/install.log
-(env -u NX4_APP PATH=$P0 ROOT=$R HMGAPID=$T/nohmgapid NX4_USB_DIRS=$U NX4_APP_WAIT=1 NX4_DIAG_WAIT=1 NX4_DIAG_SHOWN=1 NX4_HMG_POLL=1 NX4_HMG_TRY=5 BOOT_ID=$T/bootid UPTIME=$T/uptime sh $B/usb/troubleShooter) > $T/ts.out 2>&1; echo $? > $T/ts.rc
+(env -u NX4_APP PATH=$P0 ROOT=$R HMGAPID=$T/nohmgapid NX4_USB_DIRS=$U NX4_APP_WAIT=1 NX4_HMG_POLL=1 NX4_HMG_TRY=5 BOOT_ID=$T/bootid UPTIME=$T/uptime sh $B/usb/troubleShooter) > $T/ts.out 2>&1; echo $? > $T/ts.rc
 check "USB 설치기 HMG-API 기다리기: HMG-API가 없는 차는 기다리지 않음(HMG-API가 없습니다로 바로 멈춤)" \
   '[ "$(cat $T/ts.rc)" = 1 ] && grep -q "HMG-API가 없습니다" $T/ts.out && ! grep -q "기다리는 중" $T/ts.out && ! grep -q "응답하지 않음" $R/data/local/tmp/nx4-kor-usb.log' || cat $T/ts.out
 # hmgapid는 있는데 /data/hmgapi가 없는 차(PR #61 리뷰 4)도 설치 갈래가 "HMG-API 없음"으로 보므로 기다리지 않는다(기다렸다면 30초)
@@ -850,35 +831,43 @@ printf '%s\n' "<6>[   30.1] usb 1-1: new high-speed USB device number 2 using eh
   "$STOP_SUBMIT" "$STOP_COMPLETE" "<4>[   36.0] rtl88x2bu: hwaddr 00e04c445566" "<4>[   37.0] rtl88x2bu: probe 00E04C778899 done" \
   '<5>[   38.0] type=1400 audit(1795680663.510:42): avc: denied { module_load } for pid=245 comm="hmgapid" scontext=u:r:init:s0 tcontext=u:object_r:system_file:s0 tclass=system' \
   '<5>[   38.1] type=1400 audit(1795680663.520:43): avc: denied { read } for pid=777 comm="com.example.app" laddr=00:e0:4c:aa:bb:cc tclass=file' > $T/ddmesg
+collect_usb() {
+  mkdir -p "$R/data/data/io.github.jayparklab.nx4kor/files" "$HD/public" "$R/proc"
+  echo 123 > "$R/data/data/io.github.jayparklab.nx4kor/files/diag.req"
+  echo "test $U vfat rw 0 0" > "$R/proc/mounts"
+  : > "$T/calls"
+  env $TSX PATH=$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$U" BOOT_ID=$T/bootid sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
+  echo $? > "$T/ts.rc"
+}
 # 이 회는 진단 기록만 본다. backup이 있어 설치기가 2.0.x 되돌리기 길을 타지 않게 legacy-2.0을 치워(가드에서 아무것도 바꾸지 않고 멈춤)
 # 진단 기록에 백업 폴더가 들어가지 않는지만 본다(PR #52 리뷰 10). 끝나면 backup을 지운다
 rm -rf $K/diag; legoff
-TSX="NX4_DMESG=$T/ddmesg"; ts $U; TSX=
-check "USB 설치기 진단 기록: 순정 기능(pm list features), /system/etc/permissions 목록, onebin마다 featurexml.cfg 사본" \
+TSX="NX4_DMESG=$T/ddmesg"; collect_usb; TSX=
+check "관리 앱 진단 수집: 순정 기능(pm list features), /system/etc/permissions 목록, onebin마다 featurexml.cfg 사본" \
   'grep -qx "feature:com.hkmc.software.wifi.module" $(dg)/features.txt && grep -q "com.hkmc.software.wifi.module.xml" $(dg)/permissions-ls.txt && grep -q "wifihotspot.xml" $(dg)/featurexml-nx4hev_kr.cfg' || ls $(dg)
 rm -f $T/features
 CORE5=$(md5sum < $R/system/lib/libCarPlayCore.so | cut -d" " -f1)
-check "USB 설치기 진단 기록: NX4/diag/<시각>/에 /system/lib 아래 모든 파일(하위 폴더·링크 포함)의 md5와 경로, ls -lR" \
+check "관리 앱 진단 수집: NX4/diag/<시각>/에 /system/lib 아래 모든 파일(하위 폴더·링크 포함)의 md5와 경로, ls -lR" \
   '[ "$(ls $K/diag | wc -l)" -eq 1 ] && grep -q "^$CORE5  .*/system/lib/libCarPlayCore.so$" $(dg)/system-lib-md5.txt && grep -q "^$CORE5  .*/system/lib/liblink.so$" $(dg)/system-lib-md5.txt && grep -q "  .*/system/lib/hw/gralloc.so$" $(dg)/system-lib-md5.txt && [ "$(wc -l < $(dg)/system-lib-md5.txt)" -eq 5 ] && grep -q "liblink.so -> libCarPlayCore.so" $(dg)/system-lib-ls.txt' || cat $(dg)/system-lib-md5.txt
-check "USB 설치기 진단 기록(#90): 이름에 iap2가 든 순정 라이브러리·앱(libiap2session.so, Iap2ServerApp.odex)만 iap2/에 그대로 복사, 공개하지 말라는 README.txt, iap2·carplay 파일 목록(files.txt)" \
-  'cmp -s $R/system/lib/libiap2session.so $(dg)/iap2/libiap2session.so && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/iap2/Iap2ServerApp.odex && [ "$(ls $(dg)/iap2 | wc -l)" -eq 4 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $(dg)/iap2/README.txt && grep -qx /system/lib/libiap2session.so $(dg)/iap2/files.txt && grep -qx /system/app/Iap2ServerApp.odex $(dg)/iap2/files.txt && grep -qx /system/lib/libCarPlayCore.so $(dg)/iap2/files.txt && grep -qx /system/etc/carplay_conf.xml $(dg)/iap2/files.txt && ! grep -q Settings.apk $(dg)/iap2/files.txt && [ ! -f $(dg)/iap2/none.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "iAP2 라이브러리·앱 2개를 모음(iap2/)" $K/install.log' || { ls -la $(dg)/iap2; cat $(dg)/iap2/files.txt; }
-check "USB 설치기 진단 기록: info.txt(판·공식 무선 모드 판·getprop·내비 busybox 유무·wifi_ap_on), HMG-API 상태·Car Report 복사, 이 모드와 HMG-API 기록(설치·Wi-Fi 지기·log.log와 넘긴 .1)" \
-  'grep -qx "installed_mod: $V" $(dg)/info.txt && grep -qx "usb_mod: $V" $(dg)/info.txt && grep -qx "installed_wireless: $WV" $(dg)/info.txt && grep -qx "usb_wireless: $WV" $(dg)/info.txt && grep -q "^ro.build.product: NX4.KOR" $(dg)/info.txt && grep -qx "system_busybox: yes" $(dg)/info.txt && grep -qx "md5_busybox: $R/system/bin/busybox" $(dg)/info.txt && grep -qx "wifi_ap_on: 1" $(dg)/info.txt && grep -qx "hmgapid engine status" $T/calls && [ -f $(dg)/hmgapi-status.txt ] && grep -q "^saved: " $(dg)/car-report.txt && [ -f $(dg)/car-report-test.json ] && [ -f $(dg)/car-report-test.md ] && grep -qx aplog $(dg)/logs/ap.log && grep -qx svclog $(dg)/logs/service/ap.log && grep -qx hmgapi-install $(dg)/logs/hmgapi-install.log && grep -qx hmgapiwifi $(dg)/logs/hmgapi-wifi.log && grep -qx hmgapilog $(dg)/logs/hmgapi-log.log && grep -qx hmgapilog1 $(dg)/logs/hmgapi-log.log.1 && grep -qx mapcar $(dg)/logs/map-car.txt && grep -qx status $(dg)/logs/nx4-kor-status.txt && grep -q "진단 기록을 모음: NX4/diag/" $K/install.log' || cat $(dg)/info.txt
-check "USB 설치기 진단 기록: 비밀번호가 든 파일(softap.conf, 백업 폴더)은 넣지 않음(이 회는 설치기가 아무것도 바꾸지 않음)" '! grep -rq SECRETPW $K/diag && ! engcalls'
+check "관리 앱 진단 수집(#90): 이름에 iap2가 든 순정 라이브러리·앱(libiap2session.so, Iap2ServerApp.odex)만 iap2/에 그대로 복사, 공개하지 말라는 README.txt, iap2·carplay 파일 목록(files.txt)" \
+  'cmp -s $R/system/lib/libiap2session.so $(dg)/iap2/libiap2session.so && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/iap2/Iap2ServerApp.odex && [ "$(ls $(dg)/iap2 | wc -l)" -eq 4 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $(dg)/iap2/README.txt && grep -qx /system/lib/libiap2session.so $(dg)/iap2/files.txt && grep -qx /system/app/Iap2ServerApp.odex $(dg)/iap2/files.txt && grep -qx /system/lib/libCarPlayCore.so $(dg)/iap2/files.txt && grep -qx /system/etc/carplay_conf.xml $(dg)/iap2/files.txt && ! grep -q Settings.apk $(dg)/iap2/files.txt && [ ! -f $(dg)/iap2/none.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "iAP2 라이브러리·앱 2개를 모음(iap2/)" $T/diag.log' || { ls -la $(dg)/iap2; cat $(dg)/iap2/files.txt; }
+check "관리 앱 진단 수집: info.txt(판·공식 무선 모드 판·getprop·내비 busybox 유무·wifi_ap_on), HMG-API 상태·Car Report 복사, 이 모드와 HMG-API 기록(설치·Wi-Fi 지기·log.log와 넘긴 .1)" \
+  'grep -qx "installed_mod: $V" $(dg)/info.txt && grep -qx "usb_mod: $V" $(dg)/info.txt && grep -qx "installed_wireless: $WV" $(dg)/info.txt && grep -qx "usb_wireless: $WV" $(dg)/info.txt && grep -q "^ro.build.product: NX4.KOR" $(dg)/info.txt && grep -qx "system_busybox: yes" $(dg)/info.txt && grep -qx "md5_busybox: $R/system/bin/busybox" $(dg)/info.txt && grep -qx "wifi_ap_on: 1" $(dg)/info.txt && grep -qx "hmgapid engine status" $T/calls && [ -f $(dg)/hmgapi-status.txt ] && grep -q "^saved: " $(dg)/car-report.txt && [ -f $(dg)/car-report-test.json ] && [ -f $(dg)/car-report-test.md ] && grep -qx aplog $(dg)/logs/ap.log && grep -qx svclog $(dg)/logs/service/ap.log && grep -qx hmgapi-install $(dg)/logs/hmgapi-install.log && grep -qx hmgapiwifi $(dg)/logs/hmgapi-wifi.log && grep -qx hmgapilog $(dg)/logs/hmgapi-log.log && grep -qx hmgapilog1 $(dg)/logs/hmgapi-log.log.1 && grep -qx mapcar $(dg)/logs/map-car.txt && grep -qx status $(dg)/logs/nx4-kor-status.txt && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || cat $(dg)/info.txt
+check "관리 앱 진단 수집: 비밀번호가 든 파일(softap.conf, 백업 폴더)은 넣지 않음(이 회는 설치기가 아무것도 바꾸지 않음)" '! grep -rq SECRETPW $K/diag && ! engcalls'
 DG=$(dg)/dongle
-check "USB 설치기 진단 기록(동글 준비, #48): kernel.txt(커널 판·modules_disabled·sig_enforce·cfg80211·vbus 매개변수·boot_id), /proc/modules" \
+check "관리 앱 진단 수집(동글 준비, #48): kernel.txt(커널 판·modules_disabled·sig_enforce·cfg80211·vbus 매개변수·boot_id), /proc/modules" \
   'grep -qx "osrelease: 3.18.24-tcc" $DG/kernel.txt && grep -q "^version: Linux version 3.18.24-tcc" $DG/kernel.txt && grep -qx "modules_disabled: 0" $DG/kernel.txt && grep -qx "sig_enforce: N" $DG/kernel.txt && grep -qx "cfg80211: yes" $DG/kernel.txt && grep -qx "tcc_dwc_otg/parameters/vbus_control_enable: 1" $DG/kernel.txt && grep -qx "boot_id: test-boot-id" $DG/kernel.txt && grep -q "^bcmdhd " $DG/modules.txt' || cat $DG/kernel.txt
 KCG5=$(md5sum < $R/proc/config.gz | cut -d" " -f1); KCS=$(sha256sum < $T/kconfig | cut -d" " -f1)
-check "USB 설치기 진단 기록(동글 준비): 차 커널 설정(/proc/config.gz) 사본과 푼 것, gz의 md5와 푼 것의 sha256" \
+check "관리 앱 진단 수집(동글 준비): 차 커널 설정(/proc/config.gz) 사본과 푼 것, gz의 md5와 푼 것의 sha256" \
   'cmp -s $R/proc/config.gz $DG/config.gz && cmp -s $T/kconfig $DG/config.txt && grep -qx "config.gz md5: $KCG5" $DG/config-sum.txt && grep -qx "config.txt sha256: $KCS" $DG/config-sum.txt' || cat $DG/config-sum.txt
 KO5=$(md5sum < $R/system/wifi/bcmdhd.ko | cut -d" " -f1)
-check "USB 설치기 진단 기록(동글 준비): /system/wifi 목록·md5, 순정 bcmdhd.ko의 vermagic, HAL·hostapd의 드라이버 문자열(관계없는 줄은 뺌)" \
+check "관리 앱 진단 수집(동글 준비): /system/wifi 목록·md5, 순정 bcmdhd.ko의 vermagic, HAL·hostapd의 드라이버 문자열(관계없는 줄은 뺌)" \
   'grep -q "fw_bcmdhd.bin" $DG/system-wifi-ls.txt && grep -qx "$KO5  /system/wifi/bcmdhd.ko" $DG/system-wifi-md5.txt && grep -q "^/system/wifi/bcmdhd.ko: vermagic=3.18.24-tcc SMP preempt mod_unload ARMv7 p2v8" $DG/ko-vermagic.txt && grep -qx "== /system/lib/libhardware_legacy.so" $DG/wifi-strings.txt && grep -qx "iface_name=" $DG/wifi-strings.txt && grep -qx "/system/wifi/bcmdhd.ko" $DG/wifi-strings.txt && grep -qx "driver=nl80211" $DG/wifi-strings.txt && ! grep -q "unrelated" $DG/wifi-strings.txt' || cat $DG/wifi-strings.txt $DG/ko-vermagic.txt
-check "USB 설치기 진단 기록(동글 준비): USB 장치(ID·속도·전력·제품), 드라이버에 붙은 인터페이스, 네트워크 장치, 커널 로그의 USB·Wi-Fi 줄. 일련번호·MAC은 넣지 않음" \
-  'grep -q "^1-1 0bda:b812 speed=480 maxpower=500mA class=00 manufacturer=Realtek product=802.11ac_NIC$" $DG/usb.txt && grep -q "^usb1 1d6b:0002 " $DG/usb.txt && grep -q "1-1" $DG/usb-ls.txt && grep -qx "== rtl88x2bu" $DG/usb-drivers.txt && grep -qx "1-1:1.0" $DG/usb-drivers.txt && grep -q "wlan0" $DG/net-ls.txt && grep -q "new high-speed USB device" $DG/dmesg-usb-wifi.txt && grep -q "rtw_ndev_init(wlan0)" $DG/dmesg-usb-wifi.txt && ! grep -q "hmgapi-hook" $DG/dmesg-usb-wifi.txt && ! grep -rqi -e SERIALX -e MACX -e 11:22:33 -e aa:bb:cc -e dd-ee-ff -e 445566 -e 778899 $K/diag && grep -q "동글 준비 정보를 모음" $K/install.log' || cat $DG/usb.txt $DG/dmesg-usb-wifi.txt
+check "관리 앱 진단 수집(동글 준비): USB 장치(ID·속도·전력·제품), 드라이버에 붙은 인터페이스, 네트워크 장치, 커널 로그의 USB·Wi-Fi 줄. 일련번호·MAC은 넣지 않음" \
+  'grep -q "^1-1 0bda:b812 speed=480 maxpower=500mA class=00 manufacturer=Realtek product=802.11ac_NIC$" $DG/usb.txt && grep -q "^usb1 1d6b:0002 " $DG/usb.txt && grep -q "1-1" $DG/usb-ls.txt && grep -qx "== rtl88x2bu" $DG/usb-drivers.txt && grep -qx "1-1:1.0" $DG/usb-drivers.txt && grep -q "wlan0" $DG/net-ls.txt && grep -q "new high-speed USB device" $DG/dmesg-usb-wifi.txt && grep -q "rtw_ndev_init(wlan0)" $DG/dmesg-usb-wifi.txt && ! grep -q "hmgapi-hook" $DG/dmesg-usb-wifi.txt && ! grep -rqi -e SERIALX -e MACX -e 11:22:33 -e aa:bb:cc -e dd-ee-ff -e 445566 -e 778899 $K/diag && grep -q "동글 준비 정보를 모음" $T/diag.log' || cat $DG/usb.txt $DG/dmesg-usb-wifi.txt
 check "#117 진단 USB에 역할 정지 제출·완료 실패와 분리·언로드 상태가 보존됨" \
   'grep -Fxq "$STOP_SUBMIT" "$DG/dmesg-usb-wifi.txt" && grep -Fxq "$STOP_COMPLETE" "$DG/dmesg-usb-wifi.txt"'
-check "USB 설치기 진단 기록(동글 준비, #80): mount.txt에 SELinux(getenforce·enforce), init·설치기·system_server의 ppid·시작 시각·mount 이름공간·SELinux 도메인, 그 /·/system·/data mountinfo 줄(전파 표시)" \
+check "관리 앱 진단 수집(동글 준비, #80): mount.txt에 SELinux(getenforce·enforce), init·설치기·system_server의 ppid·시작 시각·mount 이름공간·SELinux 도메인, 그 /·/system·/data mountinfo 줄(전파 표시)" \
   'grep -qx "selinux_getenforce: Permissive" $DG/mount.txt && grep -qx "selinux_enforce: 0" $DG/mount.txt && grep -qxF "proc init: pid=1 comm=init ppid=0 start=0.0s ns=mnt:[4026531840] se=u:r:init:s0" $DG/mount.txt && grep -qxF "proc self: pid=self comm=sh ppid=1 start=999.0s ns=mnt:[4026531840] se=?" $DG/mount.txt && grep -qxF "proc system_server: pid=200 comm=system_server ppid=150 start=12.3s ns=mnt:[4026532001] se=u:r:system_server:s0" $DG/mount.txt && grep -qx "== mountinfo system_server(200)" $DG/mount.txt && grep -q "^20 1 179:3 / /system ro,relatime master:2 " $DG/mount.txt && grep -q "^21 1 179:4 / /data .*shared:3" $DG/mount.txt && ! grep -q " /dev rw" $DG/mount.txt && grep -qx "wifi_check_module_info" $DG/wifi-strings.txt' || cat $DG/mount.txt
 check "  HMG-API: 이름에 hmgapi가 든 프로세스를 모두 적고 데몬(comm hmgapid, ppid 1)에만 데몬 표시, mountinfo는 데몬 것. 사전 순으로 앞선 클라이언트·차량 서비스를 데몬으로 고르지 않음, 명령줄만 맞는 것은 적지 않음, 이름의 공백·글롭에도 시작 시각이 맞음(PR #84 리뷰 1·4)" \
   'grep -qxF "proc hmgapi: pid=245 comm=hmgapid ppid=1 start=8.1s ns=mnt:[4026531840] se=u:r:init:s0 데몬" $DG/mount.txt && grep -qxF "proc hmgapi: pid=12345 comm=hmgapid ppid=777 start=600.0s ns=mnt:[4026532999] se=?" $DG/mount.txt && grep -qxF "proc hmgapi: pid=1532 comm=hmgapi.vehicle ppid=300 start=41.0s ns=mnt:[4026531840] se=?" $DG/mount.txt && grep -qxF "proc hmgapi: pid=1600 comm=hmgapi w * ppid=5 start=50.0s ns=mnt:[4026531840] se=?" $DG/mount.txt && [ "$(grep -c " 데몬$" $DG/mount.txt)" = 1 ] && ! grep -q "^proc hmgapi: pid=300 " $DG/mount.txt && grep -qx "== mountinfo hmgapid 데몬(245)" $DG/mount.txt && ! grep -q "master:9" $DG/mount.txt' || cat $DG/mount.txt
@@ -889,38 +878,57 @@ check "  파일을 못 연 셸 문구(attr/current·comm·stat)가 mount.txt에 
   '! grep -qE "attr/current|/comm|/stat|line [0-9]+:|cannot open" $DG/mount.txt' || cat $DG/mount.txt
 # 차의 툴박스 ls처럼 링크 대상을 못 읽으면 아무것도 찍지 않는 경우(거절, PR #84 리뷰 3): 999의 이름공간 링크만 그렇게 흉내 낸다
 printf '#!/bin/sh\nfor a; do case "$a" in */proc/999/ns/mnt) exit 1 ;; esac; done\nexec /bin/ls "$@"\n' > $T/bin/ls; chmod +x $T/bin/ls
-rm -rf $K/diag; TSX="NX4_DMESG=$T/ddmesg"; ts $U; TSX=; rm -f $T/bin/ls; DG=$(dg)/dongle
+rm -rf $K/diag; TSX="NX4_DMESG=$T/ddmesg"; collect_usb; TSX=; rm -f $T/bin/ls; DG=$(dg)/dongle
 check "  툴박스 ls가 링크 대상을 못 읽어 아무것도 찍지 않으면(거절) \"링크는 있음\"으로 적고 \"없음\"으로 적지 않음(PR #84 리뷰 3)" \
   'grep -qxF "pid=999 comm=deniedproc ns=읽지 못함(링크는 있음, 대상을 못 읽음: 거절일 수 있음)" $DG/mount.txt && ! grep -q "ns=없음" $DG/mount.txt && grep -qxF "proc system_server: pid=200 comm=system_server ppid=150 start=12.3s ns=mnt:[4026532001] se=u:r:system_server:s0" $DG/mount.txt' || cat $DG/mount.txt
 legon; rm -rf $R/data/nx4-kor/backup
 # 내비의 busybox에 strings·sha256sum·gunzip이 없으면 빈 값 대신 까닭을 적음(PR #66 리뷰 2)
 printf '#!/bin/sh\ncase "$1" in strings|sha256sum|gunzip) echo "$1: applet not found" >&2; exit 127 ;; esac\ncommand -v "$1" >/dev/null 2>&1 || exit 127\nexec "$@"\n' > $R/system/bin/busybox
-rm -rf $K/diag; ts $U; DG=$(dg)/dongle
-check "USB 설치기 진단 기록(동글 준비): busybox에 gunzip·sha256sum·strings가 없으면 config.gz md5는 남기고, 풀지 못함·vermagic·문자열을 못 읽음을 적음" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && grep -qx "config.gz md5: $KCG5" $DG/config-sum.txt && grep -q "^config.txt: busybox로 풀지 못함" $DG/config-sum.txt && [ ! -f $DG/config.txt ] && grep -q "strings나 grep" $DG/ko-vermagic.txt && grep -q "strings나 grep" $DG/wifi-strings.txt && grep -qx "$KO5  /system/wifi/bcmdhd.ko" $DG/system-wifi-md5.txt && grep -q "strings·grep이 없어" $K/install.log' || cat $DG/config-sum.txt $DG/ko-vermagic.txt
+rm -rf $K/diag; collect_usb; DG=$(dg)/dongle
+check "관리 앱 진단 수집(동글 준비): busybox에 gunzip·sha256sum·strings가 없으면 config.gz md5는 남기고, 풀지 못함·vermagic·문자열을 못 읽음을 적음" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && grep -qx "config.gz md5: $KCG5" $DG/config-sum.txt && grep -q "^config.txt: busybox로 풀지 못함" $DG/config-sum.txt && [ ! -f $DG/config.txt ] && grep -q "strings나 grep" $DG/ko-vermagic.txt && grep -q "strings나 grep" $DG/wifi-strings.txt && grep -qx "$KO5  /system/wifi/bcmdhd.ko" $DG/system-wifi-md5.txt && grep -q "strings·grep이 없어" $T/diag.log' || cat $DG/config-sum.txt $DG/ko-vermagic.txt
 # gunzip은 있고 sha256sum만 없으면 sha256 줄에 까닭을 적음
 printf '#!/bin/sh\ncase "$1" in sha256sum) exit 127 ;; esac\ncommand -v "$1" >/dev/null 2>&1 || exit 127\nexec "$@"\n' > $R/system/bin/busybox
-rm -rf $K/diag; ts $U; DG=$(dg)/dongle
-check "USB 설치기 진단 기록(동글 준비): sha256sum만 없으면 config.txt와 md5는 남기고 sha256 줄에 까닭을 적음" \
+rm -rf $K/diag; collect_usb; DG=$(dg)/dongle
+check "관리 앱 진단 수집(동글 준비): sha256sum만 없으면 config.txt와 md5는 남기고 sha256 줄에 까닭을 적음" \
   'cmp -s $T/kconfig $DG/config.txt && grep -q "^config.txt md5: " $DG/config-sum.txt && grep -qx "config.txt sha256: busybox에 sha256sum이 없음(PC에서 셈)" $DG/config-sum.txt && grep -q "vermagic=3.18.24-tcc" $DG/ko-vermagic.txt' || cat $DG/config-sum.txt
 cp $T/bin/bb $R/system/bin/busybox
-# md5를 셀 busybox: 내비에 없으면 설치된 모드의 것, 그것도 없으면 스틱의 것을 /data로 복사해 쓰고 지움. 모두 없으면 그렇다고 적음
+# md5를 셀 busybox: 내비에 없으면 설치된 모드의 것. 모두 없으면 그렇다고 적음
 rm $R/system/bin/busybox; cp $T/bin/bb $HD/mods/nx4-kor/bin/busybox
-ts $U
-check "USB 설치기 진단 기록: 누를 때마다 새 폴더, 내비에 busybox가 없으면 설치된 모드의 busybox로 md5" \
-  '[ "$(ls $K/diag | wc -l)" -eq 2 ] && grep -rqx "md5_busybox: $HD/mods/nx4-kor/bin/busybox" $K/diag && grep -rqx "system_busybox: no" $K/diag'
+collect_usb
+check "관리 앱 진단 수집: 누를 때마다 새 폴더, 내비에 busybox가 없으면 설치된 모드의 busybox로 md5" \
+  '[ "$(ls $K/diag | wc -l)" -eq 2 ] && grep -rqx "md5_busybox: $HD/mods/nx4-kor/bin/busybox" $K/diag && grep -rqx "system_busybox: no" $K/diag' || { cat "$T/diag.log" "$HD/public/nx4-kor-diag.txt"; ls -la "$K/diag"; }
 rm -rf $K/diag $HD/mods/nx4-kor/bin/busybox; cp $T/bin/bb $K/install/payload/bin/busybox
-ts $U
-check "USB 설치기 진단 기록: 설치된 모드에도 없으면 스틱의 busybox를 /data로 복사해 쓰고 지움" \
-  'grep -qx "md5_busybox: $R/data/local/tmp/nx4-kor-diag-busybox" $(dg)/info.txt && grep -q "^$CORE5  " $(dg)/system-lib-md5.txt && [ ! -f $R/data/local/tmp/nx4-kor-diag-busybox ]'
+sha256sum < "$T/bin/bb" | cut -d' ' -f1 > "$HD/mods/nx4-kor/bin/diag-busybox.sha256"
+collect_usb
+check "USB에만 배포 busybox가 있어도 시스템 라이브러리 md5, 커널 설정·해시, 모듈 vermagic을 수집" \
+  'grep -q "^$CORE5  .*/system/lib/libCarPlayCore.so$" $(dg)/system-lib-md5.txt && cmp -s "$T/kconfig" $(dg)/dongle/config.txt && grep -q "$KCS" $(dg)/dongle/config-sum.txt && grep -q "vermagic=3.18.24-tcc" $(dg)/dongle/ko-vermagic.txt && [ ! -e $(dg)/busybox ]'
+rm -rf $K/diag
+echo '# changed' >> "$K/install/payload/bin/busybox"
+collect_usb
+check "USB 사본이 설치 모드가 기록한 SHA-256과 다르면 쓰지 않음" 'grep -qx "md5_busybox: none" $(dg)/info.txt'
+rm -rf "$K/diag"
+cat > "$T/bin/cp" <<'CPEOF'
+#!/bin/sh
+case "$1" in
+  */payload/bin/busybox) echo incomplete > "$2"; exit 1 ;;
+  */car-report-test.json) [ ! -e "${2%/*}/../busybox" ] || exit 1 ;;
+esac
+exec /bin/cp "$@"
+CPEOF
+chmod 755 "$T/bin/cp"
+collect_usb
+check "USB BusyBox 복사 실패 시 Car Report 수집 전에 불완전한 사본을 지우고 기본 진단을 완료" \
+  'grep -qx "md5_busybox: none" $(dg)/info.txt && grep -q "^123 done " "$HD/public/nx4-kor-diag.txt" && cmp -s "$HD/public/reports/car-report-test.json" $(dg)/car-report-test.json && [ -f $(dg)/car-report-test.md ] && grep -qx hmgapilog1 $(dg)/logs/hmgapi-log.log.1'
+rm "$T/bin/cp"
 rm -rf $K/diag $K/install/payload/bin/busybox
 rm -f $R/system/lib/libiap2session.so $R/system/app/Iap2ServerApp.odex
-ts $U
-check "USB 설치기 진단 기록: md5를 셀 busybox가 없으면 그렇다고 적고(이름·크기는 ls -lR) 설치기는 그대로 끝남" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && grep -qx "md5_busybox: none" $(dg)/info.txt && grep -q "busybox가 없음" $(dg)/system-lib-md5.txt && grep -q "libCarPlayCore.so" $(dg)/system-lib-ls.txt && grep -q "busybox가 없어" $K/install.log'
-check "USB 설치기 진단 기록(#90): 이름에 iap2가 든 라이브러리·앱이 없으면 iap2/none.txt에 적고(README.txt는 그대로) 설치기는 그대로 끝남" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "apk·odex가 없음" $(dg)/iap2/none.txt && [ -f $(dg)/iap2/README.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "이름에 iap2가 든 순정 라이브러리·앱이 없음(iap2/none.txt)" $K/install.log'
-check "USB 설치기 진단 기록(동글 준비): busybox가 없어도 커널 설정(config.gz)은 복사하고, md5·문자열이 빠졌다고 적음" \
+collect_usb
+check "관리 앱 진단 수집: md5를 셀 busybox가 없으면 그렇다고 적고(이름·크기는 ls -lR) 설치기는 그대로 끝남" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && grep -qx "md5_busybox: none" $(dg)/info.txt && grep -q "busybox가 없음" $(dg)/system-lib-md5.txt && grep -q "libCarPlayCore.so" $(dg)/system-lib-ls.txt && grep -q "busybox가 없어" $T/diag.log'
+check "관리 앱 진단 수집(#90): 이름에 iap2가 든 라이브러리·앱이 없으면 iap2/none.txt에 적고(README.txt는 그대로) 설치기는 그대로 끝남" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "apk·odex가 없음" $(dg)/iap2/none.txt && [ -f $(dg)/iap2/README.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "이름에 iap2가 든 순정 라이브러리·앱이 없음(iap2/none.txt)" $T/diag.log'
+check "관리 앱 진단 수집(동글 준비): busybox가 없어도 커널 설정(config.gz)은 복사하고, md5·문자열이 빠졌다고 적음" \
   'cmp -s $R/proc/config.gz $(dg)/dongle/config.gz && [ ! -f $(dg)/dongle/config.txt ] && grep -q "busybox가 없음" $(dg)/dongle/config-sum.txt && grep -q "busybox가 없어" $(dg)/dongle/system-wifi-md5.txt && grep -q "0bda:b812" $(dg)/dongle/usb.txt'
 # PR #95 리뷰 4·6: 도중에 실패한 iAP2 라이브러리 복사(USB가 꽉 찬 때 등)는 덜 쓴 사본을 지우고 failed.txt와 기록에 남김.
 # 이 회만 가짜 cp가 libIAP2bad.so(대문자 이름) 복사에서 사본을 반쯤 쓰고 실패한다. 다른 복사는 진짜 cp로 넘긴다
@@ -933,32 +941,59 @@ esac
 exec /bin/cp "$@"
 CPEOF
 chmod 755 $T/bin/cp
-rm -f $R/proc/config.gz; rm -rf $K/diag; ts $U
+rm -f $R/proc/config.gz; rm -rf $K/diag; collect_usb
 rm -f $T/bin/cp
-check "USB 설치기 진단 기록(동글 준비): /proc/config.gz가 없으면 그렇다고 적고 설치기는 그대로 끝남" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "config.gz 없음" $(dg)/dongle/config-sum.txt && grep -q "/proc/config.gz가 없음" $K/install.log'
-check "USB 설치기 진단 기록(#90): 도중에 실패한 복사(대문자 이름 libIAP2bad.so)는 덜 쓴 사본을 지우고 failed.txt·기록에 적음(none.txt 없음)" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && grep -qx /system/lib/libIAP2bad.so $(dg)/iap2/failed.txt && [ ! -e $(dg)/iap2/libIAP2bad.so ] && [ ! -f $(dg)/iap2/none.txt ] && grep -q "iAP2 파일 1개를 복사하지 못함(iap2/failed.txt)" $K/install.log' || ls -la $(dg)/iap2
+check "관리 앱 진단 수집(동글 준비): /proc/config.gz가 없으면 그렇다고 적고 설치기는 그대로 끝남" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "config.gz 없음" $(dg)/dongle/config-sum.txt && grep -q "/proc/config.gz가 없음" $T/diag.log'
+check "관리 앱 진단 수집(#90): 도중에 실패한 복사(대문자 이름 libIAP2bad.so)는 덜 쓴 사본을 지우고 failed.txt·기록에 적음(none.txt 없음)" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && grep -qx /system/lib/libIAP2bad.so $(dg)/iap2/failed.txt && [ ! -e $(dg)/iap2/libIAP2bad.so ] && [ ! -f $(dg)/iap2/none.txt ] && grep -q "iAP2 파일 1개를 복사하지 못함(iap2/failed.txt)" $T/diag.log' || ls -la $(dg)/iap2
 rm -f $R/system/lib/libIAP2bad.so
+# Interrupted jobs, unrelated directories and completed reports on the same stick.
+oldpart=.20000101-000000-77.partial
+mkdir -p "$K/diag/$oldpart" "$K/diag/.user.partial" "$K/diag/20000101-000000" "$R/data/nx4-kor/diag-jobs/999999-77"
+echo "nx4-diag-v1 999999 77 $oldpart" > "$K/diag/$oldpart/.nx4-diag-job"
+echo previous-boot > "$R/data/nx4-kor/diag-jobs/999999-77/boot"
+echo keep > "$K/diag/20000101-000000/info.txt"
+echo keep > "$K/diag/.user.partial/info.txt"
+echo fresh > "$R/data/local/tmp/nx4-kor-new-producer.txt"
+echo nested > "$R/data/local/tmp/nx4-kor/new-format.txt"
+ln -s "$T/features" "$R/data/local/tmp/nx4-kor-foreign.txt"
+cat > "$T/bin/cp" <<'CPEOF'
+#!/bin/sh
+case "$1" in */car-report-test.md) echo partial > "$2"; echo 'test read failure' >&2; exit 1 ;; esac
+exec /bin/cp "$@"
+CPEOF
+chmod 755 "$T/bin/cp"
+collect_usb
+saved=$U/$(cut -d' ' -f3 "$HD/public/nx4-kor-diag.txt")
+check "Car Report 복사 일부 실패 시 나머지 자료와 오류 사유를 USB에 보존하고 앱에는 부분 완료" \
+  'grep -q "^123 partial NX4/diag/" "$HD/public/nx4-kor-diag.txt" && [ -f "$saved/car-report-test.json" ] && [ ! -e "$saved/car-report-test.md" ] && grep -q "car-report-test.md 복사 실패.*test read failure" "$saved/collection-errors.txt" && grep -qx hmgapilog1 "$saved/logs/hmgapi-log.log.1"'
+check "새 파일명의 진단 로그도 두 경로에서 수집하고 링크는 누락 사유에 기록" \
+  'grep -qx fresh "$saved/logs/nx4-kor-new-producer.txt" && grep -qx nested "$saved/logs/new-format.txt" && [ ! -L "$saved/logs/nx4-kor-foreign.txt" ] && grep -q "nx4-kor-foreign.txt 일반 파일이 아님" "$saved/collection-errors.txt"'
+check "전원 차단으로 남은 서비스 작업만 회수하고 완료 보고서와 사용자의 임시 폴더 보존" \
+  '[ ! -e "$K/diag/$oldpart" ] && [ ! -e "$R/data/nx4-kor/diag-jobs/999999-77" ] && grep -qx keep "$K/diag/20000101-000000/info.txt" && grep -qx keep "$K/diag/.user.partial/info.txt"'
+rm "$T/bin/cp" "$R/data/local/tmp/nx4-kor-foreign.txt"
+# Start with an ordinary blank stick; simulate a full USB after the first write.
+U_OLD=$U
+U=$T/blank-stick
+mkdir "$U"
+cat > "$T/bin/cp" <<'CPEOF'
+#!/bin/sh
+case "$3" in .*.partial/) echo partial > "$3/incomplete"; exit 1 ;; esac
+exec /bin/cp "$@"
+CPEOF
+chmod 755 "$T/bin/cp"
+collect_usb
+check "USB 쓰기 실패 시 오류를 알리고 중간 사본을 정리함" 'grep -q "^123 error 저장에 실패" "$HD/public/nx4-kor-diag.txt" && [ -z "$(ls -A "$U/NX4/diag")" ]'
+rm "$T/bin/cp"
+collect_usb
+check "같은 USB에 다시 시도하면 설치 파일 없이 진단 완료" 'grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt" && [ -f "$U/$(cut -d " " -f3 "$HD/public/nx4-kor-diag.txt")/info.txt" ]'
+U=$U_OLD
+# A stale mount directory is not a mounted stick.
+: > "$R/proc/mounts"
+ROOT=$R NX4_USB_DIRS="$U" sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
+check "USB가 없으면 관리 앱에 실패를 알림" 'grep -q "^123 error USB 저장장치를 찾지 못했습니다" "$HD/public/nx4-kor-diag.txt"'
 rm -rf $R/proc $R/sys
-# 확인 창에서 모으지 않는 경우: 진단 폴더를 만들지 않고 HMG-API 명령도 부르지 않으며, 설치기는 그대로 이어짐(같은 판: 관리 앱)
-dno() { rm -rf $K/diag; ts $U; [ "$(cat $T/ts.rc)" = 0 ] && [ ! -d $K/diag ] && ! grep -q "engine report" $T/calls && grep -q "^am start -n io.github.jayparklab.nx4kor/.StatusActivity" $T/calls && grep -q "이미 설치되어" $T/ts.out && grep -q "$1" $K/install.log; }
-echo no > $T/diag.reply
-check "USB 설치기 진단 기록: [건너뛰기]·뒤로면 모으지 않고 설치기는 이어짐" 'dno "\[건너뛰기\]를 고름"'
-echo timeout > $T/diag.reply
-check "USB 설치기 진단 기록: 창이 스스로 닫히면(고르지 않음) 모으지 않음" 'dno "고르지 않아 건너뜀"'
-echo silent > $T/diag.reply
-check "USB 설치기 진단 기록: 창은 떴지만 답이 오지 않으면 기다림(NX4_DIAG_WAIT + 2×NX4_DIAG_SHOWN초) 뒤 모으지 않음" 'dno "답이 없어 건너뜀"'
-echo noshow > $T/diag.reply
-check "USB 설치기 진단 기록: 창이 NX4_DIAG_SHOWN초 안에 뜨지 않으면 모으지 않음" 'dno "확인 창이 뜨지 않음"'
-echo wrongid > $T/diag.reply
-check "USB 설치기 진단 기록: 다른 id(지난 시도)의 [모으기]는 믿지 않음" 'dno "확인 창이 뜨지 않음"'
-rm -f $T/diag.reply
-check "USB 설치기 진단 기록: 확인 창이 없는 예전 판 앱이면(am start가 Error) 기다리지 않고 모으지 않음" 'dno "확인 창을 열지 못함"'
-echo yes > $T/diag.reply; rm -f $T/app-ready
-rm -rf $K/diag; ts $U
-check "USB 설치기 진단 기록: 관리 앱이 없으면 묻지 못해 모으지 않음(확인 창을 띄우지 않음)" \
-  '[ ! -d $K/diag ] && ! grep -q "DiagActivity" $T/calls && grep -q "앱이 없어 묻지 못함" $K/install.log'
 : > $T/app-ready
 rm -rf $R/system $R/data/misc $R/data/nx4-kor $R/data/local/tmp/nx4-kor $R/data/local/tmp/nx4-kor-status.txt $HD/logs $HD/install.log $HD/public
 : > $K/REINSTALL; : > $T/ap-running; rm -f $T/stublog
@@ -1035,16 +1070,16 @@ modset $K/install/payload/mod.json conflicts=-
 # 다른 NEMESIS 패키지는 막지 않고, 지우기 갈래도 막지 않는다. 진단 기록은 [건너뛰기]로 두어 HMG-API 명령이 하나도 없는지 본다
 KPD=$R/data/nemesis/apps/korea.projection
 KPMSG="NX4 KOR: $KORPROJ_TEXT"
-mkdir -p $KPD; echo no > $T/diag.reply; pset plan-new; cp $HD/mods/nx4-kor/mod.json $T/kp-nx4.json
+mkdir -p $KPD; pset plan-new; cp $HD/mods/nx4-kor/mod.json $T/kp-nx4.json
 ts $U
-check "USB 설치기(#13): NEMESIS의 Korea Projection 패키지 폴더가 있으면 아무것도 바꾸지 않고 멈춤(종료 1, 안내 문구, 진단 기록은 멈추기 전에 물음, HMG-API 명령 없음(HMG-API 기다리기보다 앞이라 ping도 없음), 같은 판이어도 관리 앱을 열지 않음, 진행 기록 없음)" \
-  '[ "$(cat $T/ts.rc)" = 1 ] && grep -qxF "$KPMSG" $T/ts.out && grep -q DiagActivity $T/calls && ! grep -q "^hmgapid" $T/calls && ! grep -q StatusActivity $T/calls && [ ! -f $PG ] && [ ! -d $R/data/local/tmp/nx4-kor-usb ] && cmp -s $T/kp-nx4.json $HD/mods/nx4-kor/mod.json && grep -q "원본 Korea Projection 패키지가 있음" $K/install.log' || { cat $T/ts.out; cat $T/calls; }
+check "USB 설치기(#13): NEMESIS의 Korea Projection 패키지 폴더가 있으면 아무것도 바꾸지 않고 멈춤(종료 1, 안내 문구, 진단은 실행하지 않음, HMG-API 명령 없음(HMG-API 기다리기보다 앞이라 ping도 없음), 같은 판이어도 관리 앱을 열지 않음, 진행 기록 없음)" \
+  '[ "$(cat $T/ts.rc)" = 1 ] && grep -qxF "$KPMSG" $T/ts.out && ! grep -q DiagActivity $T/calls && ! grep -q "^hmgapid" $T/calls && ! grep -q StatusActivity $T/calls && [ ! -f $PG ] && [ ! -d $R/data/local/tmp/nx4-kor-usb ] && cmp -s $T/kp-nx4.json $HD/mods/nx4-kor/mod.json && grep -q "원본 Korea Projection 패키지가 있음" $K/install.log' || { cat $T/ts.out; cat $T/calls; }
 # PR #61 리뷰 1: Korea Projection 패키지가 있는 차와 잘못된 스틱(옛 2.0.x 꼴 payload, 묶음 없음)은 부팅 직후 HMG-API가 답하지 않아도
 # 기다리지 않고 바로 원래 문구로 멈춘다(ping도 부르지 않음). 기다렸다면 NX4_HMG_TRY=30초가 걸린다
-echo always > $T/ping.fails; echo yes > $T/diag.reply; rm -rf $K/diag
+echo always > $T/ping.fails; rm -rf $K/diag
 W0=$(date +%s); TSX="NX4_HMG_POLL=1 NX4_HMG_WAIT=0 NX4_HMG_TRY=30"; ts $U; TSX=; W1=$(date +%s)
-check "  Korea Projection 패키지가 있으면 HMG-API가 답하지 않아도 기다리지 않고 바로 KORPROJ_MSG로 멈춤(진단 기록은 [모으기]면 모음)" \
-  '[ "$(cat $T/ts.rc)" = 1 ] && grep -qxF "$KPMSG" $T/ts.out && ! grep -q "기다리는 중" $T/ts.out && ! grep -q "응답하지 않습니다" $T/ts.out && [ $((W1 - W0)) -lt 20 ] && [ -f $(dg)/info.txt ] && [ ! -f $PG ]' || cat $T/ts.out
+check "  Korea Projection 패키지가 있으면 HMG-API가 답하지 않아도 기다리지 않고 바로 KORPROJ_MSG로 멈춤(진단은 실행하지 않음)" \
+  '[ "$(cat $T/ts.rc)" = 1 ] && grep -qxF "$KPMSG" $T/ts.out && ! grep -q "기다리는 중" $T/ts.out && ! grep -q "응답하지 않습니다" $T/ts.out && [ $((W1 - W0)) -lt 20 ] && [ ! -d $K/diag ] && [ ! -f $PG ]' || cat $T/ts.out
 rm -rf $KPD $K/diag; cp $K/install/payload/mod.json $T/pay.keep; modset $K/install/payload/mod.json conflicts=wireless-carplay-aa
 W0=$(date +%s); TSX="NX4_HMG_POLL=1 NX4_HMG_WAIT=0 NX4_HMG_TRY=30"; ts $U; TSX=; W1=$(date +%s)
 _w1=$(cat $T/ts.rc); _w1t=$((W1 - W0)); grep -q "옛 2.0.x 꼴" $T/ts.out; _w1m=$?; grep -q "기다리는 중" $T/ts.out; _w1w=$?
@@ -1053,7 +1088,7 @@ W0=$(date +%s); TSX="NX4_HMG_POLL=1 NX4_HMG_WAIT=0 NX4_HMG_TRY=30"; ts $U; TSX=;
 mv $T/wireless.away $K/wireless
 check "  잘못된 스틱(옛 2.0.x 꼴 payload, NX4/wireless 없음)도 HMG-API를 기다리지 않고 바로 원래 문구로 멈춤(엔진 명령 없음)" \
   '[ "$_w1$_w1m$_w1w" = 101 ] && [ $_w1t -lt 20 ] && [ "$(cat $T/ts.rc)" = 1 ] && grep -q "USB에 NX4/wireless" $T/ts.out && ! grep -q "기다리는 중" $T/ts.out && [ $((W1 - W0)) -lt 20 ] && ! engcalls' || cat $T/ts.out
-rm -f $T/ping.fails; rm -rf $K/diag; mkdir -p $KPD; echo no > $T/diag.reply
+rm -f $T/ping.fails; rm -rf $K/diag; mkdir -p $KPD
 mv $HD $T/hd.away; mkdir -p $K/hmgapi $U/HMGAPI/install/payload; echo "# hmg-api" > $K/hmgapi/troubleShooter
 ts $U
 check "  HMG-API가 없고 스틱에 HMG-API 설치기가 있어도 그것으로 넘기기 전에 멈춤(HMG-API를 설치하지 않음)" \
@@ -1070,16 +1105,16 @@ mkdir -p $KPD; : > $K/UNINSTALL; rm -f $T/stublog
 ts $U
 check "  지우기(UNINSTALL)는 Korea Projection 패키지가 있어도 막지 않음" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -qx "hmgapid engine remove nx4-kor" $T/calls && [ ! -d $HD/mods/nx4-kor ] && grep -q "NX4 KOR 모드를 지웠습니다" $T/ts.out && ! grep -qF "$KPMSG" $T/ts.out' || cat $T/ts.out
-rm -f $K/UNINSTALL; rm -rf $R/data/nemesis; cp -R $F $HD/mods/nx4-kor; : > $T/app-ready; echo yes > $T/diag.reply
+rm -f $K/UNINSTALL; rm -rf $R/data/nemesis; cp -R $F $HD/mods/nx4-kor; : > $T/app-ready
 # NEMESIS가 깔린 차(#75): 실행 파일 /system/xbin/nemesis가 있으면 설치·업데이트(같은 판 포함)를 아무것도 바꾸기 전에 멈춘다.
 # Korea Projection 확인과 같은 자리라 HMG-API 기다리기·HMG-API 설치기로 넘기기보다 앞이다. 지우기 갈래는 막지 않는다
 NMB=$R/system/xbin/nemesis
 NMMSG="NX4 KOR: $NMS_TEXT"
 mkdir -p $R/system/xbin; printf '#!/system/bin/sh\necho 1.17\n' > $NMB; chmod 755 $NMB
-echo no > $T/diag.reply; pset plan-new; cp $HD/mods/nx4-kor/mod.json $T/nm-nx4.json
+pset plan-new; cp $HD/mods/nx4-kor/mod.json $T/nm-nx4.json
 ts $U
-check "USB 설치기(#75): NEMESIS(/system/xbin/nemesis)가 있으면 같은 판이어도 아무것도 바꾸지 않고 멈춤(종료 1, 안내 문구, 진단 기록은 멈추기 전에 물음, HMG-API 명령 없음, 관리 앱을 열지 않음, 진행 기록 없음)" \
-  '[ "$(cat $T/ts.rc)" = 1 ] && grep -qxF "$NMMSG" $T/ts.out && grep -q DiagActivity $T/calls && ! grep -q "^hmgapid" $T/calls && ! grep -q StatusActivity $T/calls && [ ! -f $PG ] && [ ! -d $R/data/local/tmp/nx4-kor-usb ] && cmp -s $T/nm-nx4.json $HD/mods/nx4-kor/mod.json && grep -q "system/xbin/nemesis 있음: 설치하지 않음" $K/install.log' || { cat $T/ts.out; cat $T/calls; }
+check "USB 설치기(#75): NEMESIS(/system/xbin/nemesis)가 있으면 같은 판이어도 아무것도 바꾸지 않고 멈춤(종료 1, 안내 문구, 진단은 실행하지 않음, HMG-API 명령 없음, 관리 앱을 열지 않음, 진행 기록 없음)" \
+  '[ "$(cat $T/ts.rc)" = 1 ] && grep -qxF "$NMMSG" $T/ts.out && ! grep -q DiagActivity $T/calls && ! grep -q "^hmgapid" $T/calls && ! grep -q StatusActivity $T/calls && [ ! -f $PG ] && [ ! -d $R/data/local/tmp/nx4-kor-usb ] && cmp -s $T/nm-nx4.json $HD/mods/nx4-kor/mod.json && grep -q "system/xbin/nemesis 있음: 설치하지 않음" $K/install.log' || { cat $T/ts.out; cat $T/calls; }
 # PR #76 리뷰 6: NEMESIS와 Korea Projection 폴더가 함께 있으면 NEMESIS 확인이 먼저 멈춘다(두 확인의 차례)
 mkdir -p $KPD
 ts $U
@@ -1105,7 +1140,7 @@ rm -rf $K/hmgapi $U/HMGAPI; mv $T/hd.away $HD
 ts $U
 check "  지우기(UNINSTALL)는 NEMESIS가 있어도 막지 않음" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -qx "hmgapid engine remove nx4-kor" $T/calls && [ ! -d $HD/mods/nx4-kor ] && grep -q "NX4 KOR 모드를 지웠습니다" $T/ts.out && ! grep -qF "$NMMSG" $T/ts.out' || cat $T/ts.out
-rm -f $K/UNINSTALL $NMB; cp -R $F $HD/mods/nx4-kor; : > $T/app-ready; echo yes > $T/diag.reply
+rm -f $K/UNINSTALL $NMB; cp -R $F $HD/mods/nx4-kor; : > $T/app-ready
 # map: HMG-API가 이 차 map을 이미 가짐 / 만들지 못함 / 확인 실패(이번에 만든 map만 지움)
 pset plan-new; mapnew; echo "not written: HMG-API has a map for this car (nx4hev_kr): \`hmgapid engine map-car --local\` adds the points it lacks" > $T/mapcar.out; rm -f $T/mapcar.writes
 ts $U
@@ -2546,7 +2581,7 @@ PY'
     'python3 -c "import tarfile,sys; t=tarfile.open(sys.argv[1]); m=t.getmembers(); assert [x.name for x in m]==[\"troubleShooter\"] and m[0].mode==0o755 and m[0].uid==0; assert t.extractfile(\"troubleShooter\").read()==open(sys.argv[2],\"rb\").read()" $T/ux/ota_package.tar $B/usb/troubleShooter && grep -q "HMG-API troubleShooter" $T/ux/NX4/hmgapi/troubleShooter && [ ! -f $T/ux/NEMESIS.data ] && [ -d $T/ux/HMGAPI/install/payload ] && grep -q "NX4 KOR $V" $T/ux/README.txt'
   P=$T/ux/NX4/install/payload
   check "USB 묶음: payload = 서명된 모드를 푼 것(mod.json, settings.json, 스크립트, 앱, hooks.jar, busybox, 서명), 훅 소스·한국 포크 무선 부분(레시피·패치)·핫스팟 서비스 없음" \
-    '[ -f $P/mod.json ] && cmp -s $P/settings.json $PKG/settings.json && [ -f $P/svc/launch.sh ] && [ -f $P/svc/lib.sh ] && [ -f $P/bin/status.sh ] && [ -f $P/bin/uninstall.sh ] && [ -f $P/scripts/preun.sh ] && [ -f $P/app/NX4KOR.apk ] && cmp -s $P/hooks.jar $T/hooks.jar && [ -f $P/bin/busybox ] && [ -d $P/META-HMGAPI ] && [ ! -e $P/src ] && [ ! -e $P/stubs ] && [ ! -e $P/recipes ] && [ ! -e $P/files ] && [ ! -e $P/patches.json ] && [ ! -e $P/svc/ap.sh ] && [ ! -e $P/svc/hotspot.sh ] && [ ! -d $P/hmgapi ] && [ ! -d $P/patches ]'
+    '[ -f $P/mod.json ] && cmp -s $P/settings.json $PKG/settings.json && [ -f $P/svc/launch.sh ] && [ -f $P/svc/diag.sh ] && [ -f $P/svc/lib.sh ] && [ -f $P/bin/status.sh ] && [ -f $P/bin/uninstall.sh ] && [ -f $P/scripts/preun.sh ] && [ -f $P/app/NX4KOR.apk ] && cmp -s $P/hooks.jar $T/hooks.jar && [ -f $P/bin/busybox ] && [ -d $P/META-HMGAPI ] && [ ! -e $P/src ] && [ ! -e $P/stubs ] && [ ! -e $P/recipes ] && [ ! -e $P/files ] && [ ! -e $P/patches.json ] && [ ! -e $P/svc/ap.sh ] && [ ! -e $P/svc/hotspot.sh ] && [ ! -d $P/hmgapi ] && [ ! -d $P/patches ]'
   check "동글 드라이버(#48·#80): NX4_DRIVERS의 두 .ko·빌드 정보를 drivers/<드라이버>/에(644), 받는 USB ID 목록(alias에서, 소문자), GPL-2.0 전문(drivers/COPYING)과 대응 소스 안내(원본 커밋·우리 drivers/ 커밋·커널 소스)" \
     'cmp -s $P/drivers/rtl88x2bu/bcmdhd.ko $T/drv/rtl88x2bu/bcmdhd.ko && cmp -s $P/drivers/rtl8831bu/bcmdhd.ko.txt $T/drv/rtl8831bu/bcmdhd.ko.txt && [ "$(ls -l $P/drivers/rtl8831bu/bcmdhd.ko | cut -c1-10)" = "-rw-r--r--" ] && [ "$(sort $P/drivers/usb-ids.txt | tr "\n" " ")" = "0bda:b812 rtl88x2bu 0bda:b831 rtl8831bu 0bda:b851 rtl8831bu 2357:012d rtl88x2bu " ] && cmp -s $P/drivers/COPYING $B/drivers/COPYING && grep -q "https://github.com/cilynx/rtl88x2bu/tree/0123456789abcdef0123456789abcdef01234569" $P/drivers/SOURCE.txt && grep -q "https://github.com/hyeondg/rtl8831bu/tree/0123456789abcdef0123456789abcdef01234569" $P/drivers/SOURCE.txt && grep -q "hmgapi-nx4-kor/tree/[0-9a-f]\{40\}/drivers" $P/drivers/SOURCE.txt && grep -q "src-mobis-avnt5w-r9" $P/drivers/SOURCE.txt && grep -q "GPL-2.0" $P/drivers/SOURCE.txt && grep -q "동글 드라이버: rtl88x2bu rtl8831bu, USB ID 4개" $T/build.out' || { ls -R $P/drivers; cat $P/drivers/usb-ids.txt $P/drivers/SOURCE.txt; }
   check "라이선스: 모드에 LICENSE·NOTICE.md·bin/busybox-LICENSE.txt, USB 맨 위에 LICENSE·NOTICE.md·BUSYBOX-LICENSE.txt(저장소와 같은 내용)" \
@@ -2625,7 +2660,7 @@ PY'
   else
   # hmgapid는 상대 경로를 /data/hmgapi/mods/<모드>/ 아래로 푼다(svc_start): sh /data/hmgapi/mods/nx4-kor/svc/launch.sh
   check "HMG-API 엔진($HSV): NX4.KOR 260902에 설치됨(서명 확인), 서비스는 launch(root, manual)·nochip(root, boot)·dongle(root, boot), 앱이 등록됨, hooks.jar·settings.json이 있음, 무선 파일 없음" \
-    '[ "$(cat $T/eng.rc)" = 0 ] && grep -q "installed nx4-kor $V (author key" $T/eng.out && [ "$(grep -c "^nx4-kor " $ER/data/hmgapi/state/services.txt)" = 3 ] && grep -q "^nx4-kor launch root manual " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor nochip root boot no " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor dongle root boot no " $ER/data/hmgapi/state/services.txt && ! grep -q "^hmgapi vehicle " $ER/data/hmgapi/state/services.txt && grep -qx "io.github.jayparklab.nx4kor nx4-kor" $ER/data/hmgapi/state/apps.txt && cmp -s $ER/data/hmgapi/mods/nx4-kor/hooks.jar $T/hooks.jar && [ -f $ER/data/hmgapi/mods/nx4-kor/settings.json ] && [ ! -e $ER/data/hmgapi/mods/nx4-kor/recipes ]' || { cat $T/eng.out; cat $ER/data/hmgapi/state/services.txt; }
+    '[ "$(cat $T/eng.rc)" = 0 ] && grep -q "installed nx4-kor $V (author key" $T/eng.out && [ "$(grep -c "^nx4-kor " $ER/data/hmgapi/state/services.txt)" = 4 ] && grep -q "^nx4-kor diag root manual " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor launch root manual " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor nochip root boot no " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor dongle root boot no " $ER/data/hmgapi/state/services.txt && ! grep -q "^hmgapi vehicle " $ER/data/hmgapi/state/services.txt && grep -qx "io.github.jayparklab.nx4kor nx4-kor" $ER/data/hmgapi/state/apps.txt && cmp -s $ER/data/hmgapi/mods/nx4-kor/hooks.jar $T/hooks.jar && [ -f $ER/data/hmgapi/mods/nx4-kor/settings.json ] && [ ! -e $ER/data/hmgapi/mods/nx4-kor/recipes ]' || { cat $T/eng.out; cat $ER/data/hmgapi/state/services.txt; }
   engp() { (HMGAPI_ROOT=$ER HMGAPI_HOST=1 HMGAPI_PRODUCT=NX4.KOR.0000.V039.001.260902 java -cp $T/eh hmgapi.engine.Engine $1) > $T/engp.out 2>&1; echo $? > $T/engp.rc; }
   # 참고: $1은 따옴표 없이 넘겨 "remove nx4-kor"처럼 두 낱말도 받는다
   # 계획에는 지금 켜진 것의 설명 줄(app·service, HMG-API 기본 network  no cellular [nx4-kor] 등)만 나오고, 적용하면 할 것이 없다

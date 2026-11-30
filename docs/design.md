@@ -13,7 +13,7 @@
 |---|---|---|
 | 무선 카플레이·AA 훅, 계기판·HUD 길안내 | 공식 무선 모드. 카플레이 계기판·HUD 길안내는 이 저장소의 모드가 한국 차에 맞춰 덮어씁니다(아래 "[한국 카플레이 길안내](#한국-카플레이-길안내-hooks-67)", [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)). 그 밖의 한국 맞춤(`aa_name_hold`, `star_popup_skip` 등)도 이 저장소의 모드에 넣습니다([#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)). 다른 프로젝트에 기여하는 길은 쓰지 않습니다(2026-11-25 사용자 결정) | 한국 포크 2.4.5를 이 모드에 합쳐 씀(2.1.0에서 뺌, 아래 "2.1.0 모드 구성") |
 | 프로젝션 AP, 순정 핫스팟 기능 | HMG-API(`"wifi": {"projection": true}`) | `svc/hotspot.sh`가 순정 `hostapd`·`dnsmasq`로 직접 띄움 |
-| HMG-API 설치·업데이트, 공식 모드 설치, NX4 map, 진단, 되돌리기(옛 NX4 KOR 2.0.x 정리 포함, 2.0.x는 `conflicts: ["wireless-carplay-aa"]`라 공식 모드와 함께 설 수 없음) | 이 저장소의 USB 설치기 | 설치기와 `setup_hmgapi` |
+| HMG-API 설치·업데이트, 공식 모드 설치, NX4 map, 되돌리기(옛 NX4 KOR 2.0.x 정리 포함, 2.0.x는 `conflicts: ["wireless-carplay-aa"]`라 공식 모드와 함께 설 수 없음) | 이 저장소의 USB 설치기 | 설치기와 `setup_hmgapi` |
 | 설치 진행·판정 화면 | 이 저장소의 관리 앱(지금 UI 유지, 지우기 버튼은 두지 않음 [#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)). 판정은 새 구조에 맞춤 | 같은 앱 |
 | USB Wi-Fi 동글 | 이 저장소(2.2.0, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)) | 없음 |
 
@@ -233,7 +233,7 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
   - 누르기 전·뒤를 `/data/local/tmp/nx4-kor/dongle-before.txt`·`dongle-after.txt`에 남깁니다(2026-11-26 결정). USB 장치와 붙은 드라이버·순정 자리·`bcmdhd`·`wlan.driver.status`·`/proc/modules`·`wlan0`·`hostapd`·지기와 nochip 기록·커널 줄 일부입니다. 커널 줄은 일련번호 줄을 빼고 MAC 꼴 값을 가립니다(busybox 1.8.1에도 되게 awk로, 리뷰 3). USB 진단 [모으기]가 `logs/`로 모읍니다. 줄은 `ap.log`에 남습니다.
   - "자세히" 표에는 묶음에 드라이버가 있을 때 "USB Wi-Fi 동글" 줄이 생깁니다("RTL8831BU (0bda:b831), 드라이버 걸림"·"… 안 걸림"·"안 꽂힘").
   - 하지 않는 것: AOA 가드(#60 계획 1)와 USB 다시 연결(계획 3)은 차 확인(가드 없이 꽂았을 때 동글이 먹통이 되는지) 뒤에 정합니다.
-- 진단 기록 확인 창(`DiagActivity`)은 USB 설치기가 엽니다(아래 "진단 기록"). 투명 화면 위에 확인 창만 보이고, 답을 앱 개인 폴더의 `diag.ans`에 씁니다.
+- 관리 앱 결과 화면의 [USB 진단 기록 모으기]로 수집을 시작합니다.
 - **모양**은 투싼 NX4 순정 내비(표준형 5세대 와이드)의 타입1(어두운 화면)에 맞춥니다([#28](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/28)).
   - 색·글자 크기·여백은 `app/java/.../Ui.java` 한 곳에 둡니다. 값은 현대 국내형 Gen5W 웹 매뉴얼 그림에서 잰 근사값입니다. 크기는 1920x720 기준 px로 적고 화면 폭에 맞춰 늘이거나 줄입니다.
   - 결과 화면(본보기: 순정 설정 상세):
@@ -266,7 +266,6 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
 **HMG-API 확인**(아무것도 바꾸기 전)
 - **HMG-API 기다리기**(2026-11-25, 부팅이 끝나면 바로 눌러도 되게): HMG-API(`hmgapid`와 `/data/hmgapi` 모두)가 있으면 `hmgapid ping`에 답할 때까지 기다립니다. HMG-API가 없는 차(설치 갈래가 "HMG-API 없음"으로 보는 차와 같음)는 기다리지 않습니다.
   - 차례(PR #61 리뷰 1): HMG-API가 필요 없는 시작 전 확인(아래 0의 스틱 묶음·옛 2.0.x 꼴 payload·NEMESIS·Korea Projection 패키지) 뒤, HMG-API 판 확인 앞입니다. 잘못된 스틱이나 NEMESIS·Korea Projection 패키지가 있는 차는 부팅 직후에도 기다리지 않고 바로 그 문구로 멈춥니다. 지우기 갈래는 그런 확인이 없어 갈래에 들어가자마자 기다립니다.
-  - 진단 기록 묻기는 기다린 뒤입니다(진단이 HMG-API 상태·Car Report를 모으므로). 그 앞의 시작 전 확인에서 멈출 때는 예전처럼 멈추기 전에 묻습니다. 그때는 기다리지 않으므로 HMG-API가 바로 답할 때만 HMG-API 상태가 들어갑니다.
   - 근거(HMG-API 1.1.0-rc.8): `hmgapid daemon`은 zygote가 시작할 때마다 zygote 래퍼가 띄우고(`core/zygote/zygote.c` `start_hmgapid`), 부팅 훅(`hmgapid boot`)도 없으면 띄웁니다. 소켓을 열기 전에는 "not running"이고, 일꾼 8개(`MAX_WORKERS`)가 차면 75(busy)로 바로 끊습니다(`core/hmgapid/hmgapid.c`). 부팅 뒤에는 `boot.sh`(`install/common/boot.sh`)가 binds·앱 설치·`engine recover`를 바로, `map-car --local`을 90초 뒤, 앱 목록 동기화를 120초 뒤에 돌립니다.
   - 시간: 3초마다 다시 묻고, 부팅 뒤 300초까지 기다립니다(관리 앱의 Wi-Fi 기다림 `AP_WAIT`, 재부팅 거절의 줄 없을 때 끝과 같은 300초). 늦게 눌렀어도 30초는 다시 묻습니다. 그래서 최대 약 5분입니다. 기다리는 동안 토스트("HMG-API가 준비되기를 기다리는 중입니다(최대 N분). USB를 빼지 마세요.")를 처음과 1분마다 띄웁니다. 끝까지 답이 없으면 지금처럼 "기다려도 HMG-API가 응답하지 않습니다. … 재부팅하고 다시"로 멈춥니다(아무것도 바꾸지 않음). 지우기도 같습니다.
   - HMG-API 부팅 작업은 기다리지 않습니다. 설치기가 부르는 engine 명령은 모두 `state/engine.lock`을 잡고 하나씩 돌기 때문입니다(`core/runtime/java/hmgapi/engine/Engine.java` `lock`, 최대 15분 기다림). `engine recover`가 돌면 설치기의 첫 engine 명령(시작 전 계획)이 기다리고, recover가 재부팅하면 아무것도 바꾸기 전에 끊깁니다. `map-car --local --if-needed`는 HMG-API에 이 차의 map이 있을 때만 점을 더하는데 rc.8에는 NX4 map이 없어 아무것도 쓰지 않습니다(`engine/MapProbe.java` `run`). 나중에 NX4 map이 들어와도 설치기의 `map-car --write`는 "not written"으로 끝나고, `--local`이 쓰는 점은 HMG-API가 스스로 확인한 뒤 다음 시작부터 씁니다.
@@ -286,12 +285,12 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
      - 새 설치·업데이트·같은 판 다시 설치(`REINSTALL` 포함)를 모두 거절하고, HMG-API도 설치·업데이트하지 않습니다. 지우기(`UNINSTALL`·`UNINSTALL-ALL`)는 막지 않습니다.
      - USB 설치기만 봅니다(사용자 결정). HMG-API 앱으로 모드 zip을 직접 넣었거나 이미 NEMESIS와 함께 쓰던 차에서 관리 앱과 길안내 훅은 그대로 돕니다.
      - NEMESIS 1.17 차에서 HMG-API를 rc.10으로 올리거나 지운 뒤 다시 설치하는 길(#397)은 이 USB가 아니라 HMG-API 릴리스의 USB·update zip으로 안내합니다(README "HMG-API를 지울 때", `usb/README.txt` "NEMESIS가 깔린 차"). NEMESIS를 지우는 차례도 그 안내를 따릅니다. HMG-API를 둔 채 NEMESIS를 지우고, 그 HMG-API가 rc.10보다 낮으면 먼저 HMG-API 릴리스로 rc.10 이상으로 올립니다(`FORCE` 차는 반드시, HMG-API 1.1.0-rc.10 릴리스 노트, PR #76 리뷰 3).
-     - 차례와 진단 기록 묻기는 아래 Korea Projection 패키지와 같고, 그보다 앞에서 봅니다.
+     - 확인 순서는 아래 Korea Projection 패키지와 같고, 그보다 앞에서 봅니다.
    - **Korea Projection 패키지**([#13](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/13), 2026-11-24 사용자 결정): NEMESIS의 Korea Projection 패키지 폴더(`/data/nemesis/apps/korea.projection`, KP 1.8.0 `NEMESIS.data`의 `id=korea.projection`)가 있으면 아무것도 바꾸지 않고 멈춥니다(`KORPROJ_MSG`: "NEMESIS에 Korea Projection이 설치되어 있어 설치하지 않았습니다. NEMESIS에서 Korea Projection을 지우고 내비를 재부팅한 뒤 다시 해 주세요."). 그 패키지의 `hostapd`가 HMG-API 프로젝션 AP와 Wi-Fi를 다투기 때문입니다.
      - 재부팅까지 안내하는 것은 패키지 폴더가 재부팅 때 없어지거나 그 `hostapd`가 재부팅 전까지 남는 차가 있을 수 있어서입니다(PR #57 리뷰 1). 토스트, README, `usb/README.txt`, `docs/troubleshooting.md`의 안내가 모두 같은 뜻입니다.
      - 그 패키지 폴더만 봅니다. NEMESIS 자체는 위 NEMESIS 확인이 먼저 막으므로, 이 확인은 NEMESIS 실행 파일 없이 폴더만 남은 차에서 멈춥니다. 다른 NEMESIS 패키지 폴더(`wireless.projection` 등)만으로는 막지 않습니다. 지우기(`UNINSTALL`·`UNINSTALL-ALL`)도 막지 않습니다.
      - HMG-API에 든 한국 차 빌드 무선 모드(같은 id `wireless-carplay-aa`, 이름 "Korea Projection…")는 이것과 따로, 아래 3에서 공식판으로 바꿉니다.
-     - 차례: HMG-API 기다리기보다 앞이라 부팅 직후에도 기다리지 않고 바로 멈춥니다. 진단 기록은 멈추기 전에 묻습니다. 스틱 확인 뒤, 위 "HMG-API 확인" 앞에서 봅니다. HMG-API가 없거나 낮으면 HMG-API 확인이 같은 스틱의 HMG-API 설치기로 넘겨 HMG-API를 설치·업데이트하고 재부팅하므로, 그 전에 멈춰야 아무것도 바꾸지 않습니다. 그래서 같은 판이어도 관리 앱은 열지 않고 토스트로만 알립니다.
+     - 차례: HMG-API 기다리기보다 앞이라 부팅 직후에도 기다리지 않고 바로 멈춥니다. 스틱 확인 뒤, 위 "HMG-API 확인" 앞에서 봅니다. HMG-API가 없거나 낮으면 HMG-API 확인이 같은 스틱의 HMG-API 설치기로 넘겨 HMG-API를 설치·업데이트하고 재부팅하므로, 그 전에 멈춰야 아무것도 바꾸지 않습니다. 그래서 같은 판이어도 관리 앱은 열지 않고 토스트로만 알립니다.
    - 같은 판(다시 설치하지 않음)이고 관리 앱이 있으면 여기서 관리 앱을 먼저 엽니다. 아래 단계에서 멈춰도 화면이 열립니다.
 1. **시작 전 계획**(`engine plan`): 다음이면 아무것도 바꾸지 않고 멈춥니다. 끝에서 적용할 수 없기 때문입니다.
    - 다른 모드의 적용하지 않은 변경(`change`·`update`·`setting`·`bind`)이나 HMG-API 밖에서 바뀐 파일(`rebase`)
@@ -343,17 +342,8 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
   - 그래서 앱이 자기 자신을 지우는 흐름(감시자가 지우기 스크립트를 임시 폴더로 옮겨 돌림)은 만들지 않습니다.
 - 기록: 스틱의 `NX4/install.log`에 이어 씁니다. 시작할 때 스틱의 앞 기록을 내비 쪽 기록(`/data/local/tmp/nx4-kor-usb.log`)으로 옮겨 두고, 끝날 때 그 전체를 스틱에 씁니다. 그래서 여러 번 눌러도 앞의 시도가 남고(빈 줄로 나뉨), 한 번 누른 기록은 한 번만 들어갑니다. 비우려면 스틱에서 그 파일을 지웁니다.
 - 진단 기록(`diag`): 공식 무선 모드를 이 차에서 시험하기 전에 알아 둘 것([#38](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/38))을 adb 없이 가져오려고 둡니다.
-  - **먼저 화면에서 묻습니다**(`ask_diag`). Car Report가 map 만들기와 같은 분석(MapProbe)을 돌려 1~2분 걸리기 때문입니다(PR #41 리뷰 1).
-    - 스틱에 `NX4` 폴더가 있으면 지우기·설치·같은 판 어느 갈래든, **아무것도 바꾸기 전에** 관리 앱의 확인 창을 엽니다(`am start -n io.github.jayparklab.nx4kor/.DiagActivity --es id <id> --ei wait 60 --el until <지금+15초>`).
-    - 확인 창은 앱 개인 폴더의 `files/diag.ans`에 `<id> <답>` 한 줄을 씁니다. 열리면 `shown`, [모으기]는 `yes`, [건너뛰기]·뒤로는 `no`, 60초 안에 고르지 않으면 `timeout`을 쓰고 스스로 닫힙니다. 설치기는 자기가 준 id의 답만 믿습니다.
-    - `until`은 설치기가 창이 뜨기를 기다리는 마지막 시각입니다. 그 뒤에 늦게 열린 창은 설치기가 이미 넘어가 아무도 답을 읽지 않으므로, 아무것도 쓰지 않고 바로 닫힙니다(PR #41 리뷰 6).
-    - 확인 창은 자기 task로 열립니다(매니페스트 `taskAffinity=""`). 이번 부팅에 관리 앱을 열었어도 그 위에 얹히지 않고, 창 뒤에 DSP OTA 화면이 보입니다(PR #41 리뷰 7).
-    - **[모으기]를 고른 때만** 스틱의 `NX4/diag/<시각>/`에 새로 모읍니다. 그 밖에는 모으지 않고 `install.log`에 까닭만 적은 뒤 설치기가 그대로 이어집니다.
-      - 관리 앱이 없음(HMG-API가 앱을 설치하기 전, 첫 설치)
-      - 확인 창이 없는 예전 판 앱(`am start`가 Error를 냄), 또는 창이 15초 안에 뜨지 않음
-      - [건너뛰기]·뒤로, 고르지 않음, 답이 오지 않음(최대 60초 + 30초)
-    - 그래서 확인 창이 없는 예전 판(2.0.1-beta.1까지)에서 올리는 첫 Update OTA에서는 모으지 않습니다. 설치·설정이 끝나고 재부팅한 뒤 같은 USB로 한 번 더 누르면(같은 판: 관리 앱만 엶) 확인 창이 뜨고, 적용된 뒤의 상태가 담깁니다. 순정 md5는 `hmgapi-status.txt`에 있습니다.
-    - 결과 안내(토스트)는 모은 뒤에 나오므로 마지막 문구가 가려지지 않습니다.
+  - 관리 앱의 [USB 진단 기록 모으기]가 HMG-API의 수동 서비스 `diag`를 시작합니다. 앱은 진행 상태를 표시하고 USB 저장이 끝나면 `NX4/diag/<시각>/` 경로를 보여 줍니다.
+  - Car Report 등 일부 파일을 복사하지 못하면 수집한 나머지를 USB에 저장하고 앱에 부분 완료로 표시합니다. 같은 진단 폴더의 `collection-errors.txt`에서 파일과 사유를 확인할 수 있습니다. 전원이 끊긴 뒤 다시 모으면 이전 진단이 쓰던 임시 사본을 정리합니다.
   - 담는 것:
 
     | 파일 | 내용 |
@@ -366,9 +356,9 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
     | `car-report.txt`, `car-report-*.json`·`.md` | `hmgapid engine report`(HMG-API Car Report)의 출력과 보고서 파일. 이 차에서 찾은 훅 지점(`map_car`), map 확인, 기능, 모드, 오류가 들어 있습니다. HMG-API가 VIN·일련번호를 넣지 않고 기록 줄을 가립니다 |
     | `logs/` | 이 모드의 `ap.log`, 서비스 기록(`/data/hmgapi/logs/nx4-kor/`, `nochip.log` 포함), `/data/local/tmp/nx4-kor/*.txt`(map 만들기·확인·계획·적용 결과), `/data/local/tmp/nx4-kor-*.txt`(상태 파일, 칩 없음 기록), HMG-API 설치 기록, HMG-API Wi-Fi 지기 기록(`hmgapi-wifi.log`, 2.1.2-beta.4부터), HMG-API 기록(`/data/hmgapi/logs/hmgapi/log.log`와 넘긴 `log.log.1`을 `hmgapi-log.log`·`hmgapi-log.log.1`로, 2.2.0-beta.2부터). 마지막은 HMG-API 앱 Logs 탭과 같은 기록입니다. 이 모드의 `[nx4-kor]` 줄과 `kor_tbt_log`를 켰을 때의 `CarPlay diag: …` 줄(곧 회전 판단, 차선 안내 번호)이 여기 있어, 차에서 본 계기판 일(#89·#90·#96)을 사진 없이 볼 수 있습니다. HMG-API가 가리지 않은 원본이라 길 이름·목적지 이름과 함께 블루투스·MAC 주소, VIN·일련번호, 전화번호, 이메일이 들 수 있습니다(HMG-API Car Report는 같은 줄에서 이 값들을 가림, `Report.java` `SECRETS`) |
     | `dongle/` | USB Wi-Fi 동글 드라이버를 이 차 커널에 맞춰 빌드하고 순정 HAL 자리에 잇는 데 필요한 것([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48) 1단계). 아래 표 |
-    | `iap2/` | 순정 iAP2 파일 사본과 목록(설치기 `diag_iap2`, 2026-11-27). 카플레이 차선 안내가 계기판에 오지 않는 원인([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90))을 PC에서 봅니다. 아이폰에 알리는 CarPlay 연결 정보(iAP2 identification)를 만드는 쪽입니다. 들어 있는 것: `/system/lib`의 `.so`와 `/system/app`의 apk·odex 중 이름에 iap2가 든 것(대소문자 가리지 않음). 공식 모드의 `carplay-identification-fc7` 패치가 고치려다 이 차에서 실패하는 네이티브 `libiap2session.so`와, Java 쪽 연결 정보 메시지(`Iap2ServerApp.odex`의 `Iap2InitInformationMsg`, HMG-API 훅 지점 `iap2.init_info`)가 여기 듭니다. `files.txt`는 `/system` 몇 폴더(두 단계까지)의 이름에 iap2·carplay가 든 파일 경로(이름만), `README.txt`는 공개하지 말라는 안내입니다. 복사하지 못한 파일은 지우고 `failed.txt`에 적고, 맞는 파일이 없으면 `none.txt`. **순정 바이너리이므로 이 폴더는 공개 이슈에 올리지 않습니다** |
+    | `iap2/` | 순정 iAP2 파일 사본과 목록(진단 서비스 `diag_iap2`, 2026-11-27). 카플레이 차선 안내가 계기판에 오지 않는 원인([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90))을 PC에서 봅니다. 아이폰에 알리는 CarPlay 연결 정보(iAP2 identification)를 만드는 쪽입니다. 들어 있는 것: `/system/lib`의 `.so`와 `/system/app`의 apk·odex 중 이름에 iap2가 든 것(대소문자 가리지 않음). 공식 모드의 `carplay-identification-fc7` 패치가 고치려다 이 차에서 실패하는 네이티브 `libiap2session.so`와, Java 쪽 연결 정보 메시지(`Iap2ServerApp.odex`의 `Iap2InitInformationMsg`, HMG-API 훅 지점 `iap2.init_info`)가 여기 듭니다. `files.txt`는 `/system` 몇 폴더(두 단계까지)의 이름에 iap2·carplay가 든 파일 경로(이름만), `README.txt`는 공개하지 말라는 안내입니다. 복사하지 못한 파일은 지우고 `failed.txt`에 적고, 맞는 파일이 없으면 `none.txt`. **순정 바이너리이므로 이 폴더는 공개 이슈에 올리지 않습니다** |
 
-  - `dongle/`(설치기 `diag_dongle`, 읽기만 함):
+  - `dongle/`(진단 서비스 `diag_dongle`, 읽기만 함):
 
     | 파일 | 내용 |
     |---|---|
@@ -378,14 +368,14 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
     | `wifi-strings.txt` | 순정 HAL(`libhardware_legacy.so`)·`hostapd`·`wpa_supplicant`·`netd`에서 드라이버 관련 문자열만(모듈 이름, insmod 인자 `iface_name` 등, `nl80211`, `add_ie`) |
     | `usb.txt`, `usb-ls.txt`, `usb-drivers.txt` | USB 장치의 ID·속도·전력·종류·제조사·제품 이름(일련번호는 넣지 않음), 버스·컨트롤러 경로, 드라이버에 붙은 인터페이스 |
     | `net-ls.txt`, `dmesg-usb-wifi.txt` | 네트워크 장치 이름과 경로(MAC은 넣지 않음), 커널 로그 중 USB·Wi-Fi 줄. `SerialNumber` 줄과 MAC이 든 줄(`mac=`, `MAC Address`, `macaddr`, `hwaddr`, `xx:xx:xx:xx:xx:xx`·`xx-xx-…`·구분자 없는 12자리 꼴)은 뺌(PR #66 리뷰 1·3). 12자리 꼴은 같은 길이의 다른 16진수·숫자가 든 줄도 빼지만, 공개 이슈에 올릴 기록이라 덜 남기는 쪽을 골랐습니다 |
-    | `mount.txt` | 두 동글 드라이버 중 하나를 순정 `bcmdhd.ko` 자리에 bind mount하는 안([#80](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/80))을 가르는 값. SELinux 모드(`getenforce`, `/sys/fs/selinux/enforce`), init·이 설치기·`system_server`(Wi-Fi HAL이 insmod하는 곳)와 이름에 `hmgapi`가 든 프로세스 모두의 ppid·시작 시각(부팅 뒤 초, 순정 bcmdhd는 약 9.7초에 올라감)·mount 이름공간(`/proc/<pid>/ns/mnt`)·SELinux 도메인(`attr/current`). HMG-API 쪽은 데몬(comm `hmgapid`, ppid 1)에 "데몬"을 붙입니다. 부팅 서비스는 데몬이 띄우므로 데몬의 시작 시각을 봅니다. 요청 worker·클라이언트(`hmgapid`)와 차량 서비스(`hmgapi.vehicle`)도 함께 적힙니다. init과 mount 이름공간이 다른 프로세스 목록(앞 100줄), init·설치기·`system_server`·데몬의 `/`·`/system`·`/data` mountinfo 줄(전파 표시 `shared`·`master`), 커널 기록의 `avc:` 줄(앞 50줄, MAC 꼴은 뺌). 이름공간 링크가 있는데 대상을 못 읽으면(거절, 차의 툴박스 `ls`는 이때 아무것도 찍지 않음) "링크는 있음"으로, 링크가 없으면 `ls`의 오류 문구로 적어 둘을 가릅니다. busybox 없이 `/proc`와 커널 기록만 읽습니다. `wifi-strings.txt`도 HAL의 모듈 확인 문자열(`module_info`·`module_version`·`/proc/modules`)을 찾습니다 |
+    | `mount.txt` | 두 동글 드라이버 중 하나를 순정 `bcmdhd.ko` 자리에 bind mount하는 안([#80](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/80))을 가르는 값. SELinux 모드(`getenforce`, `/sys/fs/selinux/enforce`), init·진단 서비스·`system_server`(Wi-Fi HAL이 insmod하는 곳)와 이름에 `hmgapi`가 든 프로세스 모두의 ppid·시작 시각(부팅 뒤 초, 순정 bcmdhd는 약 9.7초에 올라감)·mount 이름공간(`/proc/<pid>/ns/mnt`)·SELinux 도메인(`attr/current`). HMG-API 쪽은 데몬(comm `hmgapid`, ppid 1)에 "데몬"을 붙입니다. 부팅 서비스는 데몬이 띄우므로 데몬의 시작 시각을 봅니다. 요청 worker·클라이언트(`hmgapid`)와 차량 서비스(`hmgapi.vehicle`)도 함께 적힙니다. init과 mount 이름공간이 다른 프로세스 목록(앞 100줄), init·진단 서비스·`system_server`·데몬의 `/`·`/system`·`/data` mountinfo 줄(전파 표시 `shared`·`master`), 커널 기록의 `avc:` 줄(앞 50줄, MAC 꼴은 뺌). 이름공간 링크가 있는데 대상을 못 읽으면(거절, 차의 툴박스 `ls`는 이때 아무것도 찍지 않음) "링크는 있음"으로, 링크가 없으면 `ls`의 오류 문구로 적어 둘을 가릅니다. busybox 없이 `/proc`와 커널 기록만 읽습니다. `wifi-strings.txt`도 HAL의 모듈 확인 문자열(`module_info`·`module_version`·`/proc/modules`)을 찾습니다 |
 
     md5·압축 풀기·문자열은 busybox로 합니다. busybox가 없으면 `config.gz` 복사와 목록만 남기고 그렇다고 적습니다. 고른 busybox에 `gunzip`·`sha256sum`·`strings`(또는 `grep -m`·`-E`)가 없으면 빈 값 대신 그 까닭을 적고(`config-sum.txt`, `ko-vermagic.txt`, `wifi-strings.txt`, PR #66 리뷰 2), `config.gz`는 PC에서 풉니다. `config-sum.txt` 첫 줄에 쓴 busybox를 적습니다. 동글을 꽂은 채 모으면 그 동글의 ID와 경로도 담깁니다.
 
-  - md5는 busybox로 셉니다. 내비의 `/system/bin/busybox`, 설치된 모드의 `bin/busybox`, 스틱의 `payload/bin/busybox`(`/data/local/tmp`로 복사해 실행하고 지움) 순으로 실행되는 첫 것을 씁니다. 모두 없으면 그렇다고 적고 이름·크기만 남깁니다.
+  - 라이브러리 해시, 커널 설정 압축 풀기, 동글 관련 문자열 추출에는 내비의 `/system/bin/busybox`, 설치된 모드의 `bin/busybox`, 설치 USB의 `NX4/install/payload/bin/busybox` 순으로 확인해 실행되는 첫 BusyBox를 씁니다. USB 파일은 내비 작업 폴더에 복사한 뒤 설치된 모드에 기록된 SHA-256과 일치할 때만 실행합니다. 쓸 수 있는 BusyBox가 없으면 사유를 적고 라이브러리 목록·크기, Car Report 등 기본 진단을 계속 모읍니다.
   - HMG-API 명령(`engine status`·`report`)은 HMG-API가 응답할 때만 부릅니다. 둘 다 읽기만 합니다(Car Report는 HMG-API 폴더의 `public/reports`에도 씀).
   - 비밀번호가 든 Wi-Fi 설정 파일(`softap.conf`, `hostapd-nx4.conf`, `wpa_supplicant.conf`)과 이 모드의 백업 폴더(`/data/nx4-kor/backup`)는 넣지 않습니다.
-  - 못 모은 것은 `install.log`에 적고 넘어갑니다. 설치·지우기 결과는 바꾸지 않습니다.
+  - 선택 항목을 읽지 못하면 진단 서비스 기록에 사유를 남깁니다. USB 쓰기에 실패하면 관리 앱에 오류를 표시합니다.
 
 adb가 있으면(HMG-API를 USB로 설치한 뒤에는 hmgapid가 root를 줌):
 
@@ -427,13 +417,13 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
 - **공식 무선 모드(2.2.0)의 훅 41개 지점이 NX4 map으로 켜지는지.** 하나라도 없으면 HMG-API가 그 모드의 훅을 끕니다(HMG-API 로그 `mods: wireless-carplay-aa not loaded: …`, 관리 앱 판정 `wmhooksoff`). 켜지면 `mods: loaded wireless-carplay-aa …`가 남고 관리 앱 상태표의 "공식 무선 모드"가 "…, 켜짐"입니다. 2026-11-25 2.1.0-beta.3에서 켜짐을 확인했습니다(`wm_hooks=on`, [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **공식 모드의 네이티브 레시피가 NX4 라이브러리에 맞는지**(`libCarPlayCore.so` 등). 맞지 않는 레시피는 아무것도 쓰지 않습니다. USB 진단 기록의 `system-lib-md5.txt`(순정 상태일 때)나 `hmgapi-status.txt`의 순정 md5로 레시피의 기대 md5와 견줍니다. 2026-11-25 진단 기록으로 견줘 5개 중 4개 라이브러리가 맞거나 고칠 것이 없었고, `libCarPlayAudio.so`만 판이 달라 무선 소리로 확인합니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)).
 - **USB 진단 기록이 모이는지.** 2026-11-25 확인 창에서 [모으기]를 골라 `NX4/diag/20261125-173958`이 모였습니다(Car Report 포함, [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)). USB `NX4/install.log`로 보면 [모으기](17:39:58)부터 다 모일 때(17:40:30)까지 약 30초 걸렸습니다.
-  - 진단 확인 창이 DSP OTA 화면 위에 뜨는지, [모으기]·[건너뛰기]가 눌리는지(`install.log`의 "진단 기록: …" 줄).
+  - 관리 앱 버튼을 누르면 진행 상태와 완료 경로가 표시되고, USB가 없으면 연결 안내가 나오는지.
   - [모으기] 뒤 `NX4/diag/<시각>/`가 생기고 `system-lib-md5.txt`에 md5가 있는지(`info.txt`의 `md5_busybox`가 무엇인지).
   - `car-report.txt`가 HMG-API의 "usage:"가 아니라 보고서인지(`engine report`가 없는 HMG-API 판이면 빠짐).
   - 모으는 데 얼마나 걸리는지. Car Report는 map 만들기와 같은 분석이라 1~2분을 어림합니다.
   - `dongle/`에 차 커널 설정(`config.gz`·`config.txt`)이 있는지, `config.txt`가 드라이버 빌드의 커널 설정과 같은지(`sh drivers/config-sum.sh config.txt`가 "같음"), `wifi-strings.txt`에 HAL이 올리는 모듈 이름·insmod 인자가 보이는지. `mount.txt`에서 `system_server`의 mount 이름공간이 HMG-API 데몬과 같은지(다르면 mountinfo의 `shared`·`master`로 bind mount가 전해지는지), init과 이름공간이 다른 프로세스가 있는지, SELinux 모드와 데몬·`system_server`의 도메인, `avc:` 줄, HMG-API 데몬이 순정 bcmdhd(약 9.7초)보다 늦게 뜨는지([#80](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/80)). DSP OTA 프로세스에서 `/proc/config.gz`·`/sys`를 읽을 수 있는지도 여기서 드러납니다. 결과는 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)에 적습니다.
   - `iap2/`에 순정 `libiap2session.so`와 `Iap2ServerApp.odex`(또는 apk)가 있는지, 라이브러리의 md5가 `system-lib-md5.txt`의 값과 같은지, `files.txt`에 다른 iAP2·CarPlay 파일이 보이는지. PC에서 CarPlay 연결 정보에 차선 안내 항목이 있는지 읽고, 결과는 [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)에 적습니다.
-- **카플레이 차선 안내가 계기판에 나오는지**([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)). 2.1.2-beta.5에서 티맵은 폰 화면에 차선 안내가 나와도 계기판에는 한 번도 나오지 않았습니다. `kor_tbt_log`를 켜고 애플 지도로 차선 안내가 나오는 교차로를 지나며, HMG-API 앱 Logs 탭(Everything)에 `CarPlay diag: lane guidance index …` 줄과 `link`가 `-`가 아닌 `maneuver` 줄이 있는지 봅니다. 애플 지도도 오지 않으면 차 쪽(연결 정보) 문제로 봅니다.
+- **카플레이 차선 안내가 계기판에 나오는지**([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)). `kor_tbt_log`를 켜고 차선 안내가 있는 경로에서 USB 진단을 모읍니다. `CarPlay lane 122:`의 세션 요약은 수신 횟수, 빈 본문·그룹·목록, 하나 이상의 차선으로 출력을 요청한 횟수와 마지막 인덱스·차선 수를 남깁니다. 이 요약은 회전 상세 로그 300줄 한도와 독립적입니다. 회전 링크(item 12)는 타입 1·5를 모두 읽습니다.
 - **DSP OTA 뒤 재부팅하지 않고 끝내도 되는지.** OTA 화면이 이상하게 남으면 관리 앱의 [지금 재부팅]이나 RESET을 쓰세요. 2026-11-25에 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **DSP OTA 화면 위로 관리 앱이 열리는지**(`am start`). 안 열리면 재부팅 뒤 같은 USB로 Update OTA를 다시 누릅니다. 2026-11-25에 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **HMG-API 설치기가 NX4의 `app_process`를 아는지.**

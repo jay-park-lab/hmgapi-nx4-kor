@@ -15,7 +15,7 @@ Android 에뮬레이터에서 NX4 KOR 관리 앱(`io.github.jayparklab.nx4kor/.S
 
 앱이 쓰는 파일은 앱 폴더의 두 개입니다.
 - `files/reboot.req`: [지금 재부팅] 요청(`<요청 id> <boot_id> <부팅 뒤 초>` 한 줄)
-- `files/diag.ans`: 진단 기록 확인 창의 답(`<id> <답>` 한 줄). 차에서는 USB 설치기가 읽습니다(아래 "진단 기록 확인 창")
+- `files/diag.req`의 첫 줄은 수집 요청 번호입니다. 둘째 줄에는 앱이 같은 부팅의 요청을 이어받을 때 쓰는 부팅 ID와 경과 시간(ms)이 있습니다.
 
 ## 준비 (처음 한 번)
 
@@ -202,42 +202,9 @@ sh tests/emu/watch.sh off
 $ADB shell input tap 1600 672; shot rb-hint
 ```
 
-## 진단 기록 확인 창
+## USB 진단 기록
 
-차에서는 USB 설치기(`usb/troubleShooter` `ask_diag`)가 root로 `DiagActivity`를 열고 `files/diag.ans`를 읽습니다([`design.md`](design.md) "진단 기록"). 여기서는 adb로 같은 명령을 내고 답 파일을 읽습니다.
-
-- 확인 창의 [모으기]는 (808, 596), [건너뛰기]는 (1112, 596)입니다.
-- 창 뒤는 투명해서 그 아래 화면(차에서는 DSP OTA 화면)이 그대로 보입니다.
-
-```sh
-ANS=/data/data/io.github.jayparklab.nx4kor/files/diag.ans
-ask() { $ADB shell rm -f $ANS; $ADB shell am start -n io.github.jayparklab.nx4kor/.DiagActivity --es id $1 --ei wait $2 ${3:+--el until $3}; sleep 3; }
-
-# 1. 창이 뜨면 "<id> shown", [모으기] → "<id> yes", 창이 닫힘
-ask 1001 60; shot diag-ask; $ADB shell cat $ANS
-$ADB shell input tap 808 596; sleep 2; $ADB shell cat $ANS
-
-# 2. [건너뛰기] → "no", 뒤로(keyevent 4) → "no"
-ask 1002 60; $ADB shell input tap 1112 596; sleep 2; $ADB shell cat $ANS
-ask 1003 60; $ADB shell input keyevent 4; sleep 2; $ADB shell cat $ANS
-
-# 3. 고르지 않음(wait 5초) → "timeout", 창이 스스로 닫힘
-ask 1004 5; sleep 5; $ADB shell cat $ANS
-
-# 4. id 없이 열면 아무것도 쓰지 않고 바로 닫힘(답 파일 없음)
-$ADB shell am force-stop io.github.jayparklab.nx4kor
-$ADB shell rm -f $ANS; $ADB shell am start -W -n io.github.jayparklab.nx4kor/.DiagActivity; $ADB shell cat $ANS
-
-# 5. until(설치기가 창을 기다리는 마지막 시각)이 지난 뒤 열리면 쓰지 않고 바로 닫힘. 아직이면 평소대로 뜸
-ask 1005 60 $(( $($ADB shell date +%s | tr -d '\r') - 1 )); $ADB shell cat $ANS
-ask 1006 60 $(( $($ADB shell date +%s | tr -d '\r') + 15 )); $ADB shell cat $ANS; $ADB shell input keyevent 4
-
-# 6. 관리 앱을 연 뒤 홈으로 나간 상태에서 열어도, 창 뒤에 관리 앱이 아니라 그 전 화면(런처)이 보임(자기 task)
-$ADB shell am start -n io.github.jayparklab.nx4kor/.StatusActivity; sleep 2; $ADB shell input keyevent 3; sleep 1
-ask 1007 60; shot diag-own-task
-$ADB shell input tap 1112 596; sleep 2
-$ADB shell dumpsys activity activities | grep mResumedActivity   # 런처
-```
+결과 화면에서 [USB 진단 기록 모으기]를 누릅니다. HMG-API가 없는 에뮬레이터에서는 서비스 시작 실패가 표시됩니다. 수집 성공·쓰기 실패·수집 파일은 가상 USB를 사용하는 `tests/mod-test.sh`에서 확인합니다.
 
 ## 끝난 뒤
 
@@ -257,7 +224,7 @@ sh scripts/build-app.sh               # .env.local의 NX4_APP_KEYS(배포용 키
   - 줄 나누기: 에뮬레이터(Android 7)는 한글을 띄어쓰기뿐 아니라 글자 사이에서도 줄을 바꿉니다(예: "눌 / 러 주세요"). 차(Android 4.4로 추정)는 줄 나누기가 다를 수 있으므로, 띠 문구가 어디서 끊기는지는 차에서 확인합니다.
 - 순정 화면과 얼마나 같은지. 색·크기는 매뉴얼 그림에서 잰 근사값입니다([#28](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/28)).
 - 차의 실제 재부팅. 이 시험의 `watch.sh`는 감시자의 답만 흉내 냅니다.
-- 진단 확인 창이 DSP OTA 화면 위에 뜨는지, USB 설치기가 답을 기다리는 흐름. 설치기 쪽은 `tests/mod-test.sh`가 가짜 `am`으로 봅니다.
+- 실차 USB 마운트와 HMG-API 수동 서비스 실행.
 - 차 화면 맨 위 시스템 줄의 `<`가 앱에 뒤로 키로 가는지. 이 시험은 `keyevent 4`만 봅니다(차에서 확인, [`design.md`](design.md) "차에서 확인할 것", 결과는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)).
 
 ## 마지막 결과

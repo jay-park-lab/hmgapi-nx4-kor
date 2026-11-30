@@ -93,6 +93,14 @@ if [ -n "$BBX" ]; then
   [ "$BBX" -ef "$M/bin/busybox" ] || cp "$BBX" "$M/bin/busybox"
   chmod 755 "$M/bin/busybox"
 fi
+# The installed, signed module supplies the trusted digest for USB-only diagnostics.
+if [ -n "$BBX" ]; then
+  sum=$(sha256sum < "$M/bin/busybox" 2>/dev/null || shasum -a 256 < "$M/bin/busybox") || exit 1
+  echo "${sum%% *}" > "$M/bin/diag-busybox.sha256"
+else
+  sed -n 's/^ *- SHA-256 `\([0-9a-f]\{64\}\)`.*/\1/p' "$B/NOTICE.md" > "$M/bin/diag-busybox.sha256"
+fi
+[ "$(wc -c < "$M/bin/diag-busybox.sha256")" -eq 65 ] || exit 1
 # busybox는 GPL-2.0인 별개 프로그램이다: 넣으면 라이선스 안내(대응 소스 위치)도 넣어야 한다. 없으면 만들지 않는다
 BBNOTE=bin/busybox-LICENSE.txt
 if [ -n "$BBX" ]; then
