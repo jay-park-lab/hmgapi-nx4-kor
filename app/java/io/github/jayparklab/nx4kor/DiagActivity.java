@@ -8,85 +8,114 @@ import android.os.Handler;
 
 import java.io.File;
 
-/**
- * 진단 기록을 모을지 묻는 확인 창. USB 설치기(usb/troubleShooter ask_diag)가 아무것도 바꾸기 전에
- * {@code am start -n io.github.jayparklab.nx4kor/.DiagActivity --es id <id> --ei wait <초> --el until <시각>}으로 연다.
- * 답은 앱 폴더의 diag.ans에 "<id> <답>" 한 줄로 쓴다(root인 설치기가 읽음, Report.diagLine).
- * 열리면 shown, [모으기]는 yes, [건너뛰기]·뒤로는 no, wait초 안에 고르지 않으면 timeout을 쓰고 닫는다.
- * 화면은 투명해서 확인 창만 DSP OTA 화면 위에 보인다. 자기 task로 열려(매니페스트 taskAffinity="") 관리 앱 화면(StatusActivity) 위에 얹히지 않는다.
- * id가 없거나(설치기가 연 것이 아님) until(설치기가 창을 기다리는 마지막 시각, 1970년부터 초)이 지난 뒤 열렸으면
- * (설치기는 이미 넘어감) 아무것도 쓰지 않고 닫는다.
- * 버튼은 익명 클래스 대신 이 화면이 직접 받는다(JDK 21 + d8 8.2가 익명 클래스에서 멈춤, StatusActivity와 같음).
- */
-public class DiagActivity extends Activity
-        implements DialogInterface.OnClickListener, DialogInterface.OnCancelListener, Runnable {
-    /** 답 파일 이름(앱 개인 폴더). 설치기(usb/troubleShooter DIAG_ANS)와 같아야 한다 */
-    static final String ANS_NAME = "diag.ans";
-    static final int WAIT_DEFAULT = 60;
-
-    final Handler handler = new Handler();
-    String id;
-    AlertDialog dialog;
-    boolean answered;
+/** The manual diag service owns collection; this screen may be closed and reopened. */
+public class DiagActivity extends Activity implements Runnable, DialogInterface.OnClickListener {
+    private static final String RESULT = "/data/hmgapi/public/nx4-kor-diag.txt";
+    private static final long START_TIMEOUT = 15000L;
+    private static final long COLLECT_TIMEOUT = 600000L;
+    private final Handler handler = new Handler();
+    private AlertDialog dialog;
+    private long id;
+    private boolean finished;
+    private boolean visible;
 
     @Override
-    protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        id = getIntent().getStringExtra("id");
-        if (id == null || id.trim().isEmpty()
-                || Report.diagLate(System.currentTimeMillis() / 1000, getIntent().getLongExtra("until", 0))) {
-            finish();
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        dialog = new AlertDialog.Builder(this).setTitle("USB 진단 기록")
+            .setMessage("진단 수집을 시작하고 있습니다.")
+            .setPositiveButton("닫기", this).create();
+        dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
+            public void onCancel(DialogInterface ignored) { finish(); }
+        });
+        dialog.show();
+        if (state != null) {
+            id = state.getLong("id");
             return;
         }
-        int wait = getIntent().getIntExtra("wait", WAIT_DEFAULT);
-        if (wait <= 0) wait = WAIT_DEFAULT;
-        write("shown");
-        dialog = new AlertDialog.Builder(this)
-            .setTitle(Report.DIAG_TITLE)
-            .setMessage(Report.diagAsk(wait))
-            .setPositiveButton(Report.DIAG_YES, this)
-            .setNegativeButton(Report.DIAG_NO, this)
-            .setOnCancelListener(this)
-            .create();
-        dialog.setCanceledOnTouchOutside(false);
-        dialog.show();
-        handler.postDelayed(this, wait * 1000L);
+        File request = new File(getFilesDir(), "diag.req");
+        String pending = StatusActivity.read(request.getPath());
+        if (pending != null) {
+            try { id = Long.parseLong(pending.trim()); } catch (NumberFormatException ignored) { }
+        }
+        String previous = result();
+        long age = System.currentTimeMillis() - id;
+        if (id > 0 && id != getPreferences(MODE_PRIVATE).getLong("shown", 0)) {
+            if (previous.startsWith("done ") || previous.startsWith("error ")) return;
+            if (age >= 0 && age < (previous.isEmpty() ? START_TIMEOUT : COLLECT_TIMEOUT)) return;
+        }
+        id = System.currentTimeMillis();
+        if (!StatusActivity.writeText(request, id + "\n")) {
+            message("진단 요청을 저장하지 못했습니다. 다시 시도해 주세요.", true);
+            return;
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Process p = new ProcessBuilder(StatusActivity.HMGAPID, "service-start", "diag")
+                        .redirectErrorStream(true).start();
+                    java.io.InputStream in = p.getInputStream();
+                    try { byte[] buf = new byte[256]; while (in.read(buf) >= 0) { } }
+                    finally { in.close(); }
+                    if (p.waitFor() == 0) return;
+                } catch (Exception ignored) { }
+                handler.post(new Runnable() {
+                    public void run() {
+                        message("진단 서비스를 시작하지 못했습니다. HMG-API 상태를 확인한 뒤 다시 눌러 주세요.", true);
+                    }
+                });
+            }
+        }).start();
     }
 
-    @Override
-    public void onClick(DialogInterface d, int which) {
-        done(which == DialogInterface.BUTTON_POSITIVE ? "yes" : "no");
+    private String result() {
+        String text = StatusActivity.read(RESULT);
+        String prefix = id + " ";
+        return text != null && text.startsWith(prefix) ? text.substring(prefix.length()).trim() : "";
     }
 
-    /** 뒤로 버튼: 건너뛰기와 같다 */
-    @Override
-    public void onCancel(DialogInterface d) {
-        done("no");
+    private void message(String text, boolean done) {
+        if (isFinishing() || isDestroyed()) return;
+        finished = done;
+        if (done && visible) getPreferences(MODE_PRIVATE).edit().putLong("shown", id).apply();
+        dialog.setMessage(text);
     }
 
-    /** 고르지 않고 wait초가 지남 */
-    @Override
     public void run() {
-        done("timeout");
+        if (!visible || finished) return;
+        String text = result();
+        if (text.startsWith("done ")) message("USB에 저장했습니다.\n" + text.substring(5), true);
+        else if (text.startsWith("error ")) message(text.substring(6), true);
+        else if (text.isEmpty() && System.currentTimeMillis() - id >= START_TIMEOUT)
+            message("진단 서비스의 시작 응답이 없습니다. HMG-API 상태를 확인한 뒤 다시 눌러 주세요.", true);
+        else if (System.currentTimeMillis() - id >= COLLECT_TIMEOUT)
+            message("완료 결과를 받지 못했습니다. USB를 확인한 뒤 다시 시도해 주세요.", true);
+        else if (text.startsWith("running ")) message(text.substring(8), false);
+        if (!finished) handler.postDelayed(this, 1000);
     }
 
-    void done(String word) {
-        if (answered) return;
-        answered = true;
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putLong("id", id);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        visible = true;
+        run();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        visible = false;
         handler.removeCallbacks(this);
-        write(word);
-        if (dialog != null && dialog.isShowing()) dialog.dismiss();
-        finish();
     }
 
-    void write(String word) {
-        StatusActivity.writeText(new File(getFilesDir(), ANS_NAME), Report.diagLine(id, word));
-    }
-
-    @Override
-    protected void onDestroy() {
-        handler.removeCallbacks(this);
-        if (dialog != null && dialog.isShowing()) dialog.dismiss();
+    @Override protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        dialog.dismiss();
         super.onDestroy();
     }
+
+    public void onClick(DialogInterface ignored, int which) { finish(); }
 }

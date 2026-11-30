@@ -39,6 +39,18 @@ public class NearFitTest {
     }
 
     public static void main(String[] a) {
+        for (int type : new int[] { 1, 5 }) {
+            com.tcc.iap2.Iap2NotiMsg msg = new com.tcc.iap2.Iap2NotiMsg();
+            msg.getItemGroup().add(12, type, new int[] { 0 });
+            CpTurnsFit.Maneuver turn = new CpTurnsFit.Maneuver(1, 0, msg);
+            is(turn.hasLane && turn.linkedLane == 0, "linked lane zero, item 12 type " + type);
+            com.tcc.iap2.Iap2NotiMsg next = new com.tcc.iap2.Iap2NotiMsg();
+            next.getItemGroup().add(12, type, new int[] { 7 });
+            turn.read(1, 0, next);
+            is(turn.hasLane && turn.linkedLane == 7, "linked lane seven, item 12 type " + type);
+            turn.read(1, 0, new com.tcc.iap2.Iap2NotiMsg());
+            is(turn.hasLane && turn.linkedLane == 7, "partial update keeps lane, type " + type);
+        }
         // roundabout 32 (2.4.10 L-1): right-hand traffic (side 0) with an exit angle, not when entering (type 6)
         is(eq(CpTurnsFit.nearDisplay(33, 0, 1, 90, 105), 32, 4, 12), "roundabout, side 0, exit 90: 32, bit 4, slot 12");
         is(eq(CpTurnsFit.nearDisplay(33, 0, 1, -90, 105), 32, 11, 36), "roundabout, side 0, exit -90: 32, bit 11, slot 36");

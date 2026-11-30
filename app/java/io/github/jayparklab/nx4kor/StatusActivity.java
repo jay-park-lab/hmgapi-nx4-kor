@@ -65,6 +65,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     long rbEl;
     /** [동글 켜기] 버튼(상태 파일이 dongle_btn=yes일 때만), 요청을 보낸 때(부팅 뒤 밀리초, 0이면 없음)와 그 id */
     TextView dongleBtn;
+    TextView diagBtn;
     long dgEl, dgId;
     /**
      * 화면을 다시 그린 뒤(상태 파일이 새로 써짐) 버튼 위에 다시 올릴 마지막 안내 한 칸: [동글 켜기] 결과(PR #100 리뷰 6)와
@@ -405,6 +406,9 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         mp.setMargins(ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP), ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP));
         right.addView(msgText, mp);
 
+        diagBtn = ui.button("USB 진단 기록 모으기", false, this);
+        right.addView(diagBtn, new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
+
         // [동글 켜기](#60)는 묶음에 동글 드라이버가 있고 칩이 없는 내비에서만 [지금 재부팅] 위에 둔다(보조 버튼)
         if (r.dongleButton()) {
             dongleBtn = ui.button("동글 켜기", false, this);
@@ -456,6 +460,10 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
 
     @Override
     public void onClick(View v) {
+        if (v == diagBtn) {
+            startActivity(new Intent(this, DiagActivity.class));
+            return;
+        }
         if (v == rebootBtn) {
             // 받을 감시자가 끝났으면(화면을 연 뒤 10분) 요청을 보내지 않고 바로 알린다(RB_WAIT 기다린 뒤 RESET 안내 대신)
             if (Report.watchGone(read(WATCHF), boot, android.os.SystemClock.elapsedRealtime() / 1000)) {
