@@ -382,7 +382,7 @@ public final class KorTbt {
     }
 
     static LaneSession recordGuidanceCallback(int what, boolean missingBody) {
-        if (laneSession == null) laneSession = new LaneSession(++nextSession);
+        if (laneSession == null) laneSession = new LaneSession(++nextSession, KorTbt::log);
         laneSession.callback(what == RG_LANES, missingBody);
         return laneSession;
     }

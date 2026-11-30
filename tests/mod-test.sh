@@ -895,8 +895,14 @@ collect_usb
 check "관리 앱 진단 수집: 누를 때마다 새 폴더, 내비에 busybox가 없으면 설치된 모드의 busybox로 md5" \
   '[ "$(ls $K/diag | wc -l)" -eq 2 ] && grep -rqx "md5_busybox: $HD/mods/nx4-kor/bin/busybox" $K/diag && grep -rqx "system_busybox: no" $K/diag' || { cat "$T/diag.log" "$HD/public/nx4-kor-diag.txt"; ls -la "$K/diag"; }
 rm -rf $K/diag $HD/mods/nx4-kor/bin/busybox; cp $T/bin/bb $K/install/payload/bin/busybox
+sha256sum < "$T/bin/bb" | cut -d' ' -f1 > "$HD/mods/nx4-kor/bin/diag-busybox.sha256"
 collect_usb
-check "USB의 실행 파일을 가져와 쓰지 않음" 'grep -qx "md5_busybox: none" $(dg)/info.txt'
+check "USB에만 배포 busybox가 있어도 시스템 라이브러리 md5, 커널 설정·해시, 모듈 vermagic을 수집" \
+  'grep -q "^$CORE5  .*/system/lib/libCarPlayCore.so$" $(dg)/system-lib-md5.txt && cmp -s "$T/kconfig" $(dg)/dongle/config.txt && grep -q "$KCS" $(dg)/dongle/config-sum.txt && grep -q "vermagic=3.18.24-tcc" $(dg)/dongle/ko-vermagic.txt && [ ! -e $(dg)/busybox ]'
+rm -rf $K/diag
+echo '# changed' >> "$K/install/payload/bin/busybox"
+collect_usb
+check "USB 사본이 설치 모드가 기록한 SHA-256과 다르면 쓰지 않음" 'grep -qx "md5_busybox: none" $(dg)/info.txt'
 rm -rf $K/diag $K/install/payload/bin/busybox
 rm -f $R/system/lib/libiap2session.so $R/system/app/Iap2ServerApp.odex
 collect_usb
@@ -924,6 +930,31 @@ check "관리 앱 진단 수집(동글 준비): /proc/config.gz가 없으면 그
 check "관리 앱 진단 수집(#90): 도중에 실패한 복사(대문자 이름 libIAP2bad.so)는 덜 쓴 사본을 지우고 failed.txt·기록에 적음(none.txt 없음)" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -qx /system/lib/libIAP2bad.so $(dg)/iap2/failed.txt && [ ! -e $(dg)/iap2/libIAP2bad.so ] && [ ! -f $(dg)/iap2/none.txt ] && grep -q "iAP2 파일 1개를 복사하지 못함(iap2/failed.txt)" $T/diag.log' || ls -la $(dg)/iap2
 rm -f $R/system/lib/libIAP2bad.so
+# Interrupted jobs, unrelated directories and completed reports on the same stick.
+oldpart=.20000101-000000-77.partial
+mkdir -p "$K/diag/$oldpart" "$K/diag/.user.partial" "$K/diag/20000101-000000" "$R/data/nx4-kor/diag-jobs/999999-77"
+echo "nx4-diag-v1 999999 77 $oldpart" > "$K/diag/$oldpart/.nx4-diag-job"
+echo previous-boot > "$R/data/nx4-kor/diag-jobs/999999-77/boot"
+echo keep > "$K/diag/20000101-000000/info.txt"
+echo keep > "$K/diag/.user.partial/info.txt"
+echo fresh > "$R/data/local/tmp/nx4-kor-new-producer.txt"
+echo nested > "$R/data/local/tmp/nx4-kor/new-format.txt"
+ln -s "$T/features" "$R/data/local/tmp/nx4-kor-foreign.txt"
+cat > "$T/bin/cp" <<'CPEOF'
+#!/bin/sh
+case "$1" in */car-report-test.md) echo partial > "$2"; echo 'test read failure' >&2; exit 1 ;; esac
+exec /bin/cp "$@"
+CPEOF
+chmod 755 "$T/bin/cp"
+collect_usb
+saved=$U/$(cut -d' ' -f3 "$HD/public/nx4-kor-diag.txt")
+check "Car Report 복사 일부 실패 시 나머지 자료와 오류 사유를 USB에 보존하고 앱에는 부분 완료" \
+  'grep -q "^123 partial NX4/diag/" "$HD/public/nx4-kor-diag.txt" && [ -f "$saved/car-report-test.json" ] && [ ! -e "$saved/car-report-test.md" ] && grep -q "car-report-test.md 복사 실패.*test read failure" "$saved/collection-errors.txt" && grep -qx hmgapilog1 "$saved/logs/hmgapi-log.log.1"'
+check "새 파일명의 진단 로그도 두 경로에서 수집하고 링크는 누락 사유에 기록" \
+  'grep -qx fresh "$saved/logs/nx4-kor-new-producer.txt" && grep -qx nested "$saved/logs/new-format.txt" && [ ! -L "$saved/logs/nx4-kor-foreign.txt" ] && grep -q "nx4-kor-foreign.txt 일반 파일이 아님" "$saved/collection-errors.txt"'
+check "전원 차단으로 남은 서비스 작업만 회수하고 완료 보고서와 사용자의 임시 폴더 보존" \
+  '[ ! -e "$K/diag/$oldpart" ] && [ ! -e "$R/data/nx4-kor/diag-jobs/999999-77" ] && grep -qx keep "$K/diag/20000101-000000/info.txt" && grep -qx keep "$K/diag/.user.partial/info.txt"'
+rm "$T/bin/cp" "$R/data/local/tmp/nx4-kor-foreign.txt"
 # Start with an ordinary blank stick; simulate a full USB after the first write.
 U_OLD=$U
 U=$T/blank-stick

@@ -46,6 +46,9 @@ public class ReportTest {
     }
 
     public static void main(String[] a) throws Exception {
+        check("진단은 같은 부팅의 경과 시간으로 이어 받음", Report.diagPending("boot1", "boot1", 250, 999, 750));
+        check("진단 시작·수집 시간 제한 경계", !Report.diagPending("boot1", "boot1", 250, 1000, 750));
+        check("이전 부팅의 진단 요청은 이어 받지 않음", !Report.diagPending("old", "new", 250, 999, 750));
         Report r = Report.parse(GOOD);
         check("상태 파일 해석", "NX4.KOR.0000.V039.001.260902".equals(r.get("product")) && r.yes("ap"));
 

@@ -2,12 +2,17 @@ package io.github.jayparklab.nx4kor.hook.dipo;
 
 /** One route guidance session, updated on the guidance thread. */
 final class LaneSession {
+    interface Logger { void log(String line); }
+    private final Logger logger;
     final int id;
     int callbacks;
     int received, noBody, noGroup, emptyList, requested;
     int lastIndex = -1, lastCount;
 
-    LaneSession(int id) { this.id = id; }
+    LaneSession(int id, Logger logger) {
+        this.id = id;
+        this.logger = logger;
+    }
 
     void callback(boolean lane, boolean missingBody) {
         callbacks++;
@@ -37,7 +42,7 @@ final class LaneSession {
     }
 
     void summary(String event) {
-        KorTbt.log("CarPlay lane 122: session=" + id + " " + event + " received=" + received
+        logger.log("CarPlay lane 122: session=" + id + " " + event + " received=" + received
                 + " noBody=" + noBody + " noGroup=" + noGroup + " emptyList=" + emptyList
                 + " requested=" + requested + " lastIndex=" + lastIndex + " lastCount=" + lastCount);
     }

@@ -46,8 +46,16 @@ diag_bb() {
   for b in "$ROOT/system/bin/busybox" "$INST/bin/busybox"; do
     [ -x "$b" ] && "$b" true >/dev/null 2>&1 && { echo "$b"; return 0; }
   done
-  return 1
+  [ -f "$PAY/bin/busybox" ] && read -r expected < "$INST/bin/diag-busybox.sha256" || return 1
+  # Verify the private copy that will run. The stick supplies neither the digest nor the verifier.
+  b=$work/busybox
+  cp "$PAY/bin/busybox" "$b" && chmod 700 "$b" || return 1
+  sum=$(sha256sum < "$b" 2>/dev/null) ||
+    sum=$(diag_file sha256 "$b") || return 1
+  [ "${#expected}" = 64 ] && [ "${sum%% *}" = "$expected" ] && "$b" true >/dev/null 2>&1 || return 1
+  echo "$b"
 }
+diag_file() { CLASSPATH="$INST/hooks.jar" app_process /system/bin io.github.jayparklab.nx4kor.hook.DiagFile "$@"; }
 # 진단 기록의 동글 준비 정보(#48 1단계). 읽기만 한다. $1 폴더, $2 busybox(없으면 빈 값: md5·압축 풀기·문자열은 빠짐)
 #   kernel.txt          커널 판(osrelease, /proc/version), 모듈 적재 조건(modules_disabled, sig_enforce), cfg80211,
 #                       USB 포트 전원 매개변수(vbus*), boot_id(시동 끄고 켜기가 새 부팅인지 견줌), Wi-Fi 속성
@@ -310,6 +318,50 @@ diag_iap2() {
 dsum() { _s=$($1 $2 < $3 2>/dev/null); echo "${_s%% *}"; }
 # busybox $1에 애플릿 $2가 있어 도는가(입력은 /dev/null, 나머지 인자는 그대로)
 bbok() { _bb1=$1; shift; $_bb1 "$@" < /dev/null > /dev/null 2>&1; }
+missing() {
+  echo "$*" >> "$_d/collection-errors.txt" || return 1
+  log "진단 기록: $*"
+}
+copy_file() {
+  if ! cp "$1" "$2" 2>"$work/copy-error"; then
+    rm -f "$2"
+    missing "${1##*/} 복사 실패 $(cat "$work/copy-error")"
+  fi
+}
+# Each match is pinned in our private directory by link(2), which does not
+# dereference a final symlink on Linux. Inspect and copy that same inode.
+collect_text() (
+  base=$(cd -P "$ROOT/data/local" && pwd -P) || exit 1
+  dir=$base/$1
+  [ -e "$dir" ] || exit 0
+  cd -P "$dir" && [ "$(pwd -P)" = "$dir" ] || { missing "$1 경로를 확인할 수 없음"; exit $?; }
+  for file in $2; do
+    [ -e "$file" ] || [ -L "$file" ] || continue
+    if [ -L "$file" ]; then missing "$1/$file 일반 파일이 아님" || exit 1; continue; fi
+    pin=$work/log-source
+    if ! ln "./$file" "$pin"; then missing "$1/$file 수집 중 파일 고정 실패" || exit 1; continue; fi
+    if [ -L "$pin" ] || [ ! -f "$pin" ]; then
+      missing "$1/$file 일반 파일이 아님" || exit 1
+    else
+      links=$(stat -c %h "$pin" 2>/dev/null) ||
+        { [ -n "$_bb" ] && links=$("$_bb" stat -c %h "$pin" 2>/dev/null); } ||
+        links=$(find "$pin" -links 2 -print 2>/dev/null) ||
+        links=$(diag_file links "$pin") || links=
+      if { [ "$links" = 2 ] || [ "$links" = "$pin" ]; } && [ "$file" -ef "$pin" ]; then
+        dest=$_d/logs/$file
+        if [ -e "$dest" ]; then
+          mkdir -p "$_d/logs/$1" || exit 1
+          dest=$_d/logs/$1/$file
+        fi
+        cp "$pin" "$dest" || { rm -f "$dest"; missing "$1/$file 복사 실패" || exit 1; }
+      else
+        missing "$1/$file 파일 교체 또는 하드 링크를 확인할 수 없음" || exit 1
+      fi
+    fi
+    rm -f "$pin" || exit 1
+  done
+  exit 0
+)
 collect() {
   mkdir -p "$_d/logs" || return 1
   _bb=$(diag_bb)
@@ -339,25 +391,28 @@ collect() {
   if [ -n "$_bb" ]; then
     { $_bb find $ROOT/system/lib -type f; $_bb find $ROOT/system/lib -type l; } 2>/dev/null | $_bb sort | $_bb xargs $_bb md5sum > $_d/system-lib-md5.txt 2>&1
   else
-    echo "md5를 셀 busybox가 없음(내비·설치된 모드 모두): 이름·크기는 system-lib-ls.txt" > $_d/system-lib-md5.txt
+    echo "md5를 셀 busybox가 없음(내비·설치 모드·검증된 USB 사본): 이름·크기는 system-lib-ls.txt" > $_d/system-lib-md5.txt
     log "진단 기록: md5를 셀 busybox가 없어 /system/lib는 이름·크기만 모음"
   fi
   diag_dongle $_d/dongle "$_bb"
   diag_iap2 $_d/iap2
   if [ -x $HMGAPID ] && [ -d $HMGDATA ] && $HMGAPID ping >/dev/null 2>&1; then
     $HMGAPID engine status > $_d/hmgapi-status.txt 2>&1
-    $HMGAPID engine report > $_d/car-report.txt 2>&1 || log "진단 기록: hmgapid engine report가 실패함(car-report.txt)"
+    $HMGAPID engine report > $_d/car-report.txt 2>&1 || missing "Car Report 생성 실패 (car-report.txt)" || return 1
     # 보고서 파일(HMG-API 폴더의 public/reports)을 같은 폴더로 복사한다
+    found_report=0
     while IFS= read -r _l; do
       case "$_l" in
         "saved: "*.json)
           _r=$ROOT${_l#saved: }
-          cp "$_r" $_d/ 2>/dev/null
-          cp "${_r%.json}.md" $_d/ 2>/dev/null ;;
+          found_report=1
+          _base=${_r##*/}
+          copy_file "$_r" "$_d/$_base" && copy_file "${_r%.json}.md" "$_d/${_base%.json}.md" || return 1 ;;
       esac
     done < $_d/car-report.txt
+    [ "$found_report" = 1 ] || missing "Car Report 저장 경로가 없음 (car-report.txt)" || return 1
   else
-    log "진단 기록: HMG-API가 응답하지 않아 HMG-API 상태·Car Report는 빠짐"
+    missing "HMG-API가 응답하지 않아 HMG-API 상태·Car Report는 빠짐" || return 1
   fi
   for _log in "$NX4_ROOT/logs/ap.log" "$HMGDATA/install.log" "$HMGDATA/logs/hmgapi/wifi.log" \
       "$HMGDATA/logs/hmgapi/log.log" "$HMGDATA/logs/hmgapi/log.log.1"; do
@@ -368,15 +423,15 @@ collect() {
       */log.log) _name=hmgapi-log.log ;;
       *) _name=hmgapi-${_log##*/} ;;
     esac
-    cp "$_log" "$_d/logs/$_name" || return 1
+    copy_file "$_log" "$_d/logs/$_name" || return 1
   done
   if [ -d "$HMGDATA/logs/$MOD" ]; then
-    cp -r "$HMGDATA/logs/$MOD" "$_d/logs/service" || return 1
+    cp -r "$HMGDATA/logs/$MOD" "$_d/logs/service" 2>"$work/copy-error" ||
+      missing "서비스 기록 일부 복사 실패 $(cat "$work/copy-error")" || return 1
   fi
-  for _f in $ROOT/data/local/tmp/nx4-kor-*.txt $ROOT/data/local/tmp/nx4-kor/*.txt; do
-    [ -f "$_f" ] || continue
-    cp "$_f" "$_d/logs/" || return 1
-  done
+  [ ! -d "$ROOT/data/local" ] || {
+    collect_text tmp 'nx4-kor-*.txt' && collect_text tmp/nx4-kor '*.txt' || return 1
+  }
   return 0
 }
 
@@ -388,6 +443,39 @@ usb_mounted() {
   done < "$ROOT/proc/mounts"
   return 1
 }
+# The daemon starts one diag service at a time. Keep a live job intact even
+# during a restart, and never treat a published report as a staging directory.
+live_job() {
+  [ -d "$jobs/$1-$2" ] && kill -0 "$1" 2>/dev/null || return 1
+  # A process may still be writing its boot marker.
+  [ ! -s "$jobs/$1-$2/boot" ] || [ "$(cat "$jobs/$1-$2/boot")" = "$boot" ]
+}
+clean_jobs() {
+  for old in "$jobs"/*-*; do
+    [ -d "$old" ] && [ ! -L "$old" ] || continue
+    key=${old##*/}; pid=${key%%-*}; rid=${key#*-}
+    case "$pid" in ''|*[!0-9]*) continue ;; esac
+    case "$rid" in ''|*[!0-9]*) continue ;; esac
+    live_job "$pid" "$rid" || rm -rf "$old" || return 1
+  done
+}
+clean_usb() {
+  for old in .*.partial; do
+    [ -d "$old" ] && [ ! -L "$old" ] && [ -f "$old/.nx4-diag-job" ] && [ ! -L "$old/.nx4-diag-job" ] || continue
+    read -r tag pid rid saved < "$old/.nx4-diag-job" || continue
+    [ "$tag" = nx4-diag-v1 ] && [ "$saved" = "$old" ] || continue
+    case "$pid" in ''|*[!0-9]*) continue ;; esac
+    case "$rid" in ''|*[!0-9]*) continue ;; esac
+    stamp=${old#.}; stamp=${stamp%-$rid.partial}; stamp=${stamp%-$rid}
+    case "$stamp" in *[!0-9-]*) continue ;; ????????-??????) ;; *) continue ;; esac
+    case "$old" in ".$stamp-$rid.partial"|".$stamp-$rid-$rid.partial") ;; *) continue ;; esac
+    live_job "$pid" "$rid" || rm -rf "./$old" || return 1
+  done
+}
+jobs=$NX4_ROOT/diag-jobs
+mkdir -p "$jobs" || fail "내비에 진단 작업 폴더를 만들지 못했습니다."
+boot=$(cat "$BOOT_ID" 2>/dev/null)
+clean_jobs || fail "이전 진단 작업 폴더를 정리하지 못했습니다."
 publish "running USB를 확인하고 있습니다." || exit 1
 U=
 for d in ${NX4_USB_DIRS:-/storage/usb0 /storage/usb1 /storage/usb2 /mnt/media_rw/usb0 /mnt/media_rw/usb1 /mnt/media_rw/usb2}; do
@@ -398,20 +486,28 @@ done
 cd "$U" || fail "USB 저장장치를 열지 못했습니다."
 usb_mounted "$U" || fail "USB가 분리됐습니다."
 [ ! -L NX4 ] && [ ! -L NX4/diag ] && mkdir -p NX4/diag && cd NX4/diag || fail "USB에 NX4/diag 폴더를 만들지 못했습니다. 쓰기 권한과 여유 공간을 확인해 주세요."
+clean_usb || fail "USB의 이전 진단 임시 사본을 정리하지 못했습니다."
 PAY=../install/payload
 WJ=../wireless/mod.json
 name=$(date '+%Y%m%d-%H%M%S')
 [ ! -e "$name" ] || name=$name-$id
 part=.$name-$id.partial
-mkdir -p "$NX4_ROOT" || fail "내비에 진단 작업 폴더를 만들지 못했습니다."
-_d=$NX4_ROOT/diag-$id-$$
-mkdir "$_d" || fail "내비에 진단 작업 폴더를 만들지 못했습니다."
-trap 'rm -rf "$_d"' EXIT
+work=$jobs/$$-$id
+mkdir "$work" || fail "내비에 진단 작업 폴더를 만들지 못했습니다."
+trap 'rm -rf "$work"' EXIT
+echo "$boot" > "$work/boot" || fail "진단 작업 정보를 저장하지 못했습니다."
+_d=$work/report
 mkdir "$part" || fail "USB에 쓸 수 없습니다. 여유 공간과 쓰기 권한을 확인해 주세요."
-trap 'rm -rf "$_d" "./$part"' EXIT
+trap 'rm -rf "$work" "./$part"' EXIT
+echo "nx4-diag-v1 $$ $id $part" > "$part/.nx4-diag-job" || fail "USB에 진단 작업 정보를 저장하지 못했습니다."
 trap 'fail "진단 수집이 중단됐습니다. 다시 시도해 주세요."' HUP INT TERM
 publish "running 진단 기록을 모으고 있습니다. USB를 빼지 마세요."
 collect || fail "내비에서 진단 기록을 모으지 못했습니다."
 publish "running USB에 진단 기록을 저장하고 있습니다."
 usb_mounted "$U" && cp -R "$_d/." "$part/" && sync && usb_mounted "$U" && [ ! -e "$name" ] && mv "$part" "$name" && sync || fail "저장에 실패했습니다. USB 연결과 여유 공간을 확인한 뒤 다시 시도해 주세요."
-publish "done NX4/diag/$name"
+rm -f "$name/.nx4-diag-job"
+if [ -s "$_d/collection-errors.txt" ]; then
+  publish "partial NX4/diag/$name"
+else
+  publish "done NX4/diag/$name"
+fi

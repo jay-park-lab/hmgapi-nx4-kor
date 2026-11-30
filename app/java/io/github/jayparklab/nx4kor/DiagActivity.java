@@ -5,8 +5,10 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 
 import java.io.File;
+import java.util.UUID;
 
 /** The manual diag service owns collection; this screen may be closed and reopened. */
 public class DiagActivity extends Activity implements Runnable, DialogInterface.OnClickListener {
@@ -16,6 +18,7 @@ public class DiagActivity extends Activity implements Runnable, DialogInterface.
     private final Handler handler = new Handler();
     private AlertDialog dialog;
     private long id;
+    private long started;
     private boolean finished;
     private boolean visible;
 
@@ -29,23 +32,37 @@ public class DiagActivity extends Activity implements Runnable, DialogInterface.
             public void onCancel(DialogInterface ignored) { finish(); }
         });
         dialog.show();
-        if (state != null) {
+        if (state != null && state.containsKey("started")) {
             id = state.getLong("id");
+            started = state.getLong("started");
             return;
         }
         File request = new File(getFilesDir(), "diag.req");
         String pending = StatusActivity.read(request.getPath());
+        String boot = StatusActivity.read(StatusActivity.BOOT_ID);
+        boot = boot == null ? "unknown" : boot.trim();
+        String[] parts = pending == null ? new String[0] : pending.trim().split("\\s+");
+        long now = SystemClock.elapsedRealtime();
         if (pending != null) {
-            try { id = Long.parseLong(pending.trim()); } catch (NumberFormatException ignored) { }
+            try {
+                id = Long.parseLong(parts[0]);
+                if (parts.length == 3) started = Long.parseLong(parts[2]);
+            } catch (NumberFormatException ignored) { id = 0; }
         }
         String previous = result();
-        long age = System.currentTimeMillis() - id;
         if (id > 0 && id != getPreferences(MODE_PRIVATE).getLong("shown", 0)) {
-            if (previous.startsWith("done ") || previous.startsWith("error ")) return;
-            if (age >= 0 && age < (previous.isEmpty() ? START_TIMEOUT : COLLECT_TIMEOUT)) return;
+            if (previous.startsWith("done ") || previous.startsWith("error ") || previous.startsWith("partial ")) return;
+            if (parts.length == 3 && Report.diagPending(parts[1], boot, started, now,
+                    previous.isEmpty() ? START_TIMEOUT : COLLECT_TIMEOUT)) return;
+            // Preserve an in-flight request written by the previous app version.
+            if (parts.length == 1 && previous.startsWith("running ")) {
+                started = now;
+                if (StatusActivity.writeText(request, id + "\n" + boot + " " + started + "\n")) return;
+            }
         }
-        id = System.currentTimeMillis();
-        if (!StatusActivity.writeText(request, id + "\n")) {
+        id = (UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE) | 1L;
+        started = now;
+        if (!StatusActivity.writeText(request, id + "\n" + boot + " " + started + "\n")) {
             message("진단 요청을 저장하지 못했습니다. 다시 시도해 주세요.", true);
             return;
         }
@@ -85,10 +102,12 @@ public class DiagActivity extends Activity implements Runnable, DialogInterface.
         if (!visible || finished) return;
         String text = result();
         if (text.startsWith("done ")) message("USB에 저장했습니다.\n" + text.substring(5), true);
+        else if (text.startsWith("partial ")) message("일부 기록을 USB에 저장했습니다.\n" + text.substring(8)
+                + "\n누락된 파일과 사유는 collection-errors.txt에서 확인해 주세요.", true);
         else if (text.startsWith("error ")) message(text.substring(6), true);
-        else if (text.isEmpty() && System.currentTimeMillis() - id >= START_TIMEOUT)
+        else if (text.isEmpty() && SystemClock.elapsedRealtime() - started >= START_TIMEOUT)
             message("진단 서비스의 시작 응답이 없습니다. HMG-API 상태를 확인한 뒤 다시 눌러 주세요.", true);
-        else if (System.currentTimeMillis() - id >= COLLECT_TIMEOUT)
+        else if (SystemClock.elapsedRealtime() - started >= COLLECT_TIMEOUT)
             message("완료 결과를 받지 못했습니다. USB를 확인한 뒤 다시 시도해 주세요.", true);
         else if (text.startsWith("running ")) message(text.substring(8), false);
         if (!finished) handler.postDelayed(this, 1000);
@@ -97,6 +116,7 @@ public class DiagActivity extends Activity implements Runnable, DialogInterface.
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putLong("id", id);
+        state.putLong("started", started);
     }
 
     @Override protected void onResume() {

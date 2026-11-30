@@ -12,6 +12,9 @@ import java.util.Map;
  * 판정(verdict·verdict_lv·verdict_msg·verdict_end)과 요약(s1~s3)은 status.sh(st_verdict) 한 곳에서 정하고, 앱은 그대로 보인다.
  */
 final class Report {
+    static boolean diagPending(String requestBoot, String currentBoot, long start, long now, long timeout) {
+        return requestBoot.equals(currentBoot) && start >= 0 && now >= start && now - start < timeout;
+    }
     final Map<String, String> v = new LinkedHashMap<String, String>();
 
     static Report parse(String text) {

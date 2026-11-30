@@ -15,7 +15,7 @@ Android 에뮬레이터에서 NX4 KOR 관리 앱(`io.github.jayparklab.nx4kor/.S
 
 앱이 쓰는 파일은 앱 폴더의 두 개입니다.
 - `files/reboot.req`: [지금 재부팅] 요청(`<요청 id> <boot_id> <부팅 뒤 초>` 한 줄)
-- `files/diag.req`: 관리 앱이 수동 진단 서비스에 보내는 수집 요청 번호
+- `files/diag.req`의 첫 줄은 수집 요청 번호입니다. 둘째 줄에는 앱이 같은 부팅의 요청을 이어받을 때 쓰는 부팅 ID와 경과 시간(ms)이 있습니다.
 
 ## 준비 (처음 한 번)
 
