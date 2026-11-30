@@ -832,6 +832,8 @@ STOP_SUBMIT='<4>[  501.006700] rtl8831bu: role-stop role=0 stage=submit phl=12 u
 KOOPS1='<0>[  502.100000] Unable to handle kernel NULL pointer dereference at virtual address 00000010'
 KOOPS2='<0>[  502.100100] PC is at nx4_log_role_stop_failure+0x20/0x90 [bcmdhd]'
 KOOPS3='<4>[  502.100200] [<c0123456>] (rtw_phl_wifi_role_stop+0x30/0x90 [bcmdhd]) from [<c0234567>] (khubd+0x10/0x20)'
+# 낱말이 없는 호출 스택 프레임도 남아야 스택이 끊기지 않는다(PR #123 리뷰 2)
+KOOPS4='<4>[  502.100300] [<c0345678>] (kthread+0x10/0x20) from [<c0456789>] (ret_from_fork+0x14/0x38)'
 STOP_COMPLETE='<4>[  520.790100] rtl8831bu: role-stop role=0 stage=completion phl=8 usb=7 removing=1 surprise=0 unloading=1 disp=31'
 # MAC이 든 줄(순정 bcmdhd, Realtek, 대시 꼴)은 빠져야 한다(PR #66 리뷰 1)
 printf '%s\n' "<6>[   30.1] usb 1-1: new high-speed USB device number 2 using ehci-tcc" "<6>[   30.2] usb 1-1: SerialNumber: SERIALX" "<6>[   31.0] hmgapi-hook: something else" \
@@ -840,7 +842,7 @@ printf '%s\n' "<6>[   30.1] usb 1-1: new high-speed USB device number 2 using eh
   "$STOP_SUBMIT" "$STOP_COMPLETE" "<4>[   36.0] rtl88x2bu: hwaddr 00e04c445566" "<4>[   37.0] rtl88x2bu: probe 00E04C778899 done" \
   '<5>[   38.0] type=1400 audit(1795680663.510:42): avc: denied { module_load } for pid=245 comm="hmgapid" scontext=u:r:init:s0 tcontext=u:object_r:system_file:s0 tclass=system' \
   '<5>[   38.1] type=1400 audit(1795680663.520:43): avc: denied { read } for pid=777 comm="com.example.app" laddr=00:e0:4c:aa:bb:cc tclass=file' \
-  "$KOOPS1" "$KOOPS2" "$KOOPS3" "<4>[   40.4] oops frame with MAC phl_x 00:e0:4c:12:34:56 dropped" "<6>[   41.0] mmc0: unrelated card line" > $T/ddmesg
+  "$KOOPS1" "$KOOPS2" "$KOOPS3" "$KOOPS4" "<4>[   40.4] oops frame with MAC phl_x 00:e0:4c:12:34:56 dropped" "<6>[   41.0] mmc0: unrelated card line" > $T/ddmesg
 collect_usb() {
   mkdir -p "$R/data/data/io.github.jayparklab.nx4kor/files" "$HD/public" "$R/proc"
   echo 123 > "$R/data/data/io.github.jayparklab.nx4kor/files/diag.req"
@@ -878,7 +880,7 @@ check "관리 앱 진단 수집(동글 준비): USB 장치(ID·속도·전력·�
 check "#117 진단 USB에 역할 정지 제출·완료 실패와 분리·언로드 상태가 보존됨" \
   'grep -Fxq "$STOP_SUBMIT" "$DG/dmesg-usb-wifi.txt" && grep -Fxq "$STOP_COMPLETE" "$DG/dmesg-usb-wifi.txt"'
 check "진단 USB에 커널 오류(Unable to handle·PC is at)와 호출 스택(bcmdhd 모듈·khubd)이 남고, MAC이 든 줄과 관계없는 줄은 빠짐(#122)" \
-  'grep -Fxq "$KOOPS1" "$DG/dmesg-usb-wifi.txt" && grep -Fxq "$KOOPS2" "$DG/dmesg-usb-wifi.txt" && grep -Fxq "$KOOPS3" "$DG/dmesg-usb-wifi.txt" && ! grep -q "oops frame with MAC" "$DG/dmesg-usb-wifi.txt" && ! grep -q "mmc0: unrelated" "$DG/dmesg-usb-wifi.txt"'
+  'grep -Fxq "$KOOPS1" "$DG/dmesg-usb-wifi.txt" && grep -Fxq "$KOOPS2" "$DG/dmesg-usb-wifi.txt" && grep -Fxq "$KOOPS3" "$DG/dmesg-usb-wifi.txt" && grep -Fxq "$KOOPS4" "$DG/dmesg-usb-wifi.txt" && ! grep -q "oops frame with MAC" "$DG/dmesg-usb-wifi.txt" && ! grep -q "mmc0: unrelated" "$DG/dmesg-usb-wifi.txt"'
 check "관리 앱 진단 수집(동글 준비, #80): mount.txt에 SELinux(getenforce·enforce), init·설치기·system_server의 ppid·시작 시각·mount 이름공간·SELinux 도메인, 그 /·/system·/data mountinfo 줄(전파 표시)" \
   'grep -qx "selinux_getenforce: Permissive" $DG/mount.txt && grep -qx "selinux_enforce: 0" $DG/mount.txt && grep -qxF "proc init: pid=1 comm=init ppid=0 start=0.0s ns=mnt:[4026531840] se=u:r:init:s0" $DG/mount.txt && grep -qxF "proc self: pid=self comm=sh ppid=1 start=999.0s ns=mnt:[4026531840] se=?" $DG/mount.txt && grep -qxF "proc system_server: pid=200 comm=system_server ppid=150 start=12.3s ns=mnt:[4026532001] se=u:r:system_server:s0" $DG/mount.txt && grep -qx "== mountinfo system_server(200)" $DG/mount.txt && grep -q "^20 1 179:3 / /system ro,relatime master:2 " $DG/mount.txt && grep -q "^21 1 179:4 / /data .*shared:3" $DG/mount.txt && ! grep -q " /dev rw" $DG/mount.txt && grep -qx "wifi_check_module_info" $DG/wifi-strings.txt' || cat $DG/mount.txt
 check "  HMG-API: 이름에 hmgapi가 든 프로세스를 모두 적고 데몬(comm hmgapid, ppid 1)에만 데몬 표시, mountinfo는 데몬 것. 사전 순으로 앞선 클라이언트·차량 서비스를 데몬으로 고르지 않음, 명령줄만 맞는 것은 적지 않음, 이름의 공백·글롭에도 시작 시각이 맞음(PR #84 리뷰 1·4)" \
