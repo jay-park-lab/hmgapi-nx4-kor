@@ -55,8 +55,8 @@ NX4 KOR는 GNU AGPL-3.0입니다(`LICENSE`). 아래는 다른 프로젝트에서
 | `hooks/src/.../hook/PhoneBar.java` | 같은 커밋의 `PhoneBar.java` | 패키지, 방송 이름, 보내는 쪽(`Sender`·`send`)을 뺌(DiPO는 `PhoneBarOut`으로 보냄) |
 | `hooks/src/.../hook/TrapArgs.java` | 같은 커밋의 `TrapArgs.java` | 패키지 |
 | `tests/tools/trapbar/` (`TrapBarTest.java`, `FakeNav.java`, `stubs/`) | 같은 커밋의 `mods/wireless-carplay-aa/tools/trapbar/`(`test/`, `stubs/`) | 패키지, 진입 클래스로 띄움, KP의 `Wireless` 순정 값 다시 보내기 시험은 뺌, `PhoneBarOut` 시험을 더함, 스텁에서 쓰지 않는 것 뺌. PR #98 리뷰에서 스텁 `Context.deliver`(방송 이름이 필터와 맞을 때만 넘김)·`ModContext.enabled()`를 값으로·`Car.carPlayGuiding`을 더하고, 모드 끔(`modOff`)·처음 줄(`firstLines`) 시험을 더함 |
-| `hooks/stubs/com/tcc/iap2/*.java` 4개 | 공식 무선 모드(VysseCodes) `Open-HMG/hmgapi-wireless-cp-aa` 태그 `v2.2.0-rc.9`의 `wireless-carplay-aa/stubs/com/tcc/iap2/` | 그대로(컴파일할 때만 쓰고 `hooks.jar`에는 넣지 않음) |
-| `tests/fixtures/wireless-carplay-aa-2.2.0-rc.9-hooks.json` | 같은 태그의 `wireless-carplay-aa/mod.json`에서 `id`·`version`·`hooks.points`만 | 그 셋만 남김 |
+| `hooks/stubs/com/tcc/iap2/*.java` 4개 | 공식 무선 모드(VysseCodes) `Open-HMG/hmgapi-wireless-cp-aa` 태그 `v2.2.0`의 `wireless-carplay-aa/stubs/com/tcc/iap2/` | 그대로(컴파일할 때만 쓰고 `hooks.jar`에는 넣지 않음) |
+| `tests/fixtures/wireless-carplay-aa-2.2.0-hooks.json` | 같은 태그의 `wireless-carplay-aa/mod.json`에서 `id`·`version`·`hooks.points`만 | 그 셋만 남김 |
 
 - 저작자: Korea Projection(StopDragon), HMG-Seogaemo(seogaemo), 공식 무선 모드와 HMG-API(VysseCodes). 원저작권은 각 저작자에게 있습니다.
 - 대응 소스: 이 저장소의 태그(릴리스마다), 그리고 위 커밋·태그.
@@ -66,12 +66,12 @@ NX4 KOR는 GNU AGPL-3.0입니다(`LICENSE`). 아래는 다른 프로젝트에서
 - https://github.com/Open-HMG/hmgapi-wireless-cp-aa
 - 2.1.0부터 USB 묶음에 HMG-API의 공식 무선 모드(Wireless CarPlay + Android Auto)를 **고치지 않고** 그대로 넣습니다(`NX4/wireless/wireless-carplay-aa.zip`, 그 zip에서 꺼낸 `NX4/wireless/mod.json`).
   - USB 설치기(`usb/troubleShooter`)가 투싼 NX4에 HMG-API의 "Install anyway"(`hmgapid engine install --any-car`)로 설치합니다. NX4가 공식 모드의 차 목록에 없기 때문입니다.
-- 파일: 릴리스 `v2.2.0-rc.9`의 `wireless-carplay-aa-2.2.0-rc.9.zip`(HMG-API 모드 zip, 작성자 서명 포함, 102,012바이트)
-  - 공식 모드 zip SHA-256 `1df29d9223357d60604e433c54ff4877753f7b35cdf77373eea9d2a99534ccb9`
+- 파일: 릴리스 `v2.2.0`의 `wireless-carplay-aa-2.2.0.zip`(HMG-API 모드 zip, 작성자 서명 포함, 101,996바이트)
+  - 공식 모드 zip SHA-256 `382ed2f40d96a0e20fb1be7535037295169ebbe68a5af3ff69049520a359b727`
   - 이 저장소의 빌드는 이 파일을 그 릴리스에서 직접 받습니다(`scripts/fetch-wireless.sh`). SHA-256이 위 값과 같을 때만 넣고, 풀거나 고치지 않습니다.
   - USB 맨 위 `WIRELESS-SOURCE.txt`에 넣은 판과 SHA-256, 대응 소스 위치를 적습니다.
 - 라이선스: GNU AGPL-3.0(이 저장소와 같음)
-- 대응 소스: https://github.com/Open-HMG/hmgapi-wireless-cp-aa/tree/v2.2.0-rc.9
+- 대응 소스: https://github.com/Open-HMG/hmgapi-wireless-cp-aa/tree/v2.2.0
 
 ## USB Wi-Fi 동글 드라이버 (`drivers/`, GPL-2.0)
 

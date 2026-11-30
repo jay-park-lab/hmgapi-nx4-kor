@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # NX4 KOR 공용 함수: 관리 앱 쪽(bin/status.sh), 칩 없는 차의 nochip 서비스(svc/nochip.sh), USB Wi-Fi 동글의 dongle 서비스
 # (svc/dongle.sh), 지우기 전 정리(scripts/preun.sh)가 ". svc/lib.sh"로 읽는다(혼자 돌지 않음).
-# 2.1.0부터 무선 카플레이·안드로이드 오토는 HMG-API(2.1.1부터 1.1.0-rc.10 이상)와 공식 무선 모드 wireless-carplay-aa(2.2.0-rc.9 이상)가
+# 2.1.0부터 무선 카플레이·안드로이드 오토는 HMG-API(2.2.0부터 1.1.0 이상)와 공식 무선 모드 wireless-carplay-aa(2.2.0 이상)가
 # 맡는다. 프로젝션 AP는 HMG-API가 공식 모드의 "wifi": {"projection": true} 요청으로 띄운다. 이 모드는 핫스팟을 띄우지 않고
 # 시스템 파일·Wi-Fi 설정도 바꾸지 않는다. 여기에는 상태를 읽는 함수, 관리 앱의 요청을 받는 데 쓰는 함수, 이번 부팅에 칩이
 # 없는지 보는 함수(nochip.sh가 HMG-API 지기의 다시 시도를 멈출 때 씀)가 있다.
@@ -48,13 +48,14 @@ HMGDATA=${HMGDATA:-/data/hmgapi}
 # 이 모드의 id(mod.json "id")
 MOD_ID=${NX4_MOD_ID:-nx4-kor}
 # 이 모드가 요구하는 HMG-API 판(mod.json "hmgapi"와 같게 둔다. 앱 Report.MIN_HMGAPI도 같게).
-# rc.10: rc.8 이하는 LivePatch(app_process를 스크립트로 바꿈)가 깔린 차에서 지우면, rc.9는 그런 차에 FORCE로 설치한 HMG-API를
-# 올리면 Android가 뜨지 않을 수 있다(Open-HMG/HMG-API#397)
-HMG_MIN=1.1.0-rc.10
+# 1.1.0 정식판(2.2.0부터, 2026-11-30 사용자 결정: HMG-API 1.1.0·공식 무선 모드 2.2.0 정식판이 나옴. 공식 무선 모드 2.2.0이 요구하는 판).
+# 2.1.1~2.1.2는 rc.10: rc.8 이하는 LivePatch(app_process를 스크립트로 바꿈)가 깔린 차에서 지우면, rc.9는 그런 차에 FORCE로 설치한
+# HMG-API를 올리면 Android가 뜨지 않을 수 있었다(Open-HMG/HMG-API#397, rc.10이 고침, 1.1.0은 같은 코드)
+HMG_MIN=1.1.0
 # 공식 무선 모드(고치지 않음, NX4에는 USB 설치기가 --any-car로 넣는다). 판은 앱 Report.MIN_WIRELESS와 같게 둔다.
 # mod.json "requires"로 걸지 않는다: 공식 모드가 없거나 꺼지면 HMG-API가 이 모드의 앱·서비스까지 멈춰 관리 앱이 알릴 수 없다
 WM_ID=wireless-carplay-aa
-WM_MIN=2.2.0-rc.9
+WM_MIN=2.2.0
 WM_NAME='Wireless CarPlay + Android Auto'
 # HMG-API가 Wi-Fi 칩을 찾는 곳(SystemCheck.java): SDIO 장치, 한 번 본 기록
 SDIO=${SDIO:-/sys/bus/sdio/devices}

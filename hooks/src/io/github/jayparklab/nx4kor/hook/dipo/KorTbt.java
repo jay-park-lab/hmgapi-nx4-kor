@@ -1,7 +1,7 @@
 package io.github.jayparklab.nx4kor.hook.dipo;
 // NX4 KOR (jay-park-lab/hmgapi-nx4-kor), 2026-11-25 (#67). The route guidance listener, its thread,
 // the 1-second refresh and the Stop/Start restart follow the official Wireless CarPlay + Android Auto
-// mod's Dipo.java (Open-HMG/hmgapi-wireless-cp-aa v2.2.0-rc.9, VysseCodes, AGPL-3.0) and Korea
+// mod's Dipo.java (Open-HMG/hmgapi-wireless-cp-aa v2.2.0, VysseCodes, AGPL-3.0) and Korea
 // Projection's (StopDragon/HMG-API korea-build 6258357, AGPL-3.0). The cluster override is NX4 KOR's.
 // Modified by NX4 KOR, 2026-11-26 (2.1.2-beta.4, #67): an official mod's call this mod has nothing for yet waits
 //   briefly for this mod's thread (TbtGate.held), so a start no longer shows the official mod's first set;
