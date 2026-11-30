@@ -85,7 +85,7 @@
   - 2.1.0부터 **HMG-API**와 **공식 무선 모드** `wireless-carplay-aa`(2.2.0 정식판, 공식 릴리스 파일 그대로)가 함께 들어 있어, HMG-API가 없는 차도 이 USB 하나로 설치합니다. 함께 넣은 HMG-API와 공식 무선 모드는 2.2.0-beta.4부터 정식판(HMG-API 1.1.0, 공식 무선 모드 2.2.0)이고, 2.1.1~2.2.0-beta.3은 HMG-API 1.1.0-rc.10과 공식 무선 모드 2.2.0-rc.9, 2.1.0은 HMG-API rc.8입니다. 최소 판도 2.2.0부터 정식판(HMG-API 1.1.0, 공식 무선 모드 2.2.0)입니다. 2.1.0 묶음의 rc.8은 NEMESIS 1.17이 먼저 깔린 차에 설치되지 않습니다("isn't a known stock build"). 2.1.2부터는 NEMESIS가 깔린 차에 아무것도 설치하지 않습니다([#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75), 아래 "알아 두실 점").
   - 2.0.x 베타 묶음: `v2.0.0-beta.3`부터 HMG-API(1.1.0-rc.7)가 들어 있고 공식 무선 모드는 없습니다. `v2.0.0-beta.1`에는 HMG-API도 없습니다. `v2.0.0-beta.2`는 빌드가 멈춰 릴리스가 없습니다.
 - **HMG-API는 1.1.0 이상**이어야 합니다(2.2.0부터. USB 설치기와 이 모드가 요구). 이미 있는 HMG-API가 이보다 낮으면(rc.8, rc.9, rc.10 포함) USB 묶음의 HMG-API로 먼저 올립니다(아래 "설치" 2).
-  - rc.10으로 올리는 업데이트는 NEMESIS 1.17에서도 안전합니다. 예전에 `FORCE`로 설치한 차도 rc.10이 NEMESIS가 남긴 순정 파일로 다시 설치합니다.
+  - 정식판 1.1.0(rc.10과 같은 코드)으로 올리는 업데이트는 NEMESIS 1.17에서도 안전합니다. 예전에 `FORCE`로 설치한 차도 rc.10 이상이 NEMESIS가 남긴 순정 파일로 다시 설치합니다.
   - 다만 2.1.2부터 USB 설치기는 **NEMESIS가 깔린 차에서 아무것도 하지 않습니다**(HMG-API도 올리지 않음, 아래 "알아 두실 점", [#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75)). 그런 차에서 HMG-API를 올리거나 다시 설치할 때는 HMG-API [릴리스](https://github.com/Open-HMG/HMG-API/releases)의 NEMESIS용 묶음(`hmgapi-<판>-nemesis.zip`, NEMESIS Manager의 Package Store), USB 묶음(`hmgapi-<판>-usb.zip`)이나 update zip(HMG-API 앱 "Check USB updates")을 씁니다(1.1.0-rc.10 이상). 2.1.1 이전의 이 저장소 USB도 쓰지 않습니다(HMG-API를 올린 뒤 NX4 KOR까지 설치함).
   - 그런 차를 1.1.0-rc.9로 올리면 안 됩니다(HMG-API 1.1.0-rc.10 릴리스 노트).
 - 무선을 쓰려면 내비에 Wi-Fi 부품이 있어야 합니다. 2026-11-23과 11-25에 본 NX4HEV는 부품이 없었습니다(위 "차에서 본 것").
