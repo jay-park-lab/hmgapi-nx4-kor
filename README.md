@@ -40,7 +40,7 @@
 
 - **HMG-API와 공식 무선 모드 위에 관리 앱을 얹습니다.** 원본은 NEMESIS 패키지이고, 한국 차 빌드 무선 모드(`wireless-carplay-aa`)를 HMG-API에 따로 설치합니다. 이 저장소의 2.1.0은 무선을 HMG-API와 공식 무선 모드(고치지 않음)에 맡기고, HMG-API 모드 `nx4-kor`에는 관리 앱만 담습니다. Engineering Mode의 USB 설치(DSP Update OTA)로 설치·업데이트·삭제합니다.
 - **투싼 NX4 전용입니다.** 다른 차의 map·패치 세트·차 목록을 뺐습니다.
-- **HMG-API 1.1.0-rc.10 이상에 맞췄습니다**(2.1.1부터). 공식 무선 모드 2.2.0-rc.9는 rc.8 이상을 요구하지만, 두 가지 까닭으로 올렸습니다([Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)).
+- **HMG-API 1.1.0-rc.10 이상에 맞췄습니다**(2.1.1부터). 공식 무선 모드 2.2.0-rc.9(2.2.0도 같음)는 rc.8 이상을 요구하지만, 두 가지 까닭으로 올렸습니다([Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)).
   - rc.8 이하는 NEMESIS 1.17에서 지우면 Android가 뜨지 않을 수 있습니다.
   - rc.9는 `FORCE`로 설치한 NEMESIS 1.17 차를 올리면 Android가 뜨지 않습니다.
 - **이 차의 map은 HMG-API가 차에서 만들어** `state/local-map.json`에 둡니다.

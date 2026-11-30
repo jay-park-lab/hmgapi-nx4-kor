@@ -657,6 +657,13 @@ ts $U
 check "  HMG-API 1.1.0-rc.10(정식판과 같은 코드)은 바닥을 채우고 엔진의 규칙으로 >=1.1.0도 채우므로 올리지 않고 설치함" \
   '[ "$(cat $T/ts.rc)" = 0 ] && ! grep -q "HMG-API 설치기로 넘김" $T/ts.out && grep -q "^hmgapid engine install .*/nx4-kor.zip$" $T/calls' || cat $T/ts.out
 rm -rf $HD/mods/nx4-kor $HD/mods/wireless-carplay-aa
+# 스틱의 HMG-API가 바닥보다 낮은 rc.9이면(요구는 꼬리를 떼고 보면 채움) 그것으로 올리지 않고 멈춘다(PR #114 리뷰 1)
+echo 1.1.0-rc.9 > $U/HMGAPI/install/payload/VERSION
+printf 'version 1.1.0-rc.8\n' > $HD/installed.txt
+ts $U
+check "USB 설치기: 스틱의 HMG-API가 바닥($NEEDV)보다 낮은 rc.9이면 설치된 rc.8을 그것으로 올리지 않고 멈춤(엔진을 부르지 않음)" \
+  '[ "$(cat $T/ts.rc)" = 1 ] && grep -q "이상으로 먼저 올려" $T/ts.out && ! grep -q "HMG-API 설치기로 넘김" $T/ts.out && ! engcalls' || cat $T/ts.out
+rm -rf $HD/mods/nx4-kor $HD/mods/wireless-carplay-aa
 cp $T/wj.keep $K/wireless/mod.json
 echo $NEEDV > $U/HMGAPI/install/payload/VERSION
 rm -rf $K/hmgapi $U/HMGAPI $HD/mods/wireless-carplay-aa

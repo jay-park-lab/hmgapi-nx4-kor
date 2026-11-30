@@ -16,7 +16,7 @@ HMG-API의 "Install anyway"(--any-car)로 설치합니다.
       ├─ legacy-2.0              옛 NX4 KOR 2.0.x를 되돌리는 스크립트(v2.0.4-beta.1에서 그대로)
       └─ hmgapi                  HMG-API 설치기 (함께 넣은 경우)
 
-HMG-API 1.1.0-rc.10 이상이 필요합니다(2.1.1부터. 2.1.0은 rc.8 이상).
+HMG-API 1.1.0-rc.10 이상이 필요합니다(2.1.1부터. 2.1.0은 rc.8 이상). 이 USB에 든 HMG-API는 2.2.0-beta.4부터 정식판 1.1.0입니다.
 - HMGAPI 폴더가 있으면 HMG-API가 함께 들어 있는 묶음입니다(이 저장소의 릴리스 묶음).
   HMG-API가 없거나 1.1.0-rc.10보다 낮으면(2.1.0을 쓰던 차의 rc.8, rc.9 포함) 첫 번째 Update OTA가 HMG-API를 설치(또는 업데이트)하고
   재부팅합니다. rc.10으로 올리는 업데이트는 NEMESIS 1.17에서도 안전합니다(예전에 FORCE로 설치한 차 포함).
