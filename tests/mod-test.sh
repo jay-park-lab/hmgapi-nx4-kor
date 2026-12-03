@@ -1953,8 +1953,10 @@ check "  우리 드라이버가 아직 올라오지 않았으면(/sys/module/bcm
 dgreset; echo "80.00 1.00" > $T/duptime; echo "bcmdhd 1234567 0 - Live 0xbf000000" > $T/dmodules; mkdir -p $T/dsysmod/bcmdhd/parameters; echo live > $T/dsysmod/bcmdhd/initstate; dgrun RMMOD_FAIL=1 NX4_DONGLE_WLAN=8 APTOOL_UP=1
 check "  올라 있는 것이 순정 bcmdhd(rtw_country_code 없음, 내리지 못해 남음)면 우리 것이 아니니 wlan0을 기다리지 않고 껐다 켬" \
   'grep -q "먼저 올라 있던 bcmdhd(stock)를 내리지 못함" $T/dg.out && grep -q "우리 드라이버가 아직 올라오지 않음: wlan0을 기다리지 않음" $T/dg.out && ! grep -q "wlan0이 생기지 않음" $T/dg.out && [ "$(grep -c "^aptool restart$" $T/mcalls)" = 1 ]' || cat $T/dg.out $T/mcalls
-dgreset; echo "80.00 1.00" > $T/duptime; dgours; echo "1 root 0:00 hostapd x.conf" > $T/ps.out
-( /bin/sleep 0.5; mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags ) & _dc=$!; dgrun NX4_DONGLE_WLAN=5; wait $_dc
+# wlan0은 서비스가 기다리는 갈래 줄을 남긴 뒤에 만든다(정한 시간에 기대면 바쁜 PC에서 갈래보다 먼저 생겨 거짓으로 실패, PR #137 리뷰 1).
+# 앞 시험의 출력을 읽지 않게 dg.out을 먼저 지운다
+dgreset; echo "80.00 1.00" > $T/duptime; dgours; echo "1 root 0:00 hostapd x.conf" > $T/ps.out; rm -f $T/dg.out
+( _w=0; until grep -q "우리 드라이버가 올라 있음" $T/dg.out 2>/dev/null || [ $_w -ge 200 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags ) & _dc=$!; dgrun NX4_DONGLE_WLAN=5; wait $_dc
 check "  우리 드라이버가 올라 있으면(포트 전원을 껐다 켜기 전에 HAL이 올림) wlan0을 기다리고, 그사이 생겨 AP가 떠 있으면 껐다 켜지 않음" \
   '! grep -q aptool $T/mcalls && grep -q "우리 드라이버가 올라 있음: wlan0을 기다림(5초까지)" $T/dg.out && ! grep -q "wlan0이 생기지 않음" $T/dg.out && grep -q "AP 떠 있음(wlan0 올라옴, hostapd 돎): 할 일 없음" $T/dg.out' || cat $T/dg.out $T/mcalls
 dgreset; : > $T/dseen; dgrun
