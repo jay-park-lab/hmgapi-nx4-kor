@@ -192,7 +192,7 @@ NEMESIS 1.17(LivePatch)이 깔린 차에서 다음 둘 중 하나가 일어나�
 - USB의 `NX4/diag/` 폴더. 새 기록이 필요하면 USB를 꽂고 관리 앱에서 [USB 진단 기록 모으기]를 누르세요. 완료 문구에 나온 폴더를 확인하세요. USB가 없거나 저장에 실패하면 연결과 여유 공간을 확인한 뒤 다시 누르세요.
   - 비밀번호가 든 Wi-Fi 설정 파일은 넣지 않고, Car Report는 HMG-API가 VIN·일련번호를 빼고 기록 줄을 가립니다. 그래도 공개 이슈에 올리기 전에 한 번 훑어봅니다.
   - **`iap2/` 폴더는 빼고 올립니다.** 순정 내비 파일(iAP2 라이브러리·앱)의 사본과 순정 iAP2 기록(`logcat-iap2.txt`)이라 공개하면 안 됩니다(폴더 안 `README.txt`에도 적혀 있음). 차선 안내 원인([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90))을 보는 데만 쓰고, 필요하면 공개하지 않는 길로 따로 전합니다.
-  - **`framework/` 폴더도 빼고 올립니다.** 순정 framework 파일(HSCAN·계기판 리스너가 든 odex)의 사본이라 공개하면 안 됩니다(폴더 안 `README.txt`에도 적혀 있음). 뒷좌석 벨트 경고([#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126))를 보는 데만 씁니다. 같은 일로 모으는 `micom-dumpsys.txt`는 순정 차량 서비스의 `이름: 숫자` 줄만 남겨 올려도 됩니다.
+  - **`framework/` 폴더도 빼고 올립니다.** 순정 framework 파일(HSCAN·계기판 리스너가 든 odex)의 사본이라 공개하면 안 됩니다(폴더 안 `README.txt`에도 적혀 있음). 뒷좌석 벨트 경고([#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126))를 보는 데만 씁니다. 같은 일로 모으는 `micom-dumpsys.txt`는 순정 차량 서비스의 `이름: 숫자` 줄만 남기고, 숫자로 된 식별자가 들지 않게 10진 10자리·16진 9자리 이상인 값은 뺍니다. 그래도 올리기 전에 남은 숫자 값 중 일련번호·전화번호처럼 보이는 것이 없는지 살펴봅니다.
   - `logs/hmgapi-log.log`·`hmgapi-log.log.1`(HMG-API 기록, 2.2.0-beta.2부터)은 HMG-API가 가리지 않은 원본입니다. 길안내 중의 길 이름·목적지 이름, 폰의 블루투스 주소(`bridge: iPhone BT connected: …` 줄 등)·MAC 주소, VIN·일련번호, 전화번호, 이메일이 들 수 있습니다(HMG-API Car Report는 이 값들을 가리지만 이 파일은 원본). 올리기 전에 살펴보고, 필요하면 그 줄이나 값을 지우거나 공개하지 않는 길로 전합니다.
 - adb가 있으면 `/data/hmgapi/logs/hmgapi/wifi.log`, `/data/nx4-kor/logs/ap.log`, `/data/local/tmp/nx4-kor-status.txt`(USB 진단 기록의 `logs/`에도 일부 있음)
 - 몇 번째 Update OTA에서, 어떤 메시지가 떴는지

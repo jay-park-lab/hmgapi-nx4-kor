@@ -374,14 +374,38 @@ diag_logcat() {
 # 진단 기록의 순정 차량 서비스 덤프(#126 선택지 A, 2026-12-03): 뒷좌석 벨트 경고음과 운전자 보조 경고 음량(ASSISTANCE_WARNINGVOLUME)을
 # 살피려고, Tilepad 리포트와 같은 순정 서비스 4개를 dumpsys로 한 번씩 덤프한다. 그 시각의 설정·상태 값일 뿐 경고음이 울렸는지는
 # 알려 주지 않는다. Tilepad(CompatReport.numericLines)처럼 "이름: 숫자"·"이름 = 숫자"(-숫자, 0x16진 포함) 꼴의 줄만 남겨 VIN 같은
-# 글자 값이 공개 기록에 들지 않게 한다. 읽기만 하고 진단 버튼을 누를 때 한 번만 돌며, 줄마다 셸 case·변수 자르기라 외부 명령이 없다.
-# 테스트는 NX4_DUMPSYS 폴더의 <서비스 이름> 파일로 준다. $1 파일
-#   micom-dumpsys.txt   서비스마다 "== <이름>: 전체 N줄 중 숫자 줄 M"(서비스가 없거나 덤프가 비면 그렇다고)과 그 줄들
+# 글자 값이 공개 기록에 들지 않게 한다. 숫자로 된 식별자(IMEI 15자리, 전화번호 11자리, MAC 0x12자리 꼴)도 들지 않게 10진 10자리·16진
+# 9자리 이상인 값은 빼고 그 줄 수만 적는다(PR #129 리뷰 8). 읽기만 하고 진단 버튼을 누를 때 한 번만 돌며, 줄마다 셸 case·변수 자르기라
+# 외부 명령이 없다. Android 4.4 dumpsys는 서비스의 dump()가 끝날 때까지 기다리므로(시간 제한 없음) 네 덤프를 한꺼번에 뒤에서 띄우고
+# DSYS_WAIT초(기본 10)만 기다린다. 그때까지 끝나지 않은 덤프는 죽이고 받은 데까지만 거른다(리뷰 9). 보통 1초 안팎, 길어야 10초.
+# 테스트는 NX4_DUMPSYS 폴더의 <서비스 이름> 파일로 주고, <서비스 이름>.sleep 파일이 있으면 그 파일을 낸 뒤 그 초만큼 멈춘다
+# (받은 데까지 거르는지, 멈춘 덤프를 죽이는지 보려고). $1 파일
+#   micom-dumpsys.txt   서비스마다 "== <이름>: 전체 N줄 중 숫자 줄 M"(서비스가 없거나 덤프가 비거나 시간 안에 끝나지 않으면
+#                       그렇다고, 긴 숫자 값을 뺐으면 그 줄 수)과 그 줄들
 MICOM_SVCS="com.hkmc.micom.usm com.hkmc.micom.bcm com.hkmc.micom.datc com.hkmc.micom.hev"
-dsys() { if [ -n "$NX4_DUMPSYS" ]; then cat "$NX4_DUMPSYS/$1" 2>/dev/null; elif [ -z "$ROOT" ]; then dumpsys "$1"; fi; }
+DSYS_WAIT=${NX4_DSYS_WAIT:-10}
+# 서비스 $1의 덤프를 뒤에서 띄워 $2.txt에 받는다. 덤프 프로세스 번호는 $2.pid(시간 안에 끝나지 않으면 이것을 죽임), 끝나면 종료 코드를
+# $2.rc에 남긴다. 끝났는지는 rc로 본다(kill -0은 끝난 자식인 좀비에도 성공, mod/bin/status.sh의 reboot.rc와 같은 까닭). 뒤 셸은 진단의
+# EXIT 트랩(작업 폴더 지우기)을 물려받지 않게 먼저 풀고, 관리 앱이 읽는 표준 출력을 붙잡지 않게 입출력을 /dev/null로 둔다
+dsys_bg() {
+  (
+    trap - EXIT HUP INT TERM
+    if [ -n "$NX4_DUMPSYS" ]; then
+      ( cat "$NX4_DUMPSYS/$1" 2>/dev/null; if [ -f "$NX4_DUMPSYS/$1.sleep" ]; then exec sleep "$(cat "$NX4_DUMPSYS/$1.sleep")"; fi ) > $2.txt 2>&1 &
+    elif [ -z "$ROOT" ]; then
+      dumpsys "$1" > $2.txt 2>&1 &
+    else
+      : > $2.txt &
+    fi
+    echo $! > $2.pid
+    wait $!
+    echo $? > $2.rc
+  ) < /dev/null > /dev/null 2>&1 &
+}
 # 받은 줄이 "이름: 숫자" 꼴이면 앞뒤 빈칸(_sp: 빈칸·탭)을 뗀 줄을 _t에 두고 참. Tilepad의 규칙과 같다: 이름은 글자로 시작하고
 # 글자·숫자·_·.·[·]·빈칸만, 구분은 처음 나오는 : 또는 =, 값은 -?숫자 또는 0x16진. 대괄호 클래스 안의 :·[·]는 셸마다 다르게 읽을 수
-# 있어([: 는 문자 클래스의 시작) 구분은 따로 자르고, 이름의 [·]는 따옴표로 하나씩 지운다
+# 있어([: 는 문자 클래스의 시작) 구분은 따로 자르고, 이름의 [·]는 따옴표로 하나씩 지운다. 꼴은 맞지만 값이 10진 10자리·16진 9자리
+# 이상이면(숫자로 된 식별자일 수 있음) 2를 돌려준다
 numline() {
   _t=$1
   _t=${_t#"${_t%%[!$_sp]*}"}; _t=${_t%"${_t##*[!$_sp]}"}
@@ -403,34 +427,57 @@ numline() {
   done
   case "$_nk" in *[!A-Za-z0-9_.$_sp]*) return 1 ;; esac
   case "$_nv" in
-    0x*) case "${_nv#0x}" in ''|*[!0-9A-Fa-f]*) return 1 ;; esac ;;
-    -*) case "${_nv#-}" in ''|*[!0-9]*) return 1 ;; esac ;;
+    0x*) _nd=${_nv#0x}; case "$_nd" in ''|*[!0-9A-Fa-f]*) return 1 ;; esac; [ ${#_nd} -le 8 ] || return 2 ;;
+    -*) _nd=${_nv#-}; case "$_nd" in ''|*[!0-9]*) return 1 ;; esac; [ ${#_nd} -le 9 ] || return 2 ;;
     ''|*[!0-9]*) return 1 ;;
+    *) [ ${#_nv} -le 9 ] || return 2 ;;
   esac
   return 0
 }
 diag_micom() {
-  _sp=" $(printf '\t')"
+  # 빈칸과 탭(소스에 탭 문자를 그대로 씀). 차의 셸에는 printf가 없어 $(printf '\t')로 만들면 탭이 빠진다(PR #129 리뷰 7)
+  _sp=' 	'
+  _i=0
+  for _s in $MICOM_SVCS; do _i=$((_i+1)); dsys_bg $_s $work/dsys$_i; done
+  _w=0
+  while :; do
+    _left=0; _i=0
+    for _s in $MICOM_SVCS; do _i=$((_i+1)); [ -s $work/dsys$_i.rc ] || _left=$((_left+1)); done
+    [ $_left -gt 0 ] && [ $_w -lt $DSYS_WAIT ] || break
+    sleep 1; _w=$((_w+1))
+  done
   {
-    echo "# dumpsys 순정 차량 서비스 4개: \"이름: 숫자\" 꼴의 줄만(Tilepad와 같은 규칙, #126)"
+    echo "# dumpsys 순정 차량 서비스 4개: \"이름: 숫자\" 꼴의 줄만(Tilepad와 같은 규칙, #126). 10진 10자리·16진 9자리 이상인 값은 뺌"
+    _i=0
     for _s in $MICOM_SVCS; do
-      _n=0; _k=0; _nf=
-      dsys $_s > $work/dumpsys.txt 2>&1
+      _i=$((_i+1)); _o=$work/dsys$_i
+      _n=0; _k=0; _g=0; _nf=; _to=
+      if [ ! -s $_o.rc ]; then
+        _to=1; _p=
+        { read _p < $_o.pid; } 2>/dev/null
+        case "$_p" in ''|*[!0-9]*) ;; *) kill $_p 2>/dev/null ;; esac
+      fi
       while IFS= read -r _l; do
         _n=$((_n+1))
         case "$_l" in *"Can't find service"*) _nf=1 ;; esac
-        numline "$_l" || continue
-        _k=$((_k+1))
-        echo "$_t"
-      done < $work/dumpsys.txt > $work/dumpsys-num.txt
-      if [ -n "$_nf" ]; then echo "== $_s: 서비스가 없음(Can't find service)"
+        numline "$_l"
+        case $? in
+          0) _k=$((_k+1)); echo "$_t" ;;
+          2) _g=$((_g+1)) ;;
+        esac
+      done 2>/dev/null < $_o.txt > $_o.num
+      _gs=
+      [ $_g = 0 ] || _gs=", 긴 숫자 값 ${_g}줄은 뺌"
+      if [ -n "$_to" ]; then echo "== $_s: ${DSYS_WAIT}초 안에 끝나지 않아 기다리지 않음. 받은 ${_n}줄 중 숫자 줄 ${_k}${_gs}"; cat $_o.num 2>/dev/null
+      elif [ -n "$_nf" ]; then echo "== $_s: 서비스가 없음(Can't find service)"
       elif [ $_n = 0 ]; then echo "== $_s: 덤프가 비어 있음"
-      else echo "== $_s: 전체 ${_n}줄 중 숫자 줄 ${_k}"; cat $work/dumpsys-num.txt
+      else echo "== $_s: 전체 ${_n}줄 중 숫자 줄 ${_k}${_gs}"; cat $_o.num
       fi
     done
   } > $1 2>&1
-  rm -f $work/dumpsys.txt $work/dumpsys-num.txt
+  rm -f $work/dsys*
   log "진단 기록: 순정 차량 서비스 4개의 숫자 줄을 모음(micom-dumpsys.txt)"
+  [ $_left = 0 ] || log "진단 기록: 순정 차량 서비스 덤프 ${_left}개가 ${DSYS_WAIT}초 안에 끝나지 않아 기다리지 않음(micom-dumpsys.txt)"
 }
 # 진단 기록의 순정 인터페이스 선언(#126 선택지 B, 2026-12-03): NX4에 뒷좌석 버클 조회 메서드(ITM_HSCANService)와 벨트 관련 계기판
 # 콜백(INavigationClusterListener$Stub 안의 TRANSACTION_*)이 있는지 PC에서 odex를 풀어 직접 가린다. HSCAN이 든
