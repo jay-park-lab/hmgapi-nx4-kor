@@ -37,6 +37,12 @@ package io.github.jayparklab.nx4kor.hook.dipo;
 // Modified by NX4 KOR, 2026-12-03 (#109, 2.2.0-beta.6 car, owner's decision): the no-distance picture no longer stops
 //   after 5 s (NO_DIST_PICTURE_MS is gone). Naver Map sends the first item 10 21 s and 109 s after a guidance start, so the
 //   icon card showed from 5 s until then; the picture now stays until the phone's first distance.
+// Modified by NX4 KOR, 2026-12-03 (#136, 2.2.0-beta.6 car): "no turn" (type 0) at an ordinary junction with an exit angle
+//   gets the near-turn picture for that angle like any other turn. TMAP sent a 120-degree left turn as type 0, exit -120
+//   (the official mod drew it by the angle, icon 69), and nearDisplay's null kept it on the icon card from 338 m to 11 m.
+//   From 157 degrees, where fallbackIcon picks the U-turn icon for type 0, it is the U-turn picture as for type 4.
+//   Type 0 without an angle, start (11, 18), destinations and ferries keep the icon. KP 2.4.11 still leaves this type 0 alone
+//   (only type 0 at a roundabout, junction 1, is its 12 o'clock exit there).
 // Modified by Korea Projection (StopDragon/HMG-API, branch korea-build), 2026-11-07:
 //   - an icon for every maneuver (angle bands, then the type alone, then the blank icon 8);
 //     turn() no longer stops before the distance, HUD and trip when the exact table has none
@@ -1382,7 +1388,17 @@ final class CpTurnsFit implements CpTbt {
             case 49: dir = 42; break;
             case 50: dir = 6; break;
             case 3: case 5: case 9: dir = 0; break;
-            default: return null;   // 0 회전 없음, 10·12·24·25·27 목적지, 11·18 출발, 15~17 페리
+            // NX4 KOR (#136): 회전 없음(0)이라도 나가는 길 각도가 오면 그 각도의 회전으로 그린다. TMAP이 왼쪽 120도 회전을 종류 0, exit -120으로
+            // 보냈고(2026-12-03 beta.6 차, 공식 모드는 각도로 아이콘 69), 전에는 338 m부터 11 m까지 아이콘 칸이었다. 각도가 없으면 그대로 아이콘.
+            // 종류 0은 순정 표·bandedTurn에 없어 fallbackIcon이 아이콘을 고르고, 거기서 157도 이상은 유턴(72/73)이다. 그 범위는 유턴(4)처럼
+            // 유턴 그림으로 그려 아이콘과 맞춘다(PR #138 리뷰 2)
+            case 0: {
+                if (exit == 0) return null;
+                int deg = Math.abs(exit);
+                if (deg > 180) deg = 360 - deg;
+                return deg >= 157 ? new int[] { NEAR_UTURN, -1, side == 1 ? 12 : 36 } : new int[] { NEAR_TURN, exitBit(exit), exitSlot(exit) };
+            }
+            default: return null;   // 각도 없는 0 회전 없음, 10·12·24·25·27 목적지, 11·18 출발, 15~17 페리
         }
         // 2.4.4 후보(나): 종류의 기본 방향도 각도로 옆길 비트를 구한다(왼쪽 36 = 270도 = 비트 11, 칸÷3이 아님)
         return exit != 0 ? new int[] { NEAR_TURN, exitBit(exit), exitSlot(exit) } : new int[] { NEAR_TURN, streetBit((int) (dir * 7.5f)), dir };

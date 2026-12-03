@@ -2065,10 +2065,13 @@ dgrun() {
      NX4_DONGLE_FTRIES=100 NX4_DONGLE_STRIES=200 NX4_DONGLE_LIVE=3 NX4_DONGLE_WLAN=1 NX4_DONGLE_AP=1 NX4_DONGLE_WATCH=0 \
      "$@" sh $DA/svc/dongle.sh) > $T/dg.out 2>&1; echo $? > $T/dg.rc
 }
-# dgcycle: 서비스가 동글을 건 뒤(기록이 생긴 뒤, 최대 10초) 포트 전원을 껐다 켠 것처럼 동글이 떨어졌다(0.3초) 장치 번호 3으로 다시 붙고,
-# 그 뒤 wlan0이 생김($1: flags, 기본 0x1003 올라옴). 기록을 기다리는 것은 바쁜 PC에서 서비스가 늦게 시작해 이미 바뀐 장치 번호를
+# dgours: HAL이 이 자리의 우리 드라이버를 올린 것처럼 /sys/module/bcmdhd/parameters/rtw_country_code를 만든다(lib.sh ours_loaded)
+dgours() { mkdir -p $T/dsysmod/bcmdhd/parameters; : > $T/dsysmod/bcmdhd/parameters/rtw_country_code; }
+# dgcycle: 서비스가 동글을 건 뒤(기록이 생긴 뒤, 최대 10초) HAL이 우리 드라이버를 올리고(dgours), 포트 전원을 껐다 켠 것처럼 동글이
+# 떨어졌다(0.3초) 장치 번호 3으로 다시 붙고, 그 뒤 wlan0이 생김($1: flags, 기본 0x1003 올라옴). 우리 것이 올라 있어야 다시 붙은
+# 동글에 wlan0이 생기므로 서비스는 wlan0을 기다린다. 기록을 기다리는 것은 바쁜 PC에서 서비스가 늦게 시작해 이미 바뀐 장치 번호를
 # 처음 값으로 읽지 않게 하려는 것(PR #99 리뷰 중 그렇게 멈춤)
-dgcycle() { ( _w=0; until [ -s $T/ddongle ] || [ $_w -ge 200 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; /bin/sleep 0.2; rm -rf $T/dusb/4-1; /bin/sleep 0.3; usbdev $T/dusb 4-1 0bda b831; echo 3 > $T/dusb/4-1/devnum; mkdir -p $T/dnet/wlan0; echo ${1:-0x1003} > $T/dnet/wlan0/flags ) & }
+dgcycle() { ( _w=0; until [ -s $T/ddongle ] || [ $_w -ge 200 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; dgours; /bin/sleep 0.2; rm -rf $T/dusb/4-1; /bin/sleep 0.3; usbdev $T/dusb 4-1 0bda b831; echo 3 > $T/dusb/4-1/devnum; mkdir -p $T/dnet/wlan0; echo ${1:-0x1003} > $T/dnet/wlan0/flags ) & }
 mounted() { awk -v p=$T/dslot/bcmdhd.ko '$5 == p { r = $4 } END { print r }' $T/dmountinfo; }
 dgreset; echo "1234 root 0:00 hostapd -e /data/misc/wifi/entropy.bin /data/misc/wifi/hostapd.conf" > $T/ps.out; dgcycle; _dc=$!; dgrun; wait $_dc
 check "dongle.sh: 꽂힌 동글(0bda:b831)에 맞는 rtl8831bu를 순정 자리에 bind mount(644), 기록 한 줄(부팅 id·USB ID·드라이버·부팅 뒤 초, 644), 포트 끄고 켜기(장치 번호 2→3) 뒤 wlan0 올라옴·hostapd 돎이면 AP는 두고 끝남" \
@@ -2085,9 +2088,23 @@ check "  껐다 켰는데도 NX4_DONGLE_AP초 뒤 AP가 없으면 ap.boot·ap.fa
 dgreset; echo "80.00 1.00" > $T/duptime; mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags; echo "1 root 0:00 hostapd x.conf" > $T/ps.out; dgrun
 check "  부팅 뒤 NX4_DONGLE_SETTLE(75)초가 지나면 포트 끄고 켜기를 기다리지 않고 AP를 봄(늦게 시작해도 끝이 있음)" \
   '[ "$(cat $T/dg.rc)" = 0 ] && grep -q "부팅 뒤 80초까지 동글이 다시 붙지 않음" $T/dg.out && grep -q "AP 떠 있음" $T/dg.out' || cat $T/dg.out
-dgreset; echo "80.00 1.00" > $T/duptime; dgrun NX4_DONGLE_WLAN=0 APTOOL_UP=1
-check "  wlan0이 생기지 않아도 맡기고 끝내지 않고 AP를 껐다 켜 HAL이 드라이버를 올리게 함(#107), 뜨면 ok" \
-  '[ "$(grep -c "^aptool restart$" $T/mcalls)" = 1 ] && grep -q "wlan0이 생기지 않음(0초): AP를 껐다 켜 HAL이 드라이버를 올리게 함" $T/dg.out && grep -q "AP가 없음(HMG-API 지기는 아직 띄우지 못함, wlan0 없음, hostapd 없음)" $T/dg.out && grep -q "AP 떠 있음" $T/dg.out' || cat $T/dg.out $T/mcalls
+dgreset; echo "80.00 1.00" > $T/duptime; dgours; dgrun NX4_DONGLE_WLAN=0 APTOOL_UP=1
+check "  우리 드라이버가 올라 있는데 wlan0이 생기지 않아도 맡기고 끝내지 않고 AP를 껐다 켜 HAL이 드라이버를 다시 올리게 함(#107), 뜨면 ok" \
+  '[ "$(grep -c "^aptool restart$" $T/mcalls)" = 1 ] && grep -q "우리 드라이버가 올라 있음: wlan0을 기다림(0초까지)" $T/dg.out && grep -q "wlan0이 생기지 않음(0초): AP를 껐다 켜 HAL이 드라이버를 다시 올리게 함" $T/dg.out && grep -q "AP가 없음(HMG-API 지기는 아직 띄우지 못함, wlan0 없음, hostapd 없음)" $T/dg.out && grep -q "AP 떠 있음" $T/dg.out' || cat $T/dg.out $T/mcalls
+# 12-02·03 차 기록: HAL은 AP를 껐다 켤 때에야 우리 드라이버를 올려(12-03 드라이버 등록 줄 65.8초, 껐다 켠 뒤) wlan0 20초 기다림이
+# wlan0을 본 적 없이 첫 무선 연결만 늦췄다. 우리 것이 안 올라왔으면 기다리지 않는다. 기다리면 NX4_DONGLE_WLAN(8)초가 걸려 시간으로도 봄
+dgreset; echo "80.00 1.00" > $T/duptime; _dw0=$(date +%s); dgrun NX4_DONGLE_WLAN=8 APTOOL_UP=1; _dw1=$(date +%s)
+check "  우리 드라이버가 아직 올라오지 않았으면(/sys/module/bcmdhd/parameters/rtw_country_code 없음) wlan0을 기다리지 않고 곧바로 AP를 껐다 켬, 고른 쪽을 한 줄로, 뜨면 ok" \
+  '[ "$(grep -c "^aptool restart$" $T/mcalls)" = 1 ] && grep -q "우리 드라이버가 아직 올라오지 않음: wlan0을 기다리지 않음(AP를 껐다 켜면 HAL이 올림)" $T/dg.out && ! grep -q "wlan0을 기다림" $T/dg.out && ! grep -q "wlan0이 생기지 않음" $T/dg.out && grep -q "AP가 없음(HMG-API 지기는 아직 띄우지 못함, wlan0 없음, hostapd 없음): AP를 껐다 켬" $T/dg.out && grep -q "AP 떠 있음" $T/dg.out && [ $((_dw1 - _dw0)) -lt 8 ]' || { echo "  걸린 시간 $((_dw1 - _dw0))초"; cat $T/dg.out $T/mcalls; }
+dgreset; echo "80.00 1.00" > $T/duptime; echo "bcmdhd 1234567 0 - Live 0xbf000000" > $T/dmodules; mkdir -p $T/dsysmod/bcmdhd/parameters; echo live > $T/dsysmod/bcmdhd/initstate; dgrun RMMOD_FAIL=1 NX4_DONGLE_WLAN=8 APTOOL_UP=1
+check "  올라 있는 것이 순정 bcmdhd(rtw_country_code 없음, 내리지 못해 남음)면 우리 것이 아니니 wlan0을 기다리지 않고 껐다 켬" \
+  'grep -q "먼저 올라 있던 bcmdhd(stock)를 내리지 못함" $T/dg.out && grep -q "우리 드라이버가 아직 올라오지 않음: wlan0을 기다리지 않음" $T/dg.out && ! grep -q "wlan0이 생기지 않음" $T/dg.out && [ "$(grep -c "^aptool restart$" $T/mcalls)" = 1 ]' || cat $T/dg.out $T/mcalls
+# wlan0은 서비스가 기다리는 갈래 줄을 남긴 뒤에 만든다(정한 시간에 기대면 바쁜 PC에서 갈래보다 먼저 생겨 거짓으로 실패, PR #137 리뷰 1).
+# 앞 시험의 출력을 읽지 않게 dg.out을 먼저 지운다
+dgreset; echo "80.00 1.00" > $T/duptime; dgours; echo "1 root 0:00 hostapd x.conf" > $T/ps.out; rm -f $T/dg.out
+( _w=0; until grep -q "우리 드라이버가 올라 있음" $T/dg.out 2>/dev/null || [ $_w -ge 200 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags ) & _dc=$!; dgrun NX4_DONGLE_WLAN=5; wait $_dc
+check "  우리 드라이버가 올라 있으면(포트 전원을 껐다 켜기 전에 HAL이 올림) wlan0을 기다리고, 그사이 생겨 AP가 떠 있으면 껐다 켜지 않음" \
+  '! grep -q aptool $T/mcalls && grep -q "우리 드라이버가 올라 있음: wlan0을 기다림(5초까지)" $T/dg.out && ! grep -q "wlan0이 생기지 않음" $T/dg.out && grep -q "AP 떠 있음(wlan0 올라옴, hostapd 돎): 할 일 없음" $T/dg.out' || cat $T/dg.out $T/mcalls
 dgreset; : > $T/dseen; dgrun
 check "  Wi-Fi 칩이 있는 내비(public/wifi-chip)면 아무것도 걸지 않음" '[ ! -s $T/mcalls ] && [ ! -e $T/ddongle ] && grep -q "Wi-Fi 칩이 있는 내비: 할 일 없음" $T/dg.out' || cat $T/dg.out
 rm -f $T/dseen
@@ -2785,7 +2802,7 @@ PY'
       $J -cp "$AJ" -d $F/stubs $(find "$B/hooks/stubs" -name '*.java')
       $J -cp "$AJ:$F/rt:$F/rtstubs:$F/stubs" -d $F/classes $(find "$B/hooks/src" -name '*.java') $B/tests/tools/NearFitTest.java
       java -cp "$AJ:$F/rt:$F/rtstubs:$F/stubs:$F/classes" io.github.jayparklab.nx4kor.hook.dipo.NearFitTest ) > $T/fit.out 2>&1
-    check "  곧 회전 그림(KP 2.4.10)과 곧 회전 거리 $(grep -c '^ok ' $T/fit.out)개: 회전교차로 32는 오른쪽 통행·출구 각도 있을 때만(들어가기 6은 그대로), 각도 없는 진입 램프는 오른쪽 진입 모양, 지하차도 46(좌·우)·고가 44(왼쪽만)는 시설 낱말이 있고 부정·옆길 낱말이 없을 때만, CpIcons, 곧 회전 거리(near() 직접: 일반 600m, 나갈 때 650m, 고속도로 출구 1050m, 막대 60m마다), 먼 회전도 큰 그림(#89: D 밖 막대 90, 미루기는 계기판 그대로, 묵은 거리는 새 회전 그림, 목적지는 아이콘, 끄면 KP), 거리 없음·첫 미루기도 그림(#109), 종류만 바뀐 같은 회전은 처음 거리·D를 이어 감(#108), 같은 출구를 번호만 바꿔 다시 보내도(54 → 57, 620 → 620) 같은 자리로 이어 감(#108, 허용 거리 경계 포함)" \
+    check "  곧 회전 그림(KP 2.4.10)과 곧 회전 거리 $(grep -c '^ok ' $T/fit.out)개: 회전교차로 32는 오른쪽 통행·출구 각도 있을 때만(들어가기 6은 그대로), 각도 없는 진입 램프는 오른쪽 진입 모양, 지하차도 46(좌·우)·고가 44(왼쪽만)는 시설 낱말이 있고 부정·옆길 낱말이 없을 때만, CpIcons, 곧 회전 거리(near() 직접: 일반 600m, 나갈 때 650m, 고속도로 출구 1050m, 막대 60m마다), 먼 회전도 큰 그림(#89: D 밖 막대 90, 미루기는 계기판 그대로, 묵은 거리는 새 회전 그림, 목적지는 아이콘, 끄면 KP), 거리 없음·첫 미루기도 그림(#109), 종류만 바뀐 같은 회전은 처음 거리·D를 이어 감(#108), 같은 출구를 번호만 바꿔 다시 보내도(54 → 57, 620 → 620) 같은 자리로 이어 감(#108, 허용 거리 경계 포함), 회전 없음(0)에 나가는 길 각도가 오면 그 각도의 그림(157도부터 유턴 그림)이고 각도가 없거나 출발(11·18)이면 각도가 와도 아이콘(#136)" \
       'tail -n 1 $T/fit.out | grep -qx ok && ! grep -q "^FAIL" $T/fit.out' || cat $T/fit.out
   else
     echo "skip hooks.jar 빌드·곧 회전 그림 테스트(NearFitTest)(ANDROID_HOME 없음): 빌드 시험은 자리만 채운 hooks.jar로 봄"
