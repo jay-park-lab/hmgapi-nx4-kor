@@ -8,8 +8,8 @@ import java.util.Arrays;
  * near-turn distance (PR #87: near() itself with ordinary roads at 600 m, out past 650 m, expressway exits at 1050 m;
  * dynamicD and bar) and far turns as the picture too (#89, farBig: bar 90 past D, the put-off hold, the stale-dist
  * picture, a jump held whatever its distance, the icon for kinds with no picture; off is KP's way), no distance and the first
- * put-off as the picture until the first distance (#109), and a kind change on the same turn keeping the first distance and D
- * (#108, staysNear too) on the PC.
+ * put-off as the picture until the first distance (#109), a kind change on the same turn keeping the first distance and D
+ * (#108, staysNear too), and "no turn" (type 0) with an exit angle drawn as that turn (#136) on the PC.
  * Compiled with hooks/src against the same classpath as scripts/build-hooks.sh (HMG-API runtime, iAP2 stubs, android.jar).
  * Prints one line per case and "ok" at the end; exits 1 on the first failure.
  */
@@ -101,6 +101,16 @@ public class NearFitTest {
         is(CpTurnsFit.facilityNear(1, "좌회전", "OO로", left) == null && CpTurnsFit.facilityNear(1, null, null, left) == null,
                 "no facility word: unchanged");
         is(CpTurnsFit.facilityNear(3, null, "OO지하차도", CpTurnsFit.nearDisplay(3, 0, 0, 0, 65)) == null, "straight ahead: unchanged");
+
+        // 회전 없음(0)에 나가는 길 각도가 오면 그 각도의 회전(#136, 2026-12-03 TMAP: 종류 0, exit -120). 각도가 없으면 그대로 아이콘
+        is(eq(CpTurnsFit.nearDisplay(0, 0, 0, -120, 69), 13, 10, 33), "no turn (0) with exit -120 (TMAP, #136): 13, bit 10, slot 33");
+        is(eq(CpTurnsFit.nearDisplay(0, 0, 0, 90, 67), 13, 4, 12), "no turn (0) with exit 90: 13 at slot 12, like a right turn");
+        is(CpTurnsFit.nearDisplay(0, 0, 0, 0, CpTurnsFit.NO_ICON) == null, "no turn (0) without an angle: no near-turn picture (the icon)");
+        is(eq(CpTurnsFit.nearDisplay(0, 0, 1, 90, 105), 32, 4, 12), "no turn (0) at a roundabout (junction 1): the roundabout picture as before");
+        is(CpTurnsFit.nearDisplay(11, 0, 0, 0, 1) == null && CpTurnsFit.nearDisplay(18, 0, 0, 0, 1) == null,
+                "start (11, 18): no near-turn picture (the icon), unchanged by #136");
+        is(CpTurnsFit.facilityNear(0, null, "OO지하차도", CpTurnsFit.nearDisplay(0, 0, 0, -90, 70)) == null,
+                "no turn (0) with an angle: no underpass / overpass picture (not a left / right kind)");
         is(CpTurnsFit.facilityNear(23, null, "OO지하차도", CpTurnsFit.nearDisplay(23, 0, 0, 0, 164)) == null, "highway exit (17): unchanged");
         is(CpTurnsFit.facilityNear(1, null, "OO지하차도", null) == null, "no near-turn picture: unchanged");
         is(CpTurnsFit.FACILITY_NOT_WORDS.length == 18, "18 not-into words");
@@ -156,6 +166,23 @@ public class NearFitTest {
         dest.type = 12;   // arrive at destination: no near-turn picture
         is(nearAt(g, new CpTurnsFit.Update(0, null), dest, 900) == null && "type".equals(g.nearWhy),
                 "farBig, destination 900 m: the icon still (no picture for the kind)");
+        // #136: TMAP의 회전 없음(0) + exit -120(2026-12-03 19:32~19:36 차 기록, 338 m → 11 m). 전에는 내내 아이콘 칸(far (type))
+        CpTurnsFit.Maneuver noTurn = new CpTurnsFit.Maneuver(0, 0, null);
+        noTurn.type = 0;
+        noTurn.exit = -120;
+        CpTurnsFit.Update u0 = new CpTurnsFit.Update(0, null);
+        int[] n338 = nearAt(g, u0, noTurn, 338);
+        is(n338 != null && n338[0] == 13 && n338[2] == 33 && n338[3] == 90 && n338[4] == 338 && "in-d".equals(g.nearWhy),
+                "farBig, no turn (0) exit -120 first at 338 m (TMAP, #136): the picture at slot 33, bar 90, D 338");
+        int[] n11 = nearAt(g, u0, noTurn, 11);
+        is(n11 != null && n11[2] == 33 && n11[3] == 10, "then 11 m: the same picture, bar 10");
+        noTurn.exit = 0;
+        is(nearAt(g, new CpTurnsFit.Update(0, null), noTurn, 300) == null && "type".equals(g.nearWhy),
+                "farBig, no turn (0) without an angle at 300 m: the icon still");
+        noTurn.exit = -120;
+        g.farBig = false;
+        is(nearAt(g, new CpTurnsFit.Update(0, null), noTurn, 338) != null, "farBig off, no turn (0) exit -120 at 338 m: the near picture too");
+        g.farBig = true;
         CpTurnsFit.Update un = new CpTurnsFit.Update(0, null);
         g.clock += 1000L;
         int[] nd = g.near(7, un, turn, 70);
