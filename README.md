@@ -57,8 +57,8 @@
 |---|---|
 | HMG-API(1.1.0 이상) | 훅, 이 차의 map, 순정 핫스팟 기능, 프로젝션 AP |
 | 공식 무선 모드 `wireless-carplay-aa`(2.2.0 이상) | 무선 카플레이·안드로이드 오토, 계기판·HUD 길안내. 고치지 않고 NX4에는 "Install anyway"(`--any-car`)로 넣습니다 |
-| HMG-API 모드 `nx4-kor` | 관리 앱과 서비스 `launch`(화면이 열릴 때 `bin/status.sh`로 상태 파일을 새로 씀), 서비스 `nochip`(Wi-Fi 칩이 없는 차에서만 HMG-API가 운전 내내 30초마다 Wi-Fi를 다시 켜려는 것을 멈춤, 2.1.2-beta.4부터), 한국 카플레이 길안내 훅(`hooks.jar`, DiPO 안, 그리고 곧 회전 게이지 막대만 순정 내비 안). 시스템 파일·Wi-Fi 설정을 바꾸지 않습니다 |
-| 한국 카플레이 길안내 | 공식 무선 모드는 카플레이 안내 중 자기 아이콘 표에 없는 것(차선 유지, 각도 없는 "약간 좌회전" 등)을 계기판에 보내지 않아, 앞 안내(예: 좌회전 0 m)에서 멈출 수 있습니다. 이 모드가 Korea Projection의 보정(HMG-Seogaemo 차선 그림 포함)으로 모든 안내에 화살표를 주고 1초마다 다시 보내, 공식 모드가 보내는 값을 그것으로 바꿉니다([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67), [`docs/design.md`](docs/design.md) "한국 카플레이 길안내"). 곧 회전 큰 그림의 거리 게이지는 계기판이 순정 내비의 단속 정보 프레임에서 그리므로, 그 막대 칸만 폰 막대로 바꿉니다(단속 카메라·제한속도는 그대로, [#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96)) |
+| HMG-API 모드 `nx4-kor` | 관리 앱과 서비스 `launch`(화면이 열릴 때 `bin/status.sh`로 상태 파일을 새로 씀), 서비스 `nochip`(Wi-Fi 칩이 없는 차에서만 HMG-API가 운전 내내 30초마다 Wi-Fi를 다시 켜려는 것을 멈춤, 2.1.2-beta.4부터), 한국 카플레이 길안내 훅(`hooks.jar`, DiPO 안, 그리고 곧 회전 게이지 막대만 순정 내비 안), 카플레이 채널 넘기기 다시 부르기(순정 iAP2 서버 안, [#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131)). 시스템 파일·Wi-Fi 설정을 바꾸지 않습니다 |
+| 한국 카플레이 길안내 | 공식 무선 모드는 카플레이 안내 중 자기 아이콘 표에 없는 것(차선 유지, 각도 없는 "약간 좌회전" 등)을 계기판에 보내지 않아, 앞 안내(예: 좌회전 0 m)에서 멈출 수 있습니다. 이 모드가 Korea Projection의 보정(HMG-Seogaemo 차선 그림 포함)으로 모든 안내에 화살표를 주고 1초마다 다시 보내, 공식 모드가 보내는 값을 그것으로 바꿉니다([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67), [`docs/design.md`](docs/design.md) "한국 카플레이 길안내"). 곧 회전 큰 그림의 거리 게이지는 계기판이 순정 내비의 단속 정보 프레임에서 그리므로, 그 막대 칸만 폰 막대로 바꿉니다(단속 카메라·제한속도는 그대로, [#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96)). 공식 모드가 iAP2를 카플레이 채널로 넘기다(무선 카플레이 세션마다 한 번: 카플레이 채널로 iAP2가 처음 들어올 때나 그 전에 블루투스가 끊길 때) 순정 iAP2 서버의 예외로 실패하면, 그 연결을 다시 불러 길안내가 그 세션 동안 끊기지 않게 합니다([#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131), `kor_tbt`와 상관없음) |
 | 관리 앱 | "NX4 KOR"(`io.github.jayparklab.nx4kor`). 앱 메뉴에 타일이 생깁니다 |
 | USB 설치기 | `usb/troubleShooter` |
 
@@ -67,7 +67,7 @@
 | HMG-API 모드 id | `nx4-kor` (HMG-API 앱 목록 이름 "NX4 KOR: Tucson NX4 (Korea)") |
 | 관리 앱 | "NX4 KOR", 패키지 `io.github.jayparklab.nx4kor` |
 | USB 폴더 | `NX4/` |
-| 차 안 기록 | `/data/nx4-kor` (관리 앱 감시자 기록 `logs/ap.log`) |
+| 차 안 기록 | `/data/nx4-kor` (관리 앱의 [지금 재부팅]·[동글 켜기] 기록 `logs/ap.log`) |
 | 차 안 작업 폴더·상태 파일 | `/data/local/tmp/nx4-kor`, `/data/local/tmp/nx4-kor-*.txt` |
 
 설계와 차에서 확인할 것은 [`docs/design.md`](docs/design.md)에 있습니다.
@@ -183,7 +183,7 @@ NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 셋입니다.
 > ⚠️ HMG-API까지 지우려면 먼저 아래 "[HMG-API를 지울 때](#hmg-api를-지울-때)"를 보세요. NEMESIS 1.17이 깔린 차에서 HMG-API를 1.1.0-rc.10보다 낮은 판으로 지우면 Android가 뜨지 않을 수 있습니다.
 
 설치 USB의 `NX4` 폴더에 빈 파일 `UNINSTALL`을 만들고 Engineering Mode → USB Copy → DSP → Update OTA를 누릅니다. NX4 KOR(`nx4-kor`)를 지운 뒤 재부팅합니다. **HMG-API, 공식 무선 모드, 이 차의 map(`state/local-map.json`)은 남깁니다.**
-- 관리 앱의 감시자를 멈추고 관리 앱의 작업 파일(`/data/local/tmp/nx4-kor*`)을 지웁니다. USB 설치기 자신의 기록(`/data/local/tmp/nx4-kor-usb.log`, 차에서는 `nx4-kor-ota-finish.sh`도)은 남깁니다.
+- 관리 앱이 띄운 설치 대기(옛 판은 감시자도)를 멈추고 관리 앱의 작업 파일(`/data/local/tmp/nx4-kor*`)을 지웁니다. USB 설치기 자신의 기록(`/data/local/tmp/nx4-kor-usb.log`, 차에서는 `nx4-kor-ota-finish.sh`도)은 남깁니다.
 - HMG-API에서 이 모드를 지웁니다(`engine remove`). HMG-API가 관리 앱과 서비스를 내립니다. 2.1.0의 이 모드는 시스템 파일·Wi-Fi 설정을 바꾸지 않아 적용할 것이 없습니다.
 - 기록 폴더(`/data/nx4-kor`)를 지웁니다.
 - 2.0.x를 쓰던 차는 2.0.x가 바꾼 것(그 판이 켠 핫스팟과 DHCP, 잠갔던 Wi-Fi 설정 파일의 소유자·권한, 순정 핫스팟 저장값, 무선 권한 파일)도 되돌립니다. 설치기가 HMG-API에서 그 판을 빼고 되돌리기만 적용한 뒤 그 판 자신의 삭제(`bin/uninstall.sh`)를 사본으로 돌립니다. 설치 전에 Wi-Fi가 꺼져 있던 차는 다시 끕니다. 계획에 다른 모드의 변경이 섞여 있으면 적용하지 않고 HMG-API 앱에서 적용하라고 안내합니다.
@@ -292,7 +292,7 @@ cp mod/icons/icon_night.png app/res/drawable-night-hdpi/ic_launcher.png
 ```
 
 **PC 시험**
-- `sh tests/mod-test.sh`: `mod.json`(뺀 것 포함), 앱 메뉴 타일 그림과 앱 아이콘, 서비스 래퍼, 삭제 전 정리, 상태 판정(공식 무선 모드·훅·프로젝션 AP·Wi-Fi 부품·USB Wi-Fi 동글), [지금 재부팅]·[동글 켜기] 요청, 동글 부팅 서비스, USB 설치기(공식 무선 모드 설치, 옛 2.0.x 되돌리기, map 만들기·확인, 계획 읽기와 적용, 진행 기록), 지우기(HMG-API를 먼저 지운 경우, `UNINSTALL-ALL` 포함), 공식 무선 모드 받기(`fetch-wireless.sh`), 관리 앱의 `ReportTest`, 한국 카플레이 길안내의 판단(`TbtGateTest`), 뒷좌석 벨트 조회 기록(`BeltLogTest`, `RearBeltTest`, #126), 정적 검사. `HMGAPI_SRC`에 HMG-API 소스를 주면 빌드와 HMG-API 엔진(PC) 설치·계획·지우기, 차종 제한(NX4.KOR 260902만)까지 봅니다. `ANDROID_HOME`도 있으면 `hooks.jar`를 진짜로 만들고 곧 회전 그림 판단과 곧 회전 거리(`NearFitTest`)도 돌립니다. 이 모드는 HMG-API 1.1.0 이상을 요구하므로 `HMGAPI_SRC`도 v1.1.0 이상이어야 합니다(낮으면 엔진이 설치를 거절하고 테스트가 실패로 알림).
+- `sh tests/mod-test.sh`: `mod.json`(뺀 것 포함), 앱 메뉴 타일 그림과 앱 아이콘, 서비스 래퍼, 삭제 전 정리, 상태 판정(공식 무선 모드·훅·프로젝션 AP·Wi-Fi 부품·USB Wi-Fi 동글), [지금 재부팅]·[동글 켜기] 요청, 동글 부팅 서비스, USB 설치기(공식 무선 모드 설치, 옛 2.0.x 되돌리기, map 만들기·확인, 계획 읽기와 적용, 진행 기록), 지우기(HMG-API를 먼저 지운 경우, `UNINSTALL-ALL` 포함), 공식 무선 모드 받기(`fetch-wireless.sh`), 관리 앱의 `ReportTest`, 한국 카플레이 길안내의 판단(`TbtGateTest`), 뒷좌석 벨트 조회 기록(`BeltLogTest`, `RearBeltTest`, #126), 카플레이 채널 넘기기 다시 부르기(`Iap2HandoverTest`, #131), 정적 검사. `HMGAPI_SRC`에 HMG-API 소스를 주면 빌드와 HMG-API 엔진(PC) 설치·계획·지우기, 차종 제한(NX4.KOR 260902만)까지 봅니다. `ANDROID_HOME`도 있으면 `hooks.jar`를 진짜로 만들고 곧 회전 그림 판단과 곧 회전 거리(`NearFitTest`)도 돌립니다. 이 모드는 HMG-API 1.1.0 이상을 요구하므로 `HMGAPI_SRC`도 v1.1.0 이상이어야 합니다(낮으면 엔진이 설치를 거절하고 테스트가 실패로 알림).
 - 에뮬레이터: 관리 앱을 1920x720 에뮬레이터에 띄워 상태별 화면과 [지금 재부팅] 흐름을 봅니다. 준비와 순서는 [`docs/emulator-test.md`](docs/emulator-test.md).
 - QEMU 동글 테스트: PC에 꽂은 USB Wi-Fi 동글을 QEMU 가상 머신(같은 판 3.18.24 커널)으로 넘겨, 우리 드라이버·패치로 드라이버 올리기, 채널 표, 2.4GHz·5GHz AP, 뽑기를 봅니다(`sh scripts/qemu-dongle-test.sh`). 준비와 결과는 [`docs/qemu-dongle-test.md`](docs/qemu-dongle-test.md).
 

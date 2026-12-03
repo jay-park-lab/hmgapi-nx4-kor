@@ -35,7 +35,7 @@ if [ "$BB" = "$BB_OWN" ]; then PS="$BB ps -o pid,stat,args"; else PS="$BB ps"; f
 SRC=${SRC:-/data/misc/wifi/softap.conf}
 # Wi-Fi 장치 이름은 여기 한 곳에서 정한다(기본값 wlan0). 주석·화면 문구 속 "wlan0" 글자는 그대로 둔다
 WIF=${WIF:-wlan0}
-# 관리 앱의 작업 폴더(감시자 pid·끝 시각, 받은 재부팅 요청). /data/local/tmp 아래라 재부팅 뒤에도 남는다
+# 관리 앱의 작업 폴더(받은 재부팅·동글 켜기 요청, 설치 대기 pid). /data/local/tmp 아래라 재부팅 뒤에도 남는다
 W=${W:-/data/local/tmp/nx4-kor}
 BK=${BK:-/data/nx4-kor/backup}
 PROC=${PROC:-/proc}
@@ -82,7 +82,8 @@ PROG=${PROG:-/data/local/tmp/nx4-kor-progress.txt}
 NOTICE=${NOTICE:-/data/local/tmp/nx4-kor-notice.txt}
 HINT=${HINT:-/data/local/tmp/nx4-kor-hint.txt}
 # [지금 재부팅] 요청: 관리 앱이 앱 개인 폴더에 요청 파일을 쓴다. 내용은 한 줄 "<요청 id> <boot_id> <부팅 뒤 초>"
-# (요청 id는 앱의 부팅 뒤 밀리초, 숫자만). 다른 앱은 이 폴더에 쓸 수 없다. 감시자(status.sh --watch)만 받는다.
+# (요청 id는 앱의 부팅 뒤 밀리초, 숫자만). 다른 앱은 이 폴더에 쓸 수 없다. 앱이 쓴 뒤 HMG-API 서비스 "req"(svc/req.sh →
+# status.sh --take, 한 번 돌고 끝남)를 불러 받게 한다(#82. 그 전에는 화면을 연 뒤 10분 도는 감시자 --watch가 받았음).
 RBREQ=${NX4_RBREQ:-/data/data/io.github.jayparklab.nx4kor/files/reboot.req}
 NOCAR_MSG="지원하지 않는 차입니다(투싼 NX4 한국 내수 260902 전용). 아무것도 바꾸지 않았습니다."
 NOHMG_MSG="HMG-API가 없습니다. HMG-API $HMG_MIN 이상을 먼저 설치해 주세요."
@@ -175,13 +176,49 @@ parse_conf() {
   done
 }
 
-# 살아 있는 프로세스가 있는가(이름·명령줄 일부). 좀비([hostapd], 상태 Z)는 세지 않는다
-running() { $PS | $BB grep -v grep | $BB grep -v " Z " | $BB grep -q "$1"; }
+# 프로세스 목록을 한 번만 읽어 둔다(관리 앱 판정 status.sh st_collect, #82). 그 뒤 running·hostapd_pids는 ps를 다시
+# 부르지 않고 이 사본(PS_TXT, 한 줄에 프로세스 하나)을 본다. 판정 한 번에 ps 5번과 grep·awk 17번이 ps 1번이 된다.
+# grep 줄과 좀비(" Z ")는 여기서 미리 뺀다(running의 거름과 같음). 부르지 않은 스크립트(dongle.sh 등)는 지금처럼 그때그때 ps를 본다.
+# 줄을 나눌 때 '*'가 파일 이름으로 풀리지 않게 잠시 set -f 한다(이미 -f면 그대로 둔다)
+ps_snap() {
+  PS_TXT=; PS_SNAP=1
+  _psr=$($PS 2>/dev/null)
+  _psi=$IFS; IFS='
+'
+  case $- in *f*) _psf=0 ;; *) _psf=1; set -f ;; esac
+  for _psl in $_psr; do
+    case "$_psl" in *grep*|*" Z "*) ;; *) PS_TXT="$PS_TXT$_psl
+" ;; esac
+  done
+  [ $_psf = 1 ] && set +f
+  IFS=$_psi
+  return 0
+}
+# 살아 있는 프로세스가 있는가(이름·명령줄 일부). 좀비([hostapd], 상태 Z)는 세지 않는다. ps_snap 뒤면 그 사본에서 찾는다
+running() {
+  if [ "$PS_SNAP" = 1 ]; then case "$PS_TXT" in *"$1"*) return 0 ;; esac; return 1; fi
+  $PS | $BB grep -v grep | $BB grep -v " Z " | $BB grep -q "$1"
+}
 # Wi-Fi AP(hostapd)가 떠 있는가. 2.1.0의 이 모드는 hostapd를 띄우지 않는다: 프로젝션 AP·순정 핫스팟(netd가 띄움)이나
 # 다른 패키지의 것이다
 ap_on() { running hostapd; }
-# hostapd의 pid들
-hostapd_pids() { $PS | $BB grep -v grep | $BB grep -v " Z " | $BB grep hostapd | $BB awk '{print $1}'; }
+# hostapd의 pid들(줄의 첫 칸). ps_snap 뒤면 그 사본에서 셸 안에서만 고른다
+hostapd_pids() {
+  if [ "$PS_SNAP" = 1 ]; then
+    _psi=$IFS; IFS='
+'
+    case $- in *f*) _psf=0 ;; *) _psf=1; set -f ;; esac
+    for _psl in $PS_TXT; do
+      case "$_psl" in *hostapd*) ;; *) continue ;; esac
+      # 앞의 빈칸을 떼고 첫 칸(빈칸·탭 앞)만
+      _psl=${_psl#"${_psl%%[!	 ]*}"}; echo "${_psl%%[	 ]*}"
+    done
+    [ $_psf = 1 ] && set +f
+    IFS=$_psi
+    return 0
+  fi
+  $PS | $BB grep -v grep | $BB grep -v " Z " | $BB grep hostapd | $BB awk '{print $1}'
+}
 # $1(pid)의 부모가 netd인가. /proc/<pid>/stat의 4번째 칸이 부모 pid다(이름 칸에 공백이 없는 프로그램만 본다).
 by_netd() {
   [ -r $PROC/$1/stat ] || return 1
@@ -405,8 +442,8 @@ dongle_since() {
     'index($0, d) && index($0, n) { s = $0 } END { if (s != "") { sub(/^[^[]*\[ */, "", s); sub(/\].*$/, "", s); print int(s) } }'
 }
 
-# [동글 켜기](#60): 관리 앱이 앱 개인 폴더에 쓰는 요청(꼴은 reboot.req와 같음: "<요청 id> <boot_id> <부팅 뒤 초>", 감시자
-# status.sh --watch만 받음)과 그 결과(644: id·boot·code, 그리고 svc/dongle.sh --now가 쓰면 usb·drv). 다른 앱은 그 폴더에 쓸 수 없다
+# [동글 켜기](#60): 관리 앱이 앱 개인 폴더에 쓰는 요청(꼴은 reboot.req와 같음: "<요청 id> <boot_id> <부팅 뒤 초>", 서비스
+# "req"의 status.sh --take만 받음)과 그 결과(644: id·boot·code, 그리고 svc/dongle.sh --now가 쓰면 usb·drv). 다른 앱은 그 폴더에 쓸 수 없다
 DGREQ=${NX4_DGREQ:-/data/data/io.github.jayparklab.nx4kor/files/dongle.req}
 DGRES=${DGRES:-/data/local/tmp/nx4-kor-dongle-result.txt}
 # [동글 켜기]를 누르기 전·뒤의 기록(svc/dongle.sh --now가 $W/dongle-before.txt·dongle-after.txt로 씀. USB 진단 [모으기]가 logs/로 모음,
@@ -507,12 +544,12 @@ ver_lt() {
   return 1
 }
 
-# --- 관리 앱의 요청과 그 감시자 ---
+# --- 관리 앱의 요청(서비스 req)과 설치 대기(--wait) ---
 # /proc/<pid>/cmdline은 인자를 NUL로 나눈다. busybox 1.8.1 grep은 첫 NUL 뒤를 못 볼 수 있어 NUL을 빈칸으로
 # 바꾼 한 줄로 본다. 읽지 못하면 빈 값.
 pcmd() { $BB tr '\0' ' ' < $PROC/$1/cmdline 2>/dev/null; }
 # pcmd를 믿을 수 있는가. 차의 busybox 1.8.1 tr이 NUL을 바꾸지 못하면 명령줄이 첫 NUL에서 잘리거나("sh")
-# NUL이 빠져 붙는다("sh/data/…status.sh--watch"). 둘 다 낱말이 하나뿐이다. 그래서 자기 명령줄(/proc/$$, 셸 + 스크립트로
+# NUL이 빠져 붙는다("sh/data/…status.sh--wait"). 둘 다 낱말이 하나뿐이다. 그래서 자기 명령줄(/proc/$$, 셸 + 스크립트로
 # 늘 둘 이상)을 읽어 낱말이 둘 이상이면 믿는다. 자기 것을 읽을 수 없으면(PC 시험의 가짜 /proc 등) 판단할 수 없어 믿는 것으로 둔다
 # (차에서는 /proc/$$가 늘 있다). 부를 때마다 본다(하위 셸 하나)
 pcmd_ok() {
@@ -538,8 +575,8 @@ req_drop() {
   [ -n "$RQ_RAW" ] && [ "$(cat $1 2>/dev/null)" = "$RQ_RAW" ] && rm -f $1 2>/dev/null
 }
 # "<pid> <boot_id>" 파일의 pid가 이번 부팅에 살아 있는 status.sh인가(자기 자신은 뺀다). $2를 주면 명령줄에 그 인자
-# (--watch·--wait)도 낱말로 있어야 한다. watch.pid·wait.pid에 쓴다. 명령줄은 pcmd로 읽는다(NUL → 빈칸).
-# 못 읽으면 "없음"으로 본다(감시자가 막혀 영영 안 뜨는 것이 더 나쁘다).
+# (--wait 등)도 낱말로 있어야 한다. wait.pid에 쓴다. 명령줄은 pcmd로 읽는다(NUL → 빈칸).
+# 못 읽으면 "없음"으로 본다(설치 대기가 막혀 영영 안 뜨는 것이 더 나쁘다).
 st_alive() {
   _sl=$(cat $1 2>/dev/null) || return 1
   _sa=$2

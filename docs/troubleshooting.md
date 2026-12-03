@@ -27,10 +27,10 @@ USB로 설치하다 멈추거나, 설치 뒤 관리 앱이 빨강·노랑일 때
 | USB `HMGAPI/install.log` | HMG-API 설치기가 한 일 | 아니오 |
 | USB `NX4/diag/<시각>/` | USB를 꽂고 관리 앱에서 [USB 진단 기록 모으기]를 눌러 저장한 기록. 아래 adb 줄의 기록(`logs/`), HMG-API Car Report와 상태, `/system/lib` 파일의 이름·md5, 내비 판, 동글 준비 정보(커널 설정·USB 장치, `dongle/`), 순정 iAP2 라이브러리·앱 사본과 관련 파일 목록, 안드로이드 기록 중 순정 iAP2·길안내 줄(`iap2/`, `logcat-iap2.txt`, 차선 안내 원인 [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)), 뒷좌석 벨트 경고를 살필 순정 차량 서비스의 숫자 값(`micom-dumpsys.txt`)과 순정 framework 파일 사본(`framework/`, [#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126)) 등입니다. 담는 것은 [`design.md`](design.md) "진단 기록". 기록을 이슈에 올릴 때 `iap2/`·`framework/`는 순정 바이너리이므로 빼 주세요 | 아니오 |
 | 관리 앱 화면 | 오른쪽 칸의 판정·안내와 왼쪽 칸의 요약·상태표. 사진으로 남겨 두면 좋습니다. 앱 메뉴의 NX4 KOR 타일로 엽니다. 타일이 없으면(HMG-API 훅이 꺼졌거나, HMG-API가 이 모드의 훅을 거절함) 같은 USB로 Update OTA를 다시 누릅니다(다시 설치하지 않고 관리 앱만 엶) | 아니오 |
-| `/data/nx4-kor/logs/ap.log` | 관리 앱 감시자([지금 재부팅] 요청)의 기록 | 예 |
+| `/data/nx4-kor/logs/ap.log` | 관리 앱의 [지금 재부팅]·[동글 켜기] 요청(서비스 req)의 기록 | 예 |
 | `/data/hmgapi/logs/hmgapi/wifi.log` | HMG-API가 무선 연결용 Wi-Fi(프로젝션 AP)를 띄운 기록(`projection AP: …` 줄). 2.1.2-beta.4부터 USB 진단 기록의 `logs/hmgapi-wifi.log` | 예 |
 | `/data/local/tmp/nx4-kor/` | map 만들기·확인·적용 출력(`map-car.txt`, `verify-map.txt`, `plan.txt`, `mod-apply.txt`) | 예 |
-| `/data/hmgapi/logs/hmgapi/log.log`(256KB를 넘으면 `log.log.1`로 넘김) | HMG-API 기록. HMG-API 앱 Logs 탭과 같은 것으로, 이 모드의 `[nx4-kor]` 줄(뒷좌석 벨트·SBR 조회 기록 `rear belt (NX4 KOR, #126): …` 포함)과 `kor_tbt_log`의 `CarPlay diag: …` 줄이 있습니다. 2.2.0-beta.2부터 USB 진단 기록의 `logs/hmgapi-log.log`·`hmgapi-log.log.1` | 예 |
+| `/data/hmgapi/logs/hmgapi/log.log`(256KB를 넘으면 `log.log.1`로 넘김) | HMG-API 기록. HMG-API 앱 Logs 탭과 같은 것으로, 이 모드의 `[nx4-kor]` 줄(뒷좌석 벨트·SBR 조회 기록 `rear belt (NX4 KOR, #126): …`, 카플레이 채널 넘기기 다시 부르기 `iAP2 server (NX4 KOR, #131): …` 포함)과 `kor_tbt_log`의 `CarPlay diag: …` 줄이 있습니다. 2.2.0-beta.2부터 USB 진단 기록의 `logs/hmgapi-log.log`·`hmgapi-log.log.1` | 예 |
 | HMG-API 앱의 Logs 탭, "Record a problem"(HMG-API rc.6부터) | HMG-API 쪽 기록 | 아니오. 다만 앱을 열 수 있어야 합니다(아래 "HMG-API 앱을 열 수 없을 때") |
 
 ## Update OTA를 누른 직후
@@ -134,10 +134,11 @@ HMG-API는 훅 때문에 내비가 제대로 뜨지 못한다고 보면 스스�
 1. 이상하게 보인 시각을 적고, 그때 폰 화면의 안내(예: "차선 유지", "약간 좌회전")를 함께 남깁니다.
 2. HMG-API 앱 Logs 탭(Everything)에서 그 시각 앞뒤의 `nx4-kor` 줄을 봅니다. `CarPlay: maneuver type … side … junction … exit …`가 받은 안내입니다(길·장소 이름은 남지 않음). 설정 `kor_tbt_log`가 켜져 있으면 곧 회전 판단, 계기판에 보낸 값, 보낸 HUD 목록(`CarPlay: hud list …`) 줄이 더 있습니다. 2.1.2-beta.2부터 기본으로 꺼져 있으니, 기록이 필요하면 HMG-API 앱의 NX4 KOR 설정에서 켜고 다시 시작합니다([#77](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/77)). 같은 시각의 `wireless-carplay-aa` 줄은 공식 모드의 것입니다. 공식 모드의 `CarPlay: hud list type …` 줄은 그 모드가 계산한 값이고, 이 모드가 길안내를 하는 동안(`guidance on` 뒤)에는 계기판에 이 모드의 값이 갑니다. 2.1.2-beta.4부터는 길안내를 시작할 때도 공식 모드의 호출이 이 모드의 값을 잠깐(250ms까지) 기다립니다(`docs/design.md` "공식 호출 잠깐 붙잡기"). `kor_tbt_log`를 켜면 붙잡은 결과가 `… held N ms, carries ours`(이 모드의 값을 실음) 또는 `…, passed as it was`(공식 모드의 값이 그대로 감) 줄로 남습니다.
 3. `route guidance reaches this listener` 줄이 한 번도 없으면 이 모드가 길안내를 받지 못한 것입니다. 그때는 공식 모드 혼자 보냅니다. `giving way until it hears again` 줄이 있으면 그 뒤 이 모드가 다시 받을 때까지 공식 모드의 값이 그대로 갑니다. 공식 모드의 그림이 몇 초씩 보였다면 그 시각 앞뒤에 이 줄이나 `maneuver N unknown … asked again` 줄이 있는지도 적어 주세요.
-4. 공식 모드 그대로 쓰려면 HMG-API 앱에서 NX4 KOR의 `kor_tbt`를 끄고 변경 사항을 적용한 뒤 재부팅합니다. 공식 무선 모드의 `tbt`는 켜 둡니다.
+4. 카플레이가 붙은 뒤 어느 순간부터 길안내(공식 모드의 그림도)·Now Playing이 세션 끝까지 오지 않으면(`kor_tbt`를 꺼도 생김), 그 시각 앞뒤에 `iap2.service.receive_connect threw`(`wireless-carplay-aa`의 `bridge com.ev6.cpwl.BT_ATTACHED` 오류)와 `iAP2 server (NX4 KOR, #131): …` 줄이 있는지 봅니다. 공식 모드가 iAP2를 카플레이 채널로 넘기다(무선 카플레이 세션마다 한 번: 기본은 카플레이 채널로 iAP2가 처음 들어올 때, 그 전에 블루투스가 끊기면 그때) 순정 iAP2 서버의 예외로 실패한 경우이고, 이 모드가 같은 연결을 0.3·1·3초 뒤 다시 부릅니다(`again #n went through`면 됨). `giving up`이 남거나 이 모드의 줄이 없으면 카플레이를 끊었다 다시 붙이고, 진단 기록과 시각을 [#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131)에 적어 주세요(폰의 블루투스 주소는 가려서).
+5. 공식 모드 그대로 쓰려면 HMG-API 앱에서 NX4 KOR의 `kor_tbt`를 끄고 변경 사항을 적용한 뒤 재부팅합니다. 공식 무선 모드의 `tbt`는 켜 둡니다.
    - 먼 회전(600 m, 고속도로 출구 1,050 m 밖)의 큰 그림만 이상하면, `kor_tbt`는 켜 둔 채 `kor_tbt_far_big`만 끄고 다시 시작합니다. 먼 회전이 예전처럼 네모 칸 아이콘으로 돌아갑니다([#89](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/89)). `kor_tbt_log`를 켜면 먼 회전은 `-> near (far-big)`, 회전이 바뀌는 순간 붙잡은 것은 `-> held (put-off)` 줄로 보입니다.
    - 길안내 중 단속 카메라·제한속도 표시가 이상하거나 곧 회전 게이지가 엉뚱하게 차 있으면, 그 시각과 HMG-API 앱 Logs 탭의 `navigation (NX4 KOR): …` 줄을 [#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96)에 적어 주세요. 이 모드는 순정 내비가 보내는 단속 정보 프레임에서 게이지 막대 칸만 바꿉니다. `kor_tbt`를 끄면 이것도 하지 않습니다.
-5. 기록과 시각을 [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)에 적어 주세요.
+6. 기록과 시각을 [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)에 적어 주세요.
 
 ## 내비가 재부팅을 반복하거나 화면이 이상할 때
 
