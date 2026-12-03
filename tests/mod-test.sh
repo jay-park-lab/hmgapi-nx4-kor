@@ -1597,8 +1597,11 @@ check "  동글 없이 부팅해 순정 자리가 비어 있어도 svc/dongle.sh
 rm -f $T/snochip $SH/wifi/ap.boot; : > $T/sdmesg; echo "8.00 1.00" > $T/suptime; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
 check "  부팅 뒤 30초 전에는 순정 자리가 비어 있고 기록만 있어도 donglegone이 아님(apwait '켜는 중', PR #132 리뷰 1)" \
   '[ "$(sv verdict)" = apwait ] && [ "$(sv dongle_on)" = none ] && [ "$(sv dongle_used)" = yes ]' || cat $T/status.txt
-echo "30.00 1.00" > $T/suptime; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
-check "  부팅 뒤 30초가 지나면 기록만 있어도 donglegone" '[ "$(sv verdict)" = donglegone ]' || cat $T/status.txt
+echo "20.00 1.00" > $T/suptime; echo "$DHDL" > $T/sdmesg; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
+check "  30초 전이라도 순정 드라이버가 칩 켜기를 포기했고(커널 줄, 약 18초) 동글일 수 있는 USB 장치가 없으면(nochip=yes) nowifipart가 아니라 donglegone(PR #132 리뷰 4)" \
+  '[ "$(sv nochip)" = yes ] && [ "$(sv verdict)" = donglegone ] && [ "$(sv s2)" = "무선 Wi-Fi: 동글 빠짐" ]' || cat $T/status.txt
+: > $T/sdmesg; echo "30.00 1.00" > $T/suptime; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
+check "  부팅 뒤 30초가 지나면 기록만 있어도 donglegone" '[ "$(sv nochip)" = no ] && [ "$(sv verdict)" = donglegone ]' || cat $T/status.txt
 echo "8.00 1.00" > $T/suptime; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
 check "  순정 자리에 우리 드라이버가 걸려 있으면(이번 부팅에 걸고 뺌) 30초 전에도 donglegone" '[ "$(sv verdict)" = donglegone ] && [ "$(sv dongle_on)" = rtl8831bu ]' || cat $T/status.txt
 echo "100.00 50.00" > $T/suptime; echo "$DHDL" > $T/sdmesg; cat $T/bootid > $T/snochip; cat $T/bootid > $SH/wifi/ap.boot
