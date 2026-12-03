@@ -1,7 +1,7 @@
 #!/bin/sh
 # 에뮬레이터에 NX4 KOR 관리 앱용 가짜 상태 파일을 넣는다(시나리오 하나). adb root가 되어 있어야 한다.
 #   sh tests/emu/scen.sh <시나리오>
-#   시나리오: ready | connected | installing | reboot | failed | nowireless | nowifipart | dongleoff | nocar | nobb | hint | bootguard | bootguard2
+#   시나리오: ready | connected | installing | reboot | failed | nowireless | nowifipart | dongleoff | donglegone | nocar | nobb | hint | bootguard | bootguard2
 # 차에서는 bin/status.sh(상태), USB 설치기(진행·알림)가 쓰는 파일이다. 힌트는 2.0.x 서비스가 쓰던 것(2.1.0에는 쓰는 곳 없음, 앱은 그대로 읽음).
 # 방법은 docs/emulator-test.md.
 B=$(cd "$(dirname "$0")/../.." && pwd)
@@ -97,6 +97,13 @@ case $S in
     { base | noap | sed -e 's/^chip=yes/chip=no/' -e 's/^wlan0=yes/wlan0=no/' -e 's/^ap_boot=yes/ap_boot=no/'; echo "cp_conn=0"; echo "state=done"
       echo "dongle_drivers=yes"; echo "dongle=0bda:b831 rtl8831bu"; echo "dongle_on=none"; echo "dongle_btn=yes"
       verdict dongleoff 1 "$M" no "설치: 끝남" "무선 Wi-Fi: 동글 꽂힘(켜기 전)" "폰 연결: 지금 연결된 폰 없음"; } > $D/status
+    prog 100 done "설치를 마쳤습니다." "" > $D/prog ;;
+  donglegone)
+    # 칩이 없는 내비에서 쓰던 USB Wi-Fi 동글을 뺌(진단 USB를 꽂으려고 등): 순정 자리의 드라이버는 재부팅 전까지 남음
+    M="USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다."
+    { base | noap | sed -e 's/^chip=yes/chip=no/' -e 's/^wlan0=yes/wlan0=no/'; echo "cp_conn=0"; echo "state=done"
+      echo "dongle_drivers=yes"; echo "dongle=none"; echo "dongle_on=rtl8831bu"; echo "dongle_btn=yes"; echo "dongle_used=yes"
+      verdict donglegone 1 "$M" no "설치: 끝남" "무선 Wi-Fi: 동글 빠짐" "폰 연결: 지금 연결된 폰 없음"; } > $D/status
     prog 100 done "설치를 마쳤습니다." "" > $D/prog ;;
   nocar)
     M="지원하지 않는 차입니다(투싼 NX4 한국 내수 260902 전용). 아무것도 바꾸지 않았습니다."

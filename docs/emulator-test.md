@@ -106,7 +106,7 @@ $ADB install -r mod/app/NX4KOR.apk
 ## 관리 앱 시나리오
 
 ```sh
-for s in ready connected installing reboot failed nowireless nowifipart nocar nobb hint bootguard bootguard2; do
+for s in ready connected installing reboot failed nowireless nowifipart dongleoff donglegone nocar nobb hint bootguard bootguard2; do
   sh tests/emu/shot.sh $s
 done
 ```
@@ -131,6 +131,7 @@ done
 | `nowireless` | `verdict=nowireless`, `wm=no` | 빨간 띠 "공식 무선 모드(Wireless CarPlay + Android Auto)가 설치되어 있지 않습니다 …", 표의 공식 무선 모드 "없음 (설치 필요)" |
 | `nowifipart` | `verdict=nowifipart`(수준 1), `chip=no`, `ap_fail=yes` | 노란 띠 "이 차의 내비에는 Wi-Fi 부품이 없는 것으로 보여 …"(지우는 법 줄 없음), 왼쪽 칸 무선 Wi-Fi "부품 없음(USB 동글 필요)", 표의 Wi-Fi 칩 "안 보임" |
 | `dongleoff` | `verdict=dongleoff`(수준 1), `chip=no`, `dongle_drivers=yes`, `dongle=0bda:b831 rtl8831bu`, `dongle_on=none`, `dongle_btn=yes`(#60) | 노란 띠 "USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [동글 켜기]를 눌러 주세요.", 그 아래 [동글 켜기](보조)와 [지금 재부팅]. 오른쪽 칸이 넘치지 않는지. 왼쪽 칸 무선 Wi-Fi "동글 꽂힘(켜기 전)", 표의 USB Wi-Fi 동글 "RTL8831BU (0bda:b831), 드라이버 안 걸림". [동글 켜기]를 누르면 확인 창 뒤 "동글을 켜는 중입니다…(1~2분)"와 꺼진 버튼. 결과는 `files/dongle.req`의 id로 `/data/local/tmp/nx4-kor-dongle-result.txt`(`id=… boot=… code=ok drv=rtl8831bu`)를 넣어 봄. 결과를 넣기 전에 상태 파일을 `dongle_on=rtl8831bu`·`ap=yes`·`verdict=ready`로 바꿔 두면(root가 결과 바로 앞에 새로 쓰는 것을 흉내, #111), 결과를 받은 화면이 그 상태로 다시 그려져 띠가 "준비됨"이 되고 결과 안내가 버튼 위에 남는지 봄 |
+| `donglegone` | `verdict=donglegone`(수준 1), `chip=no`, `dongle_drivers=yes`, `dongle=none`, `dongle_on=rtl8831bu`, `dongle_btn=yes`, `dongle_used=yes` | 노란 띠 "USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다."(지우는 법 줄 없음), 그 아래 [동글 켜기](보조)와 [지금 재부팅]. 왼쪽 칸 무선 Wi-Fi "동글 빠짐", 표의 USB Wi-Fi 동글 "안 꽂힘" |
 | `nocar` | 다른 차 `product`, `verdict_end=yes` | 빨간 띠 "지원하지 않는 차입니다 …"와 그 아래 회색 지우는 방법 안내 |
 | `nobb` | 짧은 상태 파일(`support=nobb`) | 노란 띠 "이 내비에서는 동작하지 않습니다(busybox를 실행하지 못함) …", 왼쪽 칸은 요약 없이 짧은 표, **[지금 재부팅] 없음** |
 | `hint` | `ready`와 같고 힌트(`iph=wifi`, `aa=cpwait`)·알림 | 시안 판정 아래 노란 띠 두 개(아이폰 Wi-Fi 다시 연결, 안드로이드 오토는 카플레이 연결 중이라 대기), 연노랑 띠 "알림 HH:MM …", 맨 아래 [지금 재부팅] |

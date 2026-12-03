@@ -70,14 +70,15 @@ public class ReportTest {
         String[][] codes = { { "bootguard", "2" }, { "installing", "1" }, { "nocar", "2" }, { "nohmgapi", "2" }, { "oldhmgapi", "2" },
             { "reboot", "1" }, { "failed", "2" }, { "nowireless", "2" }, { "wirelessoff", "2" }, { "oldwireless", "2" }, { "hooksoff", "1" },
             { "wmhooksoff", "2" }, { "bridgeoff", "2" }, { "nofeat", "2" }, { "noproj", "2" }, { "connected", "0" }, { "otherwifi", "2" },
-            { "aphotspot", "1" }, { "ready", "0" }, { "wificlient", "1" }, { "nowifipart", "1" }, { "apoff", "1" }, { "apfail", "1" }, { "apwait", "1" } };
+            { "aphotspot", "1" }, { "ready", "0" }, { "wificlient", "1" }, { "dongleoff", "1" }, { "donglegone", "1" }, { "nowifipart", "1" },
+            { "apoff", "1" }, { "apfail", "1" }, { "apwait", "1" } };
         boolean allSame = true;
         for (String[] c : codes) {
             Report x = Report.parse(GOOD.replace("verdict=ready", "verdict=" + c[0]).replace("verdict_lv=0", "verdict_lv=" + c[1])
                 .replace("verdict_msg=무선 카플레이·안드로이드 오토 준비됨.", "verdict_msg=문구 " + c[0]));
             if (!x.verdict().equals("문구 " + c[0]) || x.level() != Integer.parseInt(c[1]) || !c[0].equals(row(x, "판정 코드"))) allSame = false;
         }
-        check("  판정 코드(bootguard·installing·nocar·…·nowifipart·apwait)마다 문구·수준·표의 판정 코드가 상태 파일 그대로", allSame);
+        check("  판정 코드(bootguard·installing·nocar·…·dongleoff·donglegone·nowifipart·apwait)마다 문구·수준·표의 판정 코드가 상태 파일 그대로", allSame);
         check("'안 됨'으로 끝나면(verdict_end=yes) 지우는 법 한 줄, 아니면 없음", Report.UNINSTALL_HINT.equals(v3.endHint())
             && Report.UNINSTALL_HINT.equals("지우려면 USB의 NX4 폴더에 UNINSTALL 파일을 넣고 Engineering Mode의 Update OTA를 다시 실행한 뒤 재부팅하세요. 유선 카플레이는 그대로입니다.")
             && "".equals(r.endHint()));
@@ -334,6 +335,8 @@ public class ReportTest {
             dgRow && noRow && dgs.dongleButton()
             && "RTL88x2BU (2357:012d), 드라이버 안 걸림".equals(Report.parse("dongle=2357:012d rtl88x2bu\ndongle_on=none\n").dongleCell())
             && "안 꽂힘".equals(Report.parse("dongle=none\n").dongleCell()) && "안 꽂힘".equals(Report.parse("").dongleCell())
+            // 동글을 뺐어도(donglegone) 순정 자리의 드라이버는 재부팅 전까지 남는다. 표는 꽂힌 동글만 보고 "안 꽂힘"
+            && "안 꽂힘".equals(Report.parse("dongle=none\ndongle_on=rtl8831bu\ndongle_used=yes\n").dongleCell())
             && !Report.parse("dongle_btn=no\n").dongleButton() && !Report.parse("support=nobb\ndongle_btn=yes\n").dongleButton());
         String wf = "boot=boot-A\nuntil=700\n";
         check("감시자 끝 시각 전이면 보냄, 끝났거나(3초 여유) 다른 부팅·파일 없음·깨진 값이면 '끝남'",
