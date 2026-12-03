@@ -2,7 +2,7 @@
 
 투싼 NX4 한국 내비(260902) 전용 HMG-API 모드. 사용 안내는 `README.md`에 있습니다.
 
-- 앱 이름: 지금까지 '상태 화면 앱'이라 부르던 `io.github.jayparklab.nx4kor`는 '관리 앱'이라고 부릅니다(2026-11-25 사용자 결정. 상태만 보는 앱이 아니라 [지금 재부팅], 진단 기록 확인 창, 앞으로 동글 켜기 등도 하기 때문).
+- 호칭: [`docs/glossary.md`](docs/glossary.md)를 따릅니다. `io.github.jayparklab.nx4kor`는 '상태 화면 앱'이 아니라 '관리 앱'(2026-11-25 사용자 결정), '시험'이 아니라 '테스트'(2026-11-23 사용자 결정)라고 씁니다. 코드·파일 이름(`StatusActivity`, `status.sh` 등)은 그대로 둡니다.
 - **구조(2026-11-23 결정. 2.1.0은 2026-11-25 태그만 있고 릴리스 묶음 없음, 2.1.1 정식 2026-11-26, 2.1.2 정식 2026-11-27):** "HMG-API + 공식 무선 모드(고치지 않음) + 이 저장소의 NX4 추가분(USB 설치기, 관리 앱, 한국 카플레이 길안내 훅, 2.2.0에서 동글)"입니다.
   - **다른 프로젝트(공식 무선 모드, HMG-API, Korea Projection)에 기여하는 길은 선택지에 넣지 않습니다**(2026-11-25 사용자 결정). 고침과 한국 맞춤은 이 저장소의 모드에 넣습니다. 공식 모드와 같은 훅 지점은 `change`·`observe`로만 겁니다(`replace`로 겹치면 공식 모드가 꺼짐, #17).
   - 한국 카플레이 길안내([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)): KP·HMG-Seogaemo의 보정을 `hooks/`로 가져와 공식 모드 옆 DiPO에서 돌립니다(`docs/design.md` "한국 카플레이 길안내").
@@ -19,10 +19,12 @@
 | `README.md` | 설치·상태 확인·삭제 안내, 저장소 구성, 만들기와 시험 |
 | `docs/design.md` | 2.1.0 구조, 모드 구성, 관리 앱(판정 차례·재부팅 요청), 설치기, 다른 패키지·모드와 함께 쓸 때, 차에서 확인할 것 |
 | `docs/flow.md` | 2.1.0 처리 흐름 그림(mermaid): 누가 무엇을 하나, USB 설치·업데이트, 재부팅 뒤 무선 연결, 관리 앱, 지우기. `design.md`의 요약 |
+| `docs/hook-map.md` | NX4 훅 맵(393점): 종류별 수, 훅을 걸 수 있는 것(메서드·생성자만, AIDL 인터페이스 메서드는 안 됨), 같은 메서드에서 `change`·`observe`의 before가 `replace`보다 먼저 돎(after는 거꾸로), `replace` 겹침은 선언으로 판정(공식 모드 `replace`는 순정 내비, 이 모드 `change`는 DiPO), 공식 무선 모드 41곳과 이 모드 9곳, 메서드·생성자 211곳 중 직접 훅 대상 77곳(공개 소스·실차 기록 근거 링크)·추가 확인 80곳·걸 수 없음 54곳 |
 | `docs/troubleshooting.md` | 차에서 설치하다 문제가 생길 때(설치기·관리 앱 문구별 할 일, 부팅 보호, 되돌리기, 남길 기록) |
 | `docs/emulator-test.md` | 에뮬레이터에서 관리 앱 테스트(SDK·AVD 준비, 시나리오, [지금 재부팅] 흐름, 이 테스트가 보지 않는 것) |
 | `docs/qemu-dongle-test.md` | QEMU에서 USB Wi-Fi 동글 테스트: 같은 판(3.18.24) 커널을 QEMU virt용으로 빌드해 우리 드라이버·패치를 올리고 PC에 꽂은 동글을 넘김. 보는 것·못 보는 것, 돌리기(`scripts/qemu-dongle-test.sh`, `tests/qemu/`), 결과(국가 코드 없이는 5GHz AP가 서지 않음) |
 | `docs/development.md` | 개발 기본 규칙(성능: 모든 로직은 성능 문제가 없을지 따져서 만들기, PR 본문에 성능 한 줄) |
+| `docs/glossary.md` | 용어: 무엇을 어떻게 부르는지(관리 앱, 테스트), 그 까닭과 예외 |
 | `docs/git-flow.md` | 브랜치 전략(Git Flow) 규칙, 흐름(작업마다 워크트리), 강제 장치 |
 | `drivers/README.md` | USB Wi-Fi 동글 드라이버(#48, RTL88x2BU·RTL8831BU): 순정 HAL 자리(`bcmdhd`)에 맞추는 방법, 보호 패치, RTL8831BU 빌드 맞춤, 두 드라이버와 자리 하나, 커널 준비(kernel.org 3.18.24 뼈대 + 현대모비스 GPL 공개 내비 커널 소스 + 차 설정에 맞춘 defconfig), 커널 소스 자산(릴리스 `src-mobis-avnt5w-r9`, `--src-asset`), Docker 빌드(`scripts/build-driver.sh`, CI `.github/workflows/drivers.yml`), 바깥 자료와 출처·라이선스(GPL-2.0). 차에 넣을 `.ko`는 CI(리눅스 x86) 것만(맥 에뮬레이션 빌드는 확인용) |
 | GitHub 이슈(`gh issue list`) | 정하지 않은 것(라벨 `결정 필요`), 차에서 확인할 일(`차 확인`), 릴리스 일(`릴리스`). 결정을 기다리는 일과 이후 할 일은 모두 여기 |
