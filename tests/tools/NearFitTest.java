@@ -9,7 +9,8 @@ import java.util.Arrays;
  * dynamicD and bar) and far turns as the picture too (#89, farBig: bar 90 past D, the put-off hold, the stale-dist
  * picture, a jump held whatever its distance, the icon for kinds with no picture; off is KP's way), no distance and the first
  * put-off as the picture until the first distance (#109), a kind change on the same turn keeping the first distance and D
- * (#108, staysNear too), and "no turn" (type 0) with an exit angle drawn as that turn (#136) on the PC.
+ * (#108, staysNear too), and "no turn" (type 0) with an exit angle drawn as that turn, the U-turn picture from 157 degrees
+ * (#136) on the PC.
  * Compiled with hooks/src against the same classpath as scripts/build-hooks.sh (HMG-API runtime, iAP2 stubs, android.jar).
  * Prints one line per case and "ok" at the end; exits 1 on the first failure.
  */
@@ -107,8 +108,18 @@ public class NearFitTest {
         is(eq(CpTurnsFit.nearDisplay(0, 0, 0, 90, 67), 13, 4, 12), "no turn (0) with exit 90: 13 at slot 12, like a right turn");
         is(CpTurnsFit.nearDisplay(0, 0, 0, 0, CpTurnsFit.NO_ICON) == null, "no turn (0) without an angle: no near-turn picture (the icon)");
         is(eq(CpTurnsFit.nearDisplay(0, 0, 1, 90, 105), 32, 4, 12), "no turn (0) at a roundabout (junction 1): the roundabout picture as before");
-        is(CpTurnsFit.nearDisplay(11, 0, 0, 0, 1) == null && CpTurnsFit.nearDisplay(18, 0, 0, 0, 1) == null,
-                "start (11, 18): no near-turn picture (the icon), unchanged by #136");
+        // PR #138 리뷰 1: 출발은 각도가 와도 아이콘이어야 한다(각도 0만 넣으면 case 0을 11·18까지 넓혀도 통과함)
+        is(CpTurnsFit.nearDisplay(11, 0, 0, 30, 1) == null && CpTurnsFit.nearDisplay(18, 0, 0, -90, 1) == null
+                && CpTurnsFit.nearDisplay(11, 0, 0, 0, 1) == null && CpTurnsFit.nearDisplay(18, 0, 0, 0, 1) == null,
+                "start (11, 18) even with an exit angle (30, -90) or none: no near-turn picture (the icon), unchanged by #136");
+        // PR #138 리뷰 2: fallbackIcon이 유턴(72/73)을 고르는 157도부터는 유턴 그림(유턴 4와 같음), 156도까지는 그 각도의 회전
+        is(eq(CpTurnsFit.nearDisplay(0, 0, 0, -157, 72), 31, -1, 36) && CpTurnsFit.fallbackIcon(0, 0, 0, -157) == 72
+                && eq(CpTurnsFit.nearDisplay(0, 0, 0, 170, 72), 31, -1, 36) && eq(CpTurnsFit.nearDisplay(0, 0, 0, 200, 72), 31, -1, 36)
+                && eq(CpTurnsFit.nearDisplay(0, 1, 0, 180, 73), 31, -1, 12) && CpTurnsFit.fallbackIcon(0, 1, 0, 180) == 73,
+                "no turn (0) from 157 degrees (-157, 170, 200 = 160, 180 left-hand): the U-turn picture 31 as type 4, where the icon is the U-turn");
+        int[] n156 = CpTurnsFit.nearDisplay(0, 0, 0, -156, 69);
+        is(n156 != null && n156[0] == 13 && CpTurnsFit.fallbackIcon(0, 0, 0, -156) == 69,
+                "no turn (0) at -156: still the turn picture 13, where the icon is the sharp left 69");
         is(CpTurnsFit.facilityNear(0, null, "OO지하차도", CpTurnsFit.nearDisplay(0, 0, 0, -90, 70)) == null,
                 "no turn (0) with an angle: no underpass / overpass picture (not a left / right kind)");
         is(CpTurnsFit.facilityNear(23, null, "OO지하차도", CpTurnsFit.nearDisplay(23, 0, 0, 0, 164)) == null, "highway exit (17): unchanged");
