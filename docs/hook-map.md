@@ -48,7 +48,7 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 ## 지금 걸린 지점
 
 - **공식 무선 모드 2.2.0: 41곳**(`replace` 21, `change` 6, `observe` 14). 39곳은 메서드이고, 2곳은 필드(`iap2.init_info.use_vehicle_information`, `iap2.init_info.use_vehicle_status`, `change`)입니다.
-- **이 모드: 9곳.** 공식 모드가 순정 내비에서 `replace`하는 길안내 8곳에 DiPO에서 `change`(`framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_turn_list_new`, `update_lane_info`, `update_tp_destination_name`, `update_tp_crossroad_name`, `update_tp_turn_list`), 그리고 `dipo.iap2_proxy.stop_route_guidance`에 `observe`(공식 모드도 `observe`)입니다. 그 밖에 map 밖의 이름 훅이 순정 내비에 2개, HSCAN을 쓰는 앱 프로세스마다 HSCAN의 `$Stub.onTransact` 1개와 `$Stub$Proxy`의 뒷좌석 조회 메서드(찾은 수만큼, 읽기만, #126)가 있습니다(위).
+- **이 모드: 11곳.** 공식 모드가 순정 내비에서 `replace`하는 길안내 8곳에 DiPO에서 `change`(`framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_turn_list_new`, `update_lane_info`, `update_tp_destination_name`, `update_tp_crossroad_name`, `update_tp_turn_list`), `dipo.iap2_proxy.stop_route_guidance`에 `observe`(공식 모드도 `observe`), 그리고 순정 iAP2 서버의 `iap2.service.receive_connect`·`receive_disconnect`에 `observe`입니다(카플레이 채널 넘기기 다시 부르기, [#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131). 공식 모드는 이 둘을 `Points.call`로 부르기만 하고 훅으로 걸지 않음). 그 밖에 map 밖의 이름 훅이 순정 내비에 2개, HSCAN을 쓰는 앱 프로세스마다 HSCAN의 `$Stub.onTransact` 1개와 `$Stub$Proxy`의 뒷좌석 조회 메서드(찾은 수만큼, 읽기만, #126)가 있습니다(위).
 - **HMG-API 자체: 메서드 33곳**(1.1.0 소스의 `Points.hook` 호출에서 찾음). 앱 메뉴 타일, 스플릿 화면, 별(★) 키, 프로젝션 AP, 카플레이·안드로이드 오토 세션 등에 씁니다. 그중 5곳은 공식 모드도 `observe`로 겁니다.
 - 2026-11-30 차 기록에서 훅이 켜진 것을 볼 수 있습니다: `zygote: hooked ActivityThread.handleBindApplication`, `launcher: hooked menu list and entry resources`, `[nx4-kor] navigation (NX4 KOR): phone turn bar goes into the stock trap frame (2 hooks)`, `[wireless-carplay-aa] Phone Projection menu hook in com.android.btsettings`, `mods: 2 launcher entries, 1 star key actions, 2 with hooks`.
 
@@ -62,22 +62,22 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 
 | 묶음 | 수 | 판정 |
 |---|---|---|
-| 가. 공개 소스나 실차 기록이 훅을 거는 메서드 | 67 | 직접 훅 대상 |
+| 가. 공개 소스나 실차 기록이 훅을 거는 메서드 | 69 | 직접 훅 대상 |
 | 나. 생성자 | 10 | 직접 훅 대상 |
 | 다. 정적 메서드 | 26 | 추가 확인 |
-| 라. 인터페이스가 아닌 클래스의 인스턴스 메서드 | 54 | 추가 확인 |
+| 라. 인터페이스가 아닌 클래스의 인스턴스 메서드 | 52 | 추가 확인 |
 | 마. AIDL 인터페이스의 메서드 | 54 | 걸 수 없음 |
 
-- **직접 훅 대상은 77곳입니다.**
-  - 가를 거는 곳: HMG-API만 28, HMG-API와 공식 모드 5, 공식 모드만 25, 공식 모드와 이 모드 9입니다.
+- **직접 훅 대상은 79곳입니다.**
+  - 가를 거는 곳: HMG-API만 28, HMG-API와 공식 모드 5, 공식 모드만 25, 공식 모드와 이 모드 9, 이 모드만 2입니다.
   - 실차 기록이 있는 곳은 4곳입니다: `framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_crossroad_name`. 2026-11-26 Logs 탭에 공식 모드의 값을 이 모드가 바꿨다는 줄이 남았습니다.
-- **추가 확인 80곳은 걸어 본 공개 코드도 실차 기록도 없는 곳입니다.** 처음 쓸 때는 테스트 훅으로, HMG-API가 거절하지 않는지와 그 메서드가 실제로 불리는지를 봅니다.
+- **추가 확인 78곳은 걸어 본 공개 코드도 실차 기록도 없는 곳입니다.** 처음 쓸 때는 테스트 훅으로, HMG-API가 거절하지 않는지와 그 메서드가 실제로 불리는지를 봅니다.
   - 다(정적 메서드)는 추상일 수 없어 HMG-API가 거절하지 않습니다. 그래도 불리는지는 걸어 봐야 압니다.
   - 라는 Car Report가 추상인지 적지 않으므로, 걸어 보기 전에는 거절될지도 모릅니다.
 - 마는 13개 인터페이스의 메서드입니다: `IBCMService`, `IClusterService`, `IDATCService`, `IHEVService`, `IMicomDataService`, `IMicomFactoryService`, `IMicomPowerService`, `IPgsService`, `IRegulationManager`, `ISystemService`, `ITM_HSCANService`, `IUSMService`, `IVRService`. 모두 이름이 `I`로 시작하고, 같은 이름의 `$Stub` 클래스 지점이 함께 있습니다.
 - 메서드 칸은 `주인 클래스.이름(인자)`입니다. 주인 클래스 이름이 난독화돼 카탈로그가 이름으로 찾지 않는 곳은 그 클래스의 지점 id를 괄호로 적었습니다(예: `(dipo.iap2)`).
 
-### 가. 직접 훅 대상: 공개 소스나 실차 기록이 훅을 거는 메서드 (67)
+### 가. 직접 훅 대상: 공개 소스나 실차 기록이 훅을 거는 메서드 (69)
 
 | 지점 | 메서드 | 거는 곳 | 근거 |
 |---|---|---|---|
@@ -137,6 +137,8 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 | `homesetting.edit_list.load` | `(homesetting.edit_list).load()` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/HmgApi.java#L236) |
 | `iap2.init_info.check_supports_features` | `Iap2InitInformationMsg.checkSupportsFeatures()` | 공식 모드 change | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/Wireless.java#L162) |
 | `iap2.service.on_create` | `Iap2Service.onCreate()` | 공식 모드 observe | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/Wireless.java#L174) |
+| `iap2.service.receive_connect` | `Iap2Service.receiveConnect(int)` | 이 모드 observe(공식 모드는 부르기만) | [이 모드](../hooks/src/io/github/jayparklab/nx4kor/hook/Iap2Handover.java#L75), [공식 모드가 부름](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/Wireless.java#L222) |
+| `iap2.service.receive_disconnect` | `Iap2Service.receiveDisconnect(int)` | 이 모드 observe(공식 모드는 부르기만) | [이 모드](../hooks/src/io/github/jayparklab/nx4kor/hook/Iap2Handover.java#L82), [공식 모드가 부름](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/Wireless.java#L231) |
 | `iap2.service_receiver.on_receive` | `(iap2.service_receiver).onReceive(Context, Intent)` | 공식 모드 observe | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/Wireless.java#L195) |
 | `launcher.menu_list.load` | `(launcher.menu_list).load()` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/HmgApi.java#L202) |
 | `panel.home.build_views` | `SplitScreenHome.b(int, boolean, int)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/Panel.java#L126) |
@@ -195,7 +197,7 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 | `iap2.service.get_component` | `static Iap2Service.getComponent()` |
 | `iap2.service.is_connected` | `static Iap2Service.isConnected()` |
 
-### 라. 추가 확인: 인터페이스가 아닌 클래스의 인스턴스 메서드 (54)
+### 라. 추가 확인: 인터페이스가 아닌 클래스의 인스턴스 메서드 (52)
 
 | 지점 | 메서드 |
 |---|---|
@@ -248,8 +250,6 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 | `homesetting.edit_list.get_context` | `(homesetting.edit_list).getContext()` |
 | `iap2.service.on_bind` | `Iap2Service.onBind(Intent)` |
 | `iap2.service.on_destroy` | `Iap2Service.onDestroy()` |
-| `iap2.service.receive_connect` | `Iap2Service.receiveConnect(int)` |
-| `iap2.service.receive_disconnect` | `Iap2Service.receiveDisconnect(int)` |
 | `iap2.service.set_device_serial` | `Iap2Service.setDeviceSerial(String)` |
 | `launcher.menu_list.get_context` | `(launcher.menu_list).getContext()` |
 | `themesettings.split_item.type` | `SplitScreenItem.gk()` |
