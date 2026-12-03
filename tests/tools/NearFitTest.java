@@ -8,7 +8,7 @@ import java.util.Arrays;
  * near-turn distance (PR #87: near() itself with ordinary roads at 600 m, out past 650 m, expressway exits at 1050 m;
  * dynamicD and bar) and far turns as the picture too (#89, farBig: bar 90 past D, the put-off hold, the stale-dist
  * picture, a jump held whatever its distance, the icon for kinds with no picture; off is KP's way), no distance and the first
- * put-off as the picture for NO_DIST_PICTURE_MS (#109), and a kind change on the same turn keeping the first distance and D
+ * put-off as the picture until the first distance (#109), and a kind change on the same turn keeping the first distance and D
  * (#108, staysNear too) on the PC.
  * Compiled with hooks/src against the same classpath as scripts/build-hooks.sh (HMG-API runtime, iAP2 stubs, android.jar).
  * Prints one line per case and "ok" at the end; exits 1 on the first failure.
@@ -161,12 +161,16 @@ public class NearFitTest {
         int[] nd = g.near(7, un, turn, 70);
         is(nd != null && nd[0] == 13 && nd[3] == 90 && nd[4] == 600 && "no-dist".equals(g.nearWhy),
                 "farBig, no distance yet (a guidance start, #109): the picture, bar 90, D 600, not the icon card");
-        g.clock += CpTurnsFit.NO_DIST_PICTURE_MS;
-        is(g.near(7, un, turn, 70) != null, "farBig, still no distance exactly NO_DIST_PICTURE_MS (5000 ms) after the first: the picture");
-        g.clock += 1L;
-        is(g.near(7, un, turn, 70) == null && "no-dist".equals(g.nearWhy),
-                "farBig, no distance past NO_DIST_PICTURE_MS (an app that never sends item 10, PR #112 review 1): the icon");
+        // 네이버 지도는 안내를 시작하고 21초, 109초 뒤에 첫 거리를 보냈다(2026-12-03 beta.6 차): 그때까지 그림 그대로(#109, 5초 제한 없음)
+        g.clock += 109_000L;
+        int[] late = g.near(7, un, turn, 70);
+        is(late != null && late[0] == 13 && late[3] == 90 && "no-dist".equals(g.nearWhy),
+                "farBig, still no distance 109 s after the start (Naver Map, #109): the picture, bar 90, not the icon card");
+        int[] first = nearAt(g, un, turn, 1500);
+        is(first != null && first[3] == 90 && "far-big".equals(g.nearWhy), "then the first distance 1500 m: far-big, bar 90");
         un.nearForget();
+        un.distNextSeen = false;
+        un.distNext = -1;
         g.clock += 1000L;
         is(g.near(7, un, turn, 70) != null, "a new route (nearForget) with no distance: the picture again");
         is(g.near(7, new CpTurnsFit.Update(0, null), dest, 70) == null, "farBig, no distance, destination: the icon still (no picture for the kind)");
