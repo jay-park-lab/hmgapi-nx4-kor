@@ -42,6 +42,9 @@ hmgver() {
 }
 
 kmsg() { if [ -n "$NX4_DMESG" ]; then cat "$NX4_DMESG"; elif [ -z "$ROOT" ]; then dmesg; fi; }
+# 안드로이드 로그(main·system 버퍼)를 한 번 읽는다(#90). 테스트는 NX4_LOGCAT 파일로 준다
+lcat() { if [ -n "$NX4_LOGCAT" ]; then cat "$NX4_LOGCAT"; elif [ -z "$ROOT" ]; then logcat -b main -b system -d -v threadtime; fi; }
+lcat_size() { [ -n "$NX4_LOGCAT" ] || [ -n "$ROOT" ] || logcat -b main -b system -g; }
 
 diag_bb() {
   for b in "$ROOT/system/bin/busybox" "$INST/bin/busybox"; do
@@ -296,7 +299,7 @@ diag_dongle() {
 iap2_name() { case "${1##*/}" in *[Ii][Aa][Pp]2*) return 0 ;; esac; return 1; }
 diag_iap2() {
   if ! mkdir -p $1; then log "진단 기록: iap2/ 폴더를 만들지 못해 iAP2 파일을 모으지 못함"; return 0; fi
-  echo "순정 내비 파일(iAP2 라이브러리·앱)의 사본입니다. 공개 이슈나 저장소에 올리지 마세요(#90). 진단 기록을 올릴 때는 이 iap2 폴더를 빼 주세요." > $1/README.txt
+  echo "순정 내비 파일(iAP2 라이브러리·앱)의 사본과 순정 iAP2 로그입니다. 공개 이슈나 저장소에 올리지 마세요(#90). 진단 기록을 올릴 때는 이 iap2 폴더를 빼 주세요." > $1/README.txt
   _n=0; _bad=0
   for _f in $ROOT/system/lib/*.so $ROOT/system/app/*.apk $ROOT/system/app/*.odex; do
     [ -f "$_f" ] || continue
@@ -322,6 +325,34 @@ diag_iap2() {
     echo "이름에 iap2가 든 /system/lib의 .so와 /system/app의 apk·odex가 없음" > $1/none.txt
     log "진단 기록: 이름에 iap2가 든 순정 라이브러리·앱이 없음(iap2/none.txt)"
   fi
+}
+# 진단 기록의 순정 iAP2 로그(#90, 2026-12-03): 2.2.0-beta.6 차에서 차선 메시지 122(LaneGuidanceInformation, 0x5204)가 DiPO
+# 리스너에 한 번도 오지 않았다. 폰이 보내지 않았는지(차가 연결 정보에 차선 항목을 알리지 않음), 순정 iAP2 서버까지 왔는데
+# 리스너로 넘기지 않았는지를 순정 로그로 가른다. 지금 logcat의 main·system 버퍼를 한 번 읽어(-d, 계속 읽지 않음) iAP2·길안내 줄만
+# 남긴다. 버퍼가 작아 주행 끝 몇 분만 남을 수 있으므로 버퍼 크기(-g)와 남은 첫·끝 줄의 시각을 함께 적는다. 순정 로그라 폰 이름
+# 같은 것이 들 수 있어 공개하지 않는 iap2/에 두고, 일련번호·MAC 꼴이 든 줄은 커널 로그(dmesg-usb-wifi.txt)와 같은 규칙으로 뺀다.
+# 진단 버튼을 누를 때 한 번만 돌고 줄마다 셸 case 하나라 외부 명령을 띄우지 않는다. $1 폴더
+#   logcat-iap2.txt     # 머리 줄(버퍼 크기), 맞는 줄, # 끝 줄(전체·남긴 줄 수, 첫·끝 줄 시각)
+diag_logcat() {
+  _h='[0-9a-fA-F][0-9a-fA-F]'
+  {
+    echo "# logcat -b main -b system -d: iAP2·길안내 줄만(일련번호·MAC 꼴 줄은 뺌, #90)"
+    lcat_size 2>&1 | while IFS= read -r _l; do echo "# $_l"; done
+    lcat 2>&1 | {
+      _n=0; _k=0; _first=; _last=
+      while IFS= read -r _l; do
+        _n=$((_n+1)); [ $_n = 1 ] && _first=$_l; _last=$_l
+        case "$_l" in
+          *[Ss]erial*|*[Mm][Aa][Cc]=*|*[Mm][Aa][Cc]\ [Aa]ddr*|*[Mm][Aa][Cc][Aa]ddr*|*[Hh][Ww][Aa]ddr*|*$_h:$_h:$_h:$_h:$_h:$_h*|*$_h-$_h-$_h-$_h-$_h-$_h*|*$_h$_h$_h$_h$_h$_h*) ;;
+          *[Ii][Aa][Pp]2*|*RouteGuidance*|*LaneGuidance*|*[Ll]ane[Ii]nfo*|*[Ii]dentification*|*InitInformation*|*[Ss]tep[Oo]f[Ss]pec*|*cmd\ 0x52*) echo "$_l"; _k=$((_k+1)) ;;
+        esac
+      done
+      echo "# 전체 ${_n}줄 중 ${_k}줄"
+      echo "# 첫 줄 시각: ${_first%%[!0-9:. -]*}"
+      echo "# 끝 줄 시각: ${_last%%[!0-9:. -]*}"
+    }
+  } > $1/logcat-iap2.txt 2>&1
+  log "진단 기록: 순정 iAP2 로그를 모음(iap2/logcat-iap2.txt)"
 }
 # busybox $2(md5sum·sha256sum)로 센 값만(파일 이름 없이). 못 세면 빈 값
 dsum() { _s=$($1 $2 < $3 2>/dev/null); echo "${_s%% *}"; }
@@ -405,6 +436,7 @@ collect() {
   fi
   diag_dongle $_d/dongle "$_bb"
   diag_iap2 $_d/iap2
+  [ ! -d $_d/iap2 ] || diag_logcat $_d/iap2
   if [ -x $HMGAPID ] && [ -d $HMGDATA ] && $HMGAPID ping >/dev/null 2>&1; then
     $HMGAPID engine status > $_d/hmgapi-status.txt 2>&1
     $HMGAPID engine report > $_d/car-report.txt 2>&1 || missing "Car Report 생성 실패 (car-report.txt)" || return 1
