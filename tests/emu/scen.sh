@@ -100,7 +100,7 @@ case $S in
     prog 100 done "설치를 마쳤습니다." "" > $D/prog ;;
   donglegone)
     # 칩이 없는 내비에서 쓰던 USB Wi-Fi 동글을 뺌(진단 USB를 꽂으려고 등): 순정 자리의 드라이버는 재부팅 전까지 남음
-    M="USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다."
+    M="USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다(꽂고 1분쯤 뒤 화면을 다시 열어 확인해 주세요)."
     { base | noap | sed -e 's/^chip=yes/chip=no/' -e 's/^wlan0=yes/wlan0=no/'; echo "cp_conn=0"; echo "state=done"
       echo "dongle_drivers=yes"; echo "dongle=none"; echo "dongle_on=rtl8831bu"; echo "dongle_btn=yes"; echo "dongle_used=yes"
       verdict donglegone 1 "$M" no "설치: 끝남" "무선 Wi-Fi: 동글 빠짐" "폰 연결: 지금 연결된 폰 없음"; } > $D/status
