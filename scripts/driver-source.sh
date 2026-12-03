@@ -5,9 +5,9 @@
 # 담는 것(맨 위 폴더 hmgapi-nx4-kor-driver-source/):
 #   rtl88x2bu-<커밋>/, rtl8831bu-<커밋>/   원본 드라이버를 drivers/inputs.sh의 고정 커밋 그대로(git archive, 우리 패치 전)
 #   nx4-kor/drivers/, nx4-kor/scripts/build-driver.sh·local-env.sh   이 저장소 지금 커밋의 패치·커널 준비·빌드 스크립트
-#   SOURCE.txt   무엇이 들었는지, 넣지 않은 커널 소스(이 저장소의 릴리스 자산 src-mobis-avnt5w-r9, kernel.org 3.18.24)와 툴체인의
-#                위치·sha256, 빌드 방법
-# 커널 소스는 크기 때문에 넣지 않는다(이미 이 저장소 릴리스와 kernel.org에 있고, 빌드는 sha256으로 같은 것인지 확인함).
+#   SOURCE.txt   무엇이 들었는지, 넣지 않은 커널 소스(이 저장소의 릴리스 자산 src-mobis-avnt5w-r9의 모비스 커널 폴더와
+#                kernel.org 3.18.24 뼈대 사본, 뼈대의 원래 출처 kernel.org)와 툴체인의 위치·sha256, 빌드 방법
+# 커널 소스는 크기 때문에 넣지 않는다(둘 다 이 저장소 릴리스에 있고, 빌드는 sha256으로 같은 것인지 확인함. 뼈대 사본은 #102).
 # drivers/나 scripts/build-driver.sh·local-env.sh에 커밋하지 않은 수정이 있으면 멈춘다(묶음이 커밋과 같아야 함).
 # 필요한 것: git, tar, gzip, 인터넷(원본 드라이버 받기). 원본 주소는 NX4_DRVSRC_RTL88X2BU_GIT·NX4_DRVSRC_RTL8831BU_GIT로 바꿀 수 있다(테스트·미러)
 set -e
@@ -67,8 +67,8 @@ NX4 KOR USB Wi-Fi 동글 드라이버의 대응 소스 (GNU GPL-2.0, 전문은 n
 넣지 않은 것(크기 때문. 빌드는 sha256으로 같은 것인지 확인)
 - 현대모비스가 GPL로 공개한 내비 커널 소스의 커널 폴더: $MOBIS_SRC_URL
   sha256 $MOBIS_SRC_SHA256 (원본 묶음 $MOBIS_ZIP_URL sha256 $MOBIS_ZIP_SHA256)
-- 커널 뼈대 kernel.org linux-3.18.24: $KERNEL_URL
-  sha256 $KERNEL_SHA256
+- 커널 뼈대 kernel.org linux-3.18.24(고치지 않은 사본): $KERNEL_COPY_URL
+  sha256 $KERNEL_SHA256 (원래 출처 $KERNEL_URL)
 - 툴체인: 위 모비스 커널 소스의 $TOOLCHAIN_PATH (GCC 4.7, sha256 $TOOLCHAIN_SHA256)
 
 빌드
