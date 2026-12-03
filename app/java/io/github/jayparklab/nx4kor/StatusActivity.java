@@ -404,6 +404,12 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         mp.setMargins(ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP), ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP));
         right.addView(msgText, mp);
         if (diagMsg != null) setDiag(diagMsg, diagBg, diagFg);
+        // 진단을 지켜보던 중에 다시 그리면(상태 파일이 새로 쓰여 kickWatch가 1초 갱신을 지운 뒤 등) 갱신을 다시 건다.
+        // 걸지 않으면 띠가 "모으는 중 N%"에 멈추고 끝나도 바뀌지 않는다(PR #134 리뷰 1)
+        if (diagWatch) {
+            handler.removeCallbacks(this);
+            handler.postDelayed(this, 1000);
+        }
 
         diagBtn = ui.button("USB 진단 기록 모으기", false, this);
         right.addView(diagBtn, new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
@@ -647,6 +653,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         }
         int lv = d.diagLevel();
         setDiag(d.diagLine(), lv == 0 ? Ui.MSG_BG : lv == 1 ? Ui.WARN : Ui.BAD, lv == 1 ? Color.BLACK : Color.WHITE);
+        // 띠로 결과를 보였으니 본 요청으로 남긴다: 버튼을 다시 누르면 지난 끝 화면이 아니라 새로 모은다(PR #134 리뷰 2)
+        DiagActivity.markShown(this, q[0]);
         return false;
     }
 

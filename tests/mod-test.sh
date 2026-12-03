@@ -318,7 +318,7 @@ case "\$1 \$2" in
   "enable "*) rm -f \$H/mods/\$2/.disabled; echo "enabled (apply to change files)"; exit 0 ;;
   "engine status") cat $T/status.out 2>/dev/null || echo "nothing"; exit 0 ;;
   "engine report")
-    # 진단(diag.sh)의 걸린 시간 시험: dguptime.next가 있으면 Car Report를 만드는 동안 시간이 흐른 것처럼 부팅 뒤 초를 바꾼다
+    # 진단(diag.sh)의 걸린 시간 테스트: dguptime.next가 있으면 Car Report를 만드는 동안 시간이 흐른 것처럼 부팅 뒤 초를 바꾼다
     [ ! -f $T/dguptime.next ] || mv $T/dguptime.next $T/dguptime
     mkdir -p \$H/public/reports; echo '{"report": "test"}' > \$H/public/reports/car-report-test.json; echo "# test" > \$H/public/reports/car-report-test.md
     echo "report: car-report-test"; echo "saved: /data/hmgapi/public/reports/car-report-test.json"; exit 0 ;;
@@ -373,14 +373,24 @@ P0=$T/bin:/usr/bin:/bin:/usr/sbin:/sbin
 # (2.2.0-beta.5, #121). diag.sh runs in front of this shim, so a bare mv with an option fails the test the way it fails on the car.
 # 진단 결과 파일(nx4-kor-diag.txt)로 옮길 때마다 그 내용을 $T/pubs에 남긴다(블록 끝 ---). 관리 앱이 1초마다 읽는 진행(단계·%)이
 # 차례대로 오르는지 본다(2026-12-03 진행 화면)
+# 결과 파일 쓰기(PUB 상태 %), 임시 사본 이름 바꾸기(REN), sync(SYNC)의 차례도 $T/order에 남긴다. 완료(done)가 마지막 sync 뒤에만
+# 오는지 본다: 관리 앱은 완료를 보면 "이제 USB를 빼도 됩니다"를 보인다(PR #134 리뷰 3)
 mkdir -p $T/tb
 cat > $T/tb/mv <<E
 #!/bin/sh
 case "\$1" in -*) echo "failed on '\$1' - No such file or directory" >&2; exit 1 ;; esac
-case "\$2" in */nx4-kor-diag.txt) { cat "\$1"; echo ---; } >> $T/pubs 2>/dev/null ;; esac
+case "\$2" in */nx4-kor-diag.txt)
+  { cat "\$1"; echo ---; } >> $T/pubs 2>/dev/null
+  read -r _i _s _r < "\$1"; echo "PUB \$_s \$(sed -n 's/^pct=//p' "\$1")" >> $T/order ;;
+esac
+case "\$1" in .*.partial) echo REN >> $T/order ;; esac
 exec /bin/mv "\$@"
 E
-chmod +x $T/tb/mv
+cat > $T/tb/sync <<E
+#!/bin/sh
+echo SYNC >> $T/order
+E
+chmod +x $T/tb/mv $T/tb/sync
 echo test-boot-id > $T/bootid
 echo "100.00 50.00" > $T/uptime
 
@@ -902,7 +912,7 @@ collect_usb() {
   mkdir -p "$R/data/data/io.github.jayparklab.nx4kor/files" "$HD/public" "$R/proc"
   echo 123 > "$R/data/data/io.github.jayparklab.nx4kor/files/diag.req"
   echo "test $U vfat rw 0 0" > "$R/proc/mounts"
-  : > "$T/calls"; : > "$T/pubs"; echo "500.00 1.00" > $T/dguptime
+  : > "$T/calls"; : > "$T/pubs"; : > "$T/order"; echo "500.00 1.00" > $T/dguptime
   env $TSX PATH=$T/tb:$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$U" BOOT_ID=$T/bootid UPTIME=$T/dguptime sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
   echo $? > "$T/ts.rc"
 }
@@ -930,6 +940,8 @@ check "관리 앱 진단 진행(2026-12-03): 결과 파일 첫 줄 아래 pct·s
   '[ "$(head -n 1 $T/pubrows)" = "running 0 1/8 0" ] && [ "$(cut -d" " -f3 $T/pubrows | uniq | tr "\n" " ")" = "1/8 2/8 3/8 4/8 5/8 6/8 7/8 8/8 " ] && cut -d" " -f2 $T/pubrows | sort -c -n && [ "$(grep -vc "^running " $T/pubrows)" = 1 ] && [ "$(tail -n 1 $T/pubrows)" = "done 100 8/8 60" ]' || cat $T/pubrows
 check "  USB 저장(8단계)은 항목마다 %를 올리고(75→95%), sync를 기다리는 동안 96% \"마무리\", 그 뒤에만 done(관리 앱이 \"이제 USB를 빼도 됩니다\"를 보임)" \
   '[ "$(awk "\$1 == \"running\" && \$2 > 75 && \$2 < 96" $T/pubrows | cut -d" " -f2 | sort -u | wc -l)" -ge 3 ] && grep -qx "running 96 8/8 60" $T/pubrows && grep -qx "123 running USB에 쓰기를 마무리하고 있습니다." $T/pubs && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt" && grep -qx "pct=100" "$HD/public/nx4-kor-diag.txt" && grep -qx "step=8/8" "$HD/public/nx4-kor-diag.txt" && grep -qx "took=60" "$HD/public/nx4-kor-diag.txt"' || { cat $T/pubrows; cat "$HD/public/nx4-kor-diag.txt"; }
+check "  끝 차례: 96% 마무리 → sync → 이름 바꾸기 → sync → done(완료 뒤에는 USB에 쓰는 일이 없음, PR #134 리뷰 3)" \
+  '[ "$(tail -n 5 $T/order | tr "\n" " ")" = "PUB running 96 SYNC REN SYNC PUB done 100 " ] && [ "$(grep -c "^PUB done" $T/order)" = 1 ]' || cat $T/order
 check "  단계마다 시작을 diag.log에 부팅 뒤 초와 함께 남김(차의 기록으로 단계별 걸린 시간을 보고 %를 고치려고), 끝도 남김" \
   '[ "$(grep -c "^진단 단계 " $T/diag.log)" = 8 ] && grep -qx "진단 단계 1/8(0%): USB를 확인하고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 2/8(2%): 내비 상태를 모으고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 7/8(65%): HMG-API 상태와 기록을 모으고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 8/8(75%): USB에 저장하고 있습니다. (부팅 뒤 560초)" $T/diag.log && grep -q "^진단 끝: NX4/diag/[0-9-]* (부팅 뒤 560초)$" $T/diag.log' || grep "^진단" $T/diag.log
 check "관리 앱 진단 수집: 순정 기능(pm list features), /system/etc/permissions 목록, onebin마다 featurexml.cfg 사본" \

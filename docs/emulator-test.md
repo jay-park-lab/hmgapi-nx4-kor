@@ -219,10 +219,14 @@ sh tests/emu/diag.sh step 4 35 "순정 iAP2 파일과 로그를 모으고 있습
 $ADB shell input tap 960 670                                 # [닫기]: 결과 화면의 진단 띠
 sh tests/emu/diag.sh step 8 85; sleep 2; shot diag-band-run
 sh tests/emu/diag.sh done 42; sleep 2; shot diag-band-done
-$ADB shell input tap 1600 575; sleep 2; shot diag-done       # 끝난 요청을 다시 열면 끝 화면
+$ADB shell input tap 1600 575; sleep 2; shot diag-band-seen  # 띠로 결과를 본 요청: 지난 끝 화면이 아니라 새로 모음(여기서는 서비스를 띄우지 못함)
+$ADB shell input tap 960 670
+sh tests/emu/diag.sh start
+$ADB shell input tap 1600 575; sleep 2
+sh tests/emu/diag.sh done 42; sleep 2; shot diag-done        # 진단 화면을 연 채로 끝남: 끝 화면
 ```
 
-`partial`·`error`는 끝 화면을 본 요청에 다시 넣지 않고 `start`로 새 요청을 만든 뒤 넣고 [USB 진단 기록 모으기]를 누릅니다(앱은 끝 화면을 본 요청이면 새로 시작함). `shot`은 위 "[지금 재부팅]"의 것과 같습니다. 버튼 자리는 `ready` 화면(1920x720) 기준입니다: [USB 진단 기록 모으기] (1600, 575), 진단 화면 [닫기] (960, 670).
+`partial`·`error`는 끝 화면을 본 요청에 다시 넣지 않고 `start`로 새 요청을 만든 뒤 넣고 [USB 진단 기록 모으기]를 누릅니다(앱은 끝 화면이나 결과 화면의 띠로 결과를 본 요청이면 새로 시작함, PR #134 리뷰 2). `shot`은 위 "[지금 재부팅]"의 것과 같습니다. 버튼 자리는 `ready` 화면(1920x720) 기준입니다: [USB 진단 기록 모으기] (1600, 575), 진단 화면 [닫기] (960, 670).
 
 | 넣는 것 | 볼 것 |
 |---|---|
@@ -233,7 +237,7 @@ $ADB shell input tap 1600 575; sleep 2; shot diag-done       # 끝난 요청을 
 | `partial` | "모으지 못한 기록이 있습니다.", 막대 100%, 노란 띠 "일부 기록만 USB에 저장했습니다. 이제 USB를 빼도 됩니다.", 저장한 폴더와 `collection-errors.txt` 안내 |
 | `error 8 85` | "단계 8/8에서 멈췄습니다.", 막대·글자 85%, "걸린 시간 30초", 빨간 띠 "저장하는 도중에 USB가 빠졌습니다. USB를 다시 꽂고, …" |
 
-진행 중에 [닫기](또는 뒤로 키)를 누르면 결과 화면으로 돌아가고, 알림 위(버튼 위)에 띠 "USB 진단 기록 모으는 중 N%. 끝날 때까지 USB를 빼지 마세요."가 붙습니다. 그 뒤 `diag.sh step`·`done`을 넣으면 띠가 1초 안에 따라 바뀌고, 끝나면 "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다."(일부만은 노란 띠, 멈춤은 빨간 띠)가 됩니다. 관리 앱을 새로 열면(`shot.sh`) 끝난 결과 띠는 없습니다.
+진행 중에 [닫기](또는 뒤로 키)를 누르면 결과 화면으로 돌아가고, 버튼 안내 위(버튼 위)에 띠 "USB 진단 기록 모으는 중 N%. 끝날 때까지 USB를 빼지 마세요."가 붙습니다. 그 뒤 `diag.sh step`·`done`을 넣으면 띠가 1초 안에 따라 바뀌고, 끝나면 "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다."(일부만은 노란 띠, 멈춤은 빨간 띠)가 됩니다. 관리 앱을 새로 열면(`shot.sh`) 끝난 결과 띠는 없습니다.
 
 띠가 이미 끝난 결과를 보이는 동안 `diag.sh start`로 새 요청을 넣으면 띠는 따라 바뀌지 않습니다. 결과 화면은 자기가 진단 화면을 열었거나 화면에 돌아올 때 도는 진단을 찾기 때문입니다. 차에서는 요청을 늘 관리 앱이 버튼으로 쓰므로 이 경우가 없습니다.
 
@@ -258,6 +262,7 @@ sh scripts/build-app.sh               # .env.local의 NX4_APP_KEYS(배포용 키
 - 순정 화면과 얼마나 같은지. 색·크기는 매뉴얼 그림에서 잰 근사값입니다([#28](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/28)).
 - 차의 실제 재부팅. 이 시험의 `watch.sh`는 감시자의 답만 흉내 냅니다.
 - 실차 USB 마운트와 HMG-API 수동 서비스 실행.
+- 관리 앱을 열 때 `launch` 서비스가 상태 파일을 새로 써 결과 화면을 다시 그리는 길(에뮬레이터에는 `hmgapid`가 없어 돌지 않음). 그때 진단 띠가 끝까지 따라가는지는 차에서 봅니다([`design.md`](design.md) "차에서 확인할 것", PR #134 리뷰 1).
 - 차 화면 맨 위 시스템 줄의 `<`가 앱에 뒤로 키로 가는지. 이 시험은 `keyevent 4`만 봅니다(차에서 확인, [`design.md`](design.md) "차에서 확인할 것", 결과는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)).
 
 ## 마지막 결과
@@ -268,6 +273,7 @@ sh scripts/build-app.sh               # .env.local의 NX4_APP_KEYS(배포용 키
 - `start`·`step 4 35`: 진행 화면이 설치 진행 화면과 같은 틀(가운데 제목·단계·시안 막대·%·경과 시간·회색 안내, 맨 아래 [닫기])로 나옴. 경과 시간이 1초마다 늚.
 - [닫기] 뒤 결과 화면: 버튼 위 띠 "USB 진단 기록 모으는 중 85%. …"가 `step 8 85`를 따라 바뀌고, `done` 뒤 1초 안에 "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다."로 바뀜.
 - 끝 화면: `done`은 시안 표시 줄·저장한 폴더·"걸린 시간 42초", `partial`은 노란 띠와 `collection-errors.txt` 안내, `error 8 85`는 "단계 8/8에서 멈췄습니다."·85% 막대·빨간 띠.
+- PR #134 리뷰 2를 고친 뒤(같은 날): 띠가 `done`을 보이면 앱의 `shared_prefs/DiagActivity.xml`의 `shown`이 그 요청 번호가 됨. 그 뒤 버튼을 다시 누르면 지난 끝 화면이 아니라 새로 모으기를 시작함(HMG-API가 없어 "진단 서비스를 시작하지 못했습니다", 요청은 거둠). 이어 `start` 뒤 진단 화면을 연 채로 `done`을 넣으면 끝 화면이 나옴.
 - 띠 글은 에뮬레이터(Android 7)에서 "USB / 를"처럼 글자 사이에서 줄이 바뀜(위 "이 시험이 보지 않는 것"의 줄 나누기, 차에서 봄).
 - `logcat`에 이 앱의 크래시 없음(에뮬레이터가 켜질 때의 `BatteryService` 한 건뿐).
 

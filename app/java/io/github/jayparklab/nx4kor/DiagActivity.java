@@ -1,6 +1,7 @@
 package io.github.jayparklab.nx4kor;
 
 import android.app.Activity;
+import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
@@ -62,7 +63,7 @@ public class DiagActivity extends Activity implements Runnable, View.OnClickList
             } catch (NumberFormatException ignored) { id = 0; }
         }
         String previous = result();
-        if (id > 0 && id != getPreferences(MODE_PRIVATE).getLong("shown", 0)) {
+        if (id > 0 && id != shownId(this)) {
             if (previous.startsWith("done ") || previous.startsWith("error ") || previous.startsWith("partial ")) return;
             if (parts.length == 3 && Report.diagPending(parts[1], boot, started, now,
                     previous.isEmpty() ? START_TIMEOUT : COLLECT_TIMEOUT)) return;
@@ -115,6 +116,20 @@ public class DiagActivity extends Activity implements Runnable, View.OnClickList
         }
     }
 
+    /**
+     * 결과를 본 요청 번호("shown"). 끝 화면을 보였거나 결과 화면의 진단 띠가 결과를 보였으면 남기고, 이 요청이면 버튼을 다시 눌렀을 때
+     * 지난 끝 화면 대신 새로 모은다(PR #134 리뷰 2). 파일 이름은 전에 쓰던 getPreferences(MODE_PRIVATE)와 같다(클래스 이름)
+     */
+    static final String PREFS = "DiagActivity";
+
+    static long shownId(Context c) {
+        return c.getSharedPreferences(PREFS, MODE_PRIVATE).getLong("shown", 0);
+    }
+
+    static void markShown(Context c, long id) {
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong("shown", id).apply();
+    }
+
     /** 이 요청의 결과 파일 첫 줄에서 id를 뗀 것("running …", "done …"). 다른 요청의 것이면 "" */
     private String result() {
         String text = StatusActivity.read(RESULT);
@@ -139,7 +154,7 @@ public class DiagActivity extends Activity implements Runnable, View.OnClickList
     private void showEnd(Report d) {
         if (isFinishing() || isDestroyed()) return;
         finished = true;
-        if (visible) getPreferences(MODE_PRIVATE).edit().putLong("shown", id).apply();
+        if (visible) markShown(this, id);
         int level = d.diagLevel();
         pv.title.setText(Report.DIAG_TITLE_END);
         pv.stage.setText(d.diagStage());
