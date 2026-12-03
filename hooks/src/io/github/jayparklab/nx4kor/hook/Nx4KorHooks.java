@@ -21,6 +21,9 @@ import hmgapi.hook.ModEntry;
  * #126 (2026-12-03): RearBelt hooks the stock HSCAN service's rear seat belt buckle and SBR mat queries, read only, and
  * logs who asked and what they got (not tied to kor_tbt: it changes nothing). HSCAN is a shared library outside the boot
  * class path, so it is hooked in each app process that has it (appLoaded), or in the zygote where the boot class path has it.
+ *
+ * #131 (2026-12-03): in the stock iAP2 server (com.tcc.iap2server) Iap2Handover calls receive_connect(5) again when the
+ * official mod's handover to the CarPlay channel throws (not tied to kor_tbt: Now Playing comes over the same session).
  */
 public final class Nx4KorHooks extends ModEntry {
     static final String DIPO = "com.daudio.app.dipo";
@@ -42,6 +45,14 @@ public final class Nx4KorHooks extends ModEntry {
             RearBelt.app(mod, app);
         } catch (Throwable t) {
             mod.error(RearBelt.LOG + "the query log didn't start in " + app.processName, t);
+        }
+        if (Iap2Handover.IAP2.equals(app.packageName)) {
+            try {
+                Iap2Handover.install(mod, app);
+            } catch (Throwable t) {
+                mod.error(Iap2Handover.LOG + "calling receive_connect(5) again didn't start", t);
+            }
+            return;
         }
         if (NAVIGATION.equals(app.packageName)) {
             if (!mod.settingBoolean("kor_tbt", true)) return;   // the DiPO side says it is off

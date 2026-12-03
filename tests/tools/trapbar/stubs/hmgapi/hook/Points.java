@@ -3,6 +3,8 @@ package hmgapi.hook;
 // (Korea Projection, AGPL-3.0): a PC test stub for TrapBarTest (#96).
 // Modified by NX4 KOR, 2026-12-03 (#126, RearBeltTest, PR #129 review 1): ONLY ties a point's class to the one class
 //   loader that has it (null: the boot class path), with HMG-API's messages for a missing point or class.
+// Modified by NX4 KOR, 2026-12-03 (#131, Iap2HandoverTest): call goes to the test's CALLEE (none: null), and a throw
+//   comes out wrapped as HMG-API's ("<id> threw").
 
 import java.lang.reflect.Field;
 import java.util.HashMap;
@@ -27,8 +29,21 @@ public final class Points {
         throw new IllegalArgumentException("no field " + id);
     }
 
+    /** 테스트용(#131): Points.call을 받는 쪽(훅이 걸린 순정 메서드처럼 부름) */
+    public interface Callee {
+        Object call(String id, Object target, Object[] args) throws Throwable;
+    }
+
+    public static Callee CALLEE;
+
     public static Object call(ClassLoader cl, String id, Object target, Object... args) {
-        return null;
+        Callee c = CALLEE;
+        if (c == null) return null;
+        try {
+            return c.call(id, target, args);
+        } catch (Throwable t) {
+            throw new IllegalStateException(id + " threw", t);   // HMG-API Points.call: InvocationTargetException의 원인을 쌈
+        }
     }
 
     public static Object get(ClassLoader cl, String id, Object target) {
