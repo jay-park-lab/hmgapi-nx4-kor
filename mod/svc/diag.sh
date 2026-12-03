@@ -42,6 +42,9 @@ hmgver() {
 }
 
 kmsg() { if [ -n "$NX4_DMESG" ]; then cat "$NX4_DMESG"; elif [ -z "$ROOT" ]; then dmesg; fi; }
+# 안드로이드 로그(main·system 버퍼)를 한 번 읽는다(#90). 테스트는 NX4_LOGCAT 파일로 준다
+lcat() { if [ -n "$NX4_LOGCAT" ]; then cat "$NX4_LOGCAT"; elif [ -z "$ROOT" ]; then logcat -b main -b system -d -v threadtime; fi; }
+lcat_size() { [ -n "$NX4_LOGCAT" ] || [ -n "$ROOT" ] || logcat -b main -b system -g; }
 
 diag_bb() {
   for b in "$ROOT/system/bin/busybox" "$INST/bin/busybox"; do
@@ -296,7 +299,7 @@ diag_dongle() {
 iap2_name() { case "${1##*/}" in *[Ii][Aa][Pp]2*) return 0 ;; esac; return 1; }
 diag_iap2() {
   if ! mkdir -p $1; then log "진단 기록: iap2/ 폴더를 만들지 못해 iAP2 파일을 모으지 못함"; return 0; fi
-  echo "순정 내비 파일(iAP2 라이브러리·앱)의 사본입니다. 공개 이슈나 저장소에 올리지 마세요(#90). 진단 기록을 올릴 때는 이 iap2 폴더를 빼 주세요." > $1/README.txt
+  echo "순정 내비 파일(iAP2 라이브러리·앱)의 사본과 순정 iAP2 로그입니다. 공개 이슈나 저장소에 올리지 마세요(#90). 진단 기록을 올릴 때는 이 iap2 폴더를 빼 주세요." > $1/README.txt
   _n=0; _bad=0
   for _f in $ROOT/system/lib/*.so $ROOT/system/app/*.apk $ROOT/system/app/*.odex; do
     [ -f "$_f" ] || continue
@@ -322,6 +325,232 @@ diag_iap2() {
     echo "이름에 iap2가 든 /system/lib의 .so와 /system/app의 apk·odex가 없음" > $1/none.txt
     log "진단 기록: 이름에 iap2가 든 순정 라이브러리·앱이 없음(iap2/none.txt)"
   fi
+}
+# 진단 기록의 순정 iAP2 로그(#90, 2026-12-03): 2.2.0-beta.6 차에서 차선 메시지 122(LaneGuidanceInformation, 0x5204)가 DiPO
+# 리스너에 한 번도 오지 않았다. 폰이 보내지 않았는지(차가 연결 정보에 차선 항목을 알리지 않음), 순정 iAP2 서버까지 왔는데
+# 리스너로 넘기지 않았는지를 순정 로그로 가른다. logcat의 main·system 버퍼를 한 번 읽어(-d, 계속 읽지 않음) iAP2·길안내 줄만
+# 남긴다. 이 차의 logcat은 CAN 상태 줄로 차서 몇 초분만 남을 수 있으므로(HMG-API LogKeeper), collect()가 다른 일보다 먼저
+# 작업 폴더(work)에 받아 두고(lcat_take, PR #129 리뷰 3) 여기서 거른다. 버퍼 크기(-g)와 남은 첫·끝 줄의 시각(날짜·시각 두 칸)을 함께 적는다.
+# logcat이 버퍼마다 찍는 머리줄(--------- beginning of …)은 세지 않는다(리뷰 2). 순정 로그라 폰 이름 같은 것이 들 수 있어 공개하지
+# 않는 iap2/에 두고, 일련번호·MAC 꼴(커널 로그 dmesg-usb-wifi.txt와 같은 규칙)이 든 iAP2 줄은 내용을 빼고 시각·태그만 남기며
+# 그 줄 수를 끝에 적는다. 16진 패킷 덤프도 이 규칙에 걸리므로, 차선 메시지 번호 5204가 든 줄이면 그렇다고 적는다(리뷰 4).
+# 진단 버튼을 누를 때 한 번만 돌고 줄마다 셸 case 몇 개라 외부 명령을 띄우지 않는다. $1 폴더, $2 lcat_take가 받아 둔 폴더
+#   logcat-iap2.txt     # 머리 줄(버퍼 크기), 맞는 줄, # 끝 줄(전체·남긴 줄·내용을 뺀 줄 수, 첫·끝 줄 시각)
+lcat_take() {
+  lcat > $1/logcat.txt 2>&1
+  lcat_size > $1/logcat-size.txt 2>&1
+}
+# logcat 줄(threadtime)의 날짜·시각 두 칸을 _ts에(줄이 없으면 "없음")
+lstamp() { if [ -n "$1" ]; then _tb=${1#* }; _ts="${1%% *} ${_tb%% *}"; else _ts=없음; fi; }
+diag_logcat() {
+  _h='[0-9a-fA-F][0-9a-fA-F]'
+  {
+    echo "# logcat -b main -b system -d: iAP2·길안내 줄만(일련번호·MAC 꼴이 든 줄은 시각·태그만, #90)"
+    while IFS= read -r _l; do echo "# $_l"; done < $2/logcat-size.txt
+    _n=0; _k=0; _x=0; _first=; _last=
+    while IFS= read -r _l; do
+      case "$_l" in ---------*) continue ;; esac
+      _n=$((_n+1))
+      case "$_l" in [0-9][0-9]-[0-9][0-9]\ [0-9]*) [ -n "$_first" ] || _first=$_l; _last=$_l ;; esac
+      case "$_l" in
+        *[Ii][Aa][Pp]2*|*RouteGuidance*|*LaneGuidance*|*[Ll]ane[Ii]nfo*|*[Ii]dentification*|*InitInformation*|*[Ss]tep[Oo]f[Ss]pec*|*cmd\ 0x52*) ;;
+        *) continue ;;
+      esac
+      _k=$((_k+1))
+      case "$_l" in
+        *[Ss]erial*|*[Mm][Aa][Cc]=*|*[Mm][Aa][Cc]\ [Aa]ddr*|*[Mm][Aa][Cc][Aa]ddr*|*[Hh][Ww][Aa]ddr*|*$_h:$_h:$_h:$_h:$_h:$_h*|*$_h-$_h-$_h-$_h-$_h-$_h*|*$_h$_h$_h$_h$_h$_h*)
+          _x=$((_x+1)); _tag=${_l%%: *}; [ "$_tag" != "$_l" ] || _tag=
+          case "$_l" in *5204*|*52\ 04*) _w=", 5204가 듦" ;; *) _w= ;; esac
+          echo "$_tag: (일련번호·MAC 꼴이 있어 내용을 뺌$_w)" ;;
+        *) echo "$_l" ;;
+      esac
+    done < $2/logcat.txt
+    echo "# 전체 ${_n}줄 중 ${_k}줄(그중 일련번호·MAC 꼴이라 내용을 뺀 줄 ${_x})"
+    lstamp "$_first"; echo "# 첫 줄 시각: $_ts"
+    lstamp "$_last"; echo "# 끝 줄 시각: $_ts"
+  } > $1/logcat-iap2.txt 2>&1
+  log "진단 기록: 순정 iAP2 로그를 모음(iap2/logcat-iap2.txt)"
+}
+# 진단 기록의 순정 차량 서비스 덤프(#126 선택지 A, 2026-12-03): 뒷좌석 벨트 경고음과 운전자 보조 경고 음량(ASSISTANCE_WARNINGVOLUME)을
+# 살피려고, Tilepad 리포트와 같은 순정 서비스 4개를 dumpsys로 한 번씩 덤프한다. 그 시각의 설정·상태 값일 뿐 경고음이 울렸는지는
+# 알려 주지 않는다. Tilepad(CompatReport.numericLines)처럼 "이름: 숫자"·"이름 = 숫자"(-숫자, 0x16진 포함) 꼴의 줄만 남겨 VIN 같은
+# 글자 값이 공개 기록에 들지 않게 한다. 숫자로 된 식별자(IMEI 15자리, 전화번호 11자리, MAC 0x12자리 꼴)도 들지 않게 10진 10자리·16진
+# 9자리 이상인 값은 빼고 그 줄 수만 적는다(PR #129 리뷰 8). 읽기만 하고 진단 버튼을 누를 때 한 번만 돌며, 줄마다 셸 case·변수 자르기라
+# 외부 명령이 없다. Android 4.4 dumpsys는 서비스의 dump()가 끝날 때까지 기다리므로(시간 제한 없음) 네 덤프를 한꺼번에 뒤에서 띄우고
+# DSYS_WAIT초(기본 10)만 기다린다. 그때까지 끝나지 않은 덤프는 죽이고 받은 데까지만 거른다(리뷰 9). 보통 1초 안팎, 길어야 10초.
+# dumpsys를 죽여도 서비스 안에서 dump()를 돌던 바인더 스레드는 풀리지 않으므로, 끝나지 않은 서비스는 부팅 id와 함께 DSYS_STUCK에
+# 적어 두고 같은 부팅의 다음 진단에서는 그 서비스만 덤프하지 않는다(누를 때마다 스레드가 하나씩 묶이지 않게, 리뷰 11). 다른 서비스와
+# 나머지 진단은 그대로 모으고, 재부팅하면(부팅 id가 바뀌면) 다시 덤프한다. 부팅 id를 못 읽으면 적지도 건너뛰지도 않는다.
+# 테스트는 NX4_DUMPSYS 폴더의 <서비스 이름> 파일로 주고, <서비스 이름>.sleep 파일이 있으면 그 파일을 낸 뒤 그 초만큼 멈춘다
+# (받은 데까지 거르는지, 멈춘 덤프를 죽이는지 보려고). $1 파일
+#   micom-dumpsys.txt   서비스마다 "== <이름>: 전체 N줄 중 숫자 줄 M"(서비스가 없거나 덤프가 비거나 시간 안에 끝나지 않거나
+#                       이번 부팅에 전에 끝나지 않아 건너뛰면 그렇다고, 긴 숫자 값을 뺐으면 그 줄 수)과 그 줄들
+MICOM_SVCS="com.hkmc.micom.usm com.hkmc.micom.bcm com.hkmc.micom.datc com.hkmc.micom.hev"
+DSYS_WAIT=${NX4_DSYS_WAIT:-10}
+# 줄마다 "<부팅 id> <서비스 이름>": 이 부팅에 덤프가 끝나지 않은 서비스. 새로 적을 때 이번 부팅 줄만 남긴다
+DSYS_STUCK=$NX4_ROOT/diag-dumpsys-stuck
+# 서비스 $1의 덤프를 뒤에서 띄워 $2.txt에 받는다. 덤프 프로세스 번호는 $2.pid(시간 안에 끝나지 않으면 이것을 죽임), 끝나면 종료 코드를
+# $2.rc에 남긴다. 끝났는지는 rc로 본다(kill -0은 끝난 자식인 좀비에도 성공, mod/bin/status.sh의 reboot.rc와 같은 까닭). 뒤 셸은 진단의
+# EXIT 트랩(작업 폴더 지우기)을 물려받지 않게 먼저 풀고, 관리 앱이 읽는 표준 출력을 붙잡지 않게 입출력을 /dev/null로 둔다
+dsys_bg() {
+  (
+    trap - EXIT HUP INT TERM
+    if [ -n "$NX4_DUMPSYS" ]; then
+      ( cat "$NX4_DUMPSYS/$1" 2>/dev/null; if [ -f "$NX4_DUMPSYS/$1.sleep" ]; then exec sleep "$(cat "$NX4_DUMPSYS/$1.sleep")"; fi ) > $2.txt 2>&1 &
+    elif [ -z "$ROOT" ]; then
+      dumpsys "$1" > $2.txt 2>&1 &
+    else
+      : > $2.txt &
+    fi
+    echo $! > $2.pid
+    wait $!
+    echo $? > $2.rc
+  ) < /dev/null > /dev/null 2>&1 &
+}
+# 받은 줄이 "이름: 숫자" 꼴이면 앞뒤 빈칸(_sp: 빈칸·탭)을 뗀 줄을 _t에 두고 참. Tilepad의 규칙과 같다: 이름은 글자로 시작하고
+# 글자·숫자·_·.·[·]·빈칸만, 구분은 처음 나오는 : 또는 =, 값은 -?숫자 또는 0x16진. 대괄호 클래스 안의 :·[·]는 셸마다 다르게 읽을 수
+# 있어([: 는 문자 클래스의 시작) 구분은 따로 자르고, 이름의 [·]는 따옴표로 하나씩 지운다. 꼴은 맞지만 값이 10진 10자리·16진 9자리
+# 이상이면(숫자로 된 식별자일 수 있음) 2를 돌려준다
+numline() {
+  _t=$1
+  _t=${_t#"${_t%%[!$_sp]*}"}; _t=${_t%"${_t##*[!$_sp]}"}
+  case "$_t" in [A-Za-z]*) ;; *) return 1 ;; esac
+  _nc=${_t%%:*}; _ne=${_t%%=*}
+  if [ ${#_nc} -le ${#_ne} ]; then
+    [ "$_nc" != "$_t" ] || return 1
+    _nk=$_nc; _nv=${_t#*:}
+  else
+    _nk=$_ne; _nv=${_t#*=}
+  fi
+  _nv=${_nv#"${_nv%%[!$_sp]*}"}
+  while :; do
+    case "$_nk" in
+      *'['*) _nk=${_nk%%'['*}${_nk#*'['} ;;
+      *']'*) _nk=${_nk%%']'*}${_nk#*']'} ;;
+      *) break ;;
+    esac
+  done
+  case "$_nk" in *[!A-Za-z0-9_.$_sp]*) return 1 ;; esac
+  case "$_nv" in
+    0x*) _nd=${_nv#0x}; case "$_nd" in ''|*[!0-9A-Fa-f]*) return 1 ;; esac; [ ${#_nd} -le 8 ] || return 2 ;;
+    -*) _nd=${_nv#-}; case "$_nd" in ''|*[!0-9]*) return 1 ;; esac; [ ${#_nd} -le 9 ] || return 2 ;;
+    ''|*[!0-9]*) return 1 ;;
+    *) [ ${#_nv} -le 9 ] || return 2 ;;
+  esac
+  return 0
+}
+diag_micom() {
+  # 빈칸과 탭(소스에 탭 문자를 그대로 씀). 차의 셸에는 printf가 없어 $(printf '\t')로 만들면 탭이 빠진다(PR #129 리뷰 7)
+  _sp=' 	'
+  # 이번 부팅에 전에 끝나지 않은 서비스(_skip)는 띄우지 않고 끝난 것으로 둔다(리뷰 11)
+  _skip=
+  if [ -n "$boot" ] && [ -f $DSYS_STUCK ]; then
+    while read -r _b _sv; do
+      if [ "$_b" = "$boot" ] && [ -n "$_sv" ]; then _skip="$_skip $_sv"; fi
+    done < $DSYS_STUCK
+  fi
+  _i=0
+  for _s in $MICOM_SVCS; do
+    _i=$((_i+1))
+    case "$_skip " in
+      *" $_s "*) : > $work/dsys$_i.skip; echo skip > $work/dsys$_i.rc ;;
+      *) dsys_bg $_s $work/dsys$_i ;;
+    esac
+  done
+  _w=0
+  while :; do
+    _left=0; _i=0
+    for _s in $MICOM_SVCS; do _i=$((_i+1)); [ -s $work/dsys$_i.rc ] || _left=$((_left+1)); done
+    [ $_left -gt 0 ] && [ $_w -lt $DSYS_WAIT ] || break
+    sleep 1; _w=$((_w+1))
+  done
+  {
+    echo "# dumpsys 순정 차량 서비스 4개: \"이름: 숫자\" 꼴의 줄만(Tilepad와 같은 규칙, #126). 10진 10자리·16진 9자리 이상인 값은 뺌"
+    _i=0; _stuck=; _tn=0; _sn=0
+    for _s in $MICOM_SVCS; do
+      _i=$((_i+1)); _o=$work/dsys$_i
+      _n=0; _k=0; _g=0; _nf=; _to=
+      if [ -f $_o.skip ]; then
+        _sn=$((_sn+1))
+        echo "== $_s: 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀(서비스 쪽 dump()가 아직 묶여 있을 수 있음, 재부팅 뒤 다시 모음)"
+        continue
+      fi
+      if [ ! -s $_o.rc ]; then
+        _to=1; _p=; _tn=$((_tn+1)); _stuck="$_stuck $_s"
+        { read _p < $_o.pid; } 2>/dev/null
+        case "$_p" in ''|*[!0-9]*) ;; *) kill $_p 2>/dev/null ;; esac
+      fi
+      while IFS= read -r _l; do
+        _n=$((_n+1))
+        case "$_l" in *"Can't find service"*) _nf=1 ;; esac
+        numline "$_l"
+        case $? in
+          0) _k=$((_k+1)); echo "$_t" ;;
+          2) _g=$((_g+1)) ;;
+        esac
+      done 2>/dev/null < $_o.txt > $_o.num
+      _gs=
+      [ $_g = 0 ] || _gs=", 긴 숫자 값 ${_g}줄은 뺌"
+      if [ -n "$_to" ]; then echo "== $_s: ${DSYS_WAIT}초 안에 끝나지 않아 기다리지 않음. 받은 ${_n}줄 중 숫자 줄 ${_k}${_gs}"; cat $_o.num 2>/dev/null
+      elif [ -n "$_nf" ]; then echo "== $_s: 서비스가 없음(Can't find service)"
+      elif [ $_n = 0 ]; then echo "== $_s: 덤프가 비어 있음"
+      else echo "== $_s: 전체 ${_n}줄 중 숫자 줄 ${_k}${_gs}"; cat $_o.num
+      fi
+    done
+  } > $1 2>&1
+  rm -f $work/dsys*
+  # 새로 끝나지 않은 서비스가 있으면 이번 부팅 줄(전에 적은 것과 새것)만으로 다시 쓴다. 지난 부팅 줄은 이때 빠진다.
+  # 차의 toolbox mv는 옵션을 받지 못하므로 맨 mv로 바꾼다(#121)
+  if [ -n "$_stuck" ] && [ -n "$boot" ]; then
+    { for _sv in $_skip $_stuck; do echo "$boot $_sv"; done; } > $DSYS_STUCK.tmp 2>/dev/null && mv $DSYS_STUCK.tmp $DSYS_STUCK 2>/dev/null
+  fi
+  log "진단 기록: 순정 차량 서비스 4개의 숫자 줄을 모음(micom-dumpsys.txt)"
+  [ $_tn = 0 ] || log "진단 기록: 순정 차량 서비스 덤프 ${_tn}개가 ${DSYS_WAIT}초 안에 끝나지 않아 기다리지 않음(이번 부팅의 다음 진단에서는 건너뜀, micom-dumpsys.txt)"
+  [ $_sn = 0 ] || log "진단 기록: 순정 차량 서비스 ${_sn}개는 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀(micom-dumpsys.txt)"
+}
+# 진단 기록의 순정 인터페이스 선언(#126 선택지 B, 2026-12-03): NX4에 뒷좌석 버클 조회 메서드(ITM_HSCANService)와 벨트 관련 계기판
+# 콜백(INavigationClusterListener$Stub 안의 TRANSACTION_*)이 있는지 PC에서 odex를 풀어 직접 가린다. HSCAN이 든
+# com.hkmc.ext.hcan.odex(HMG-API Hub의 HCAN_JAR)는 이름으로 고르고, 그 밖에는 /system/framework의 odex 중 두 클래스의 타입 이름이 든
+# 것을 busybox grep으로 골라 그대로 복사한다(그 클래스를 쓰기만 하는 파일도 걸림, 무엇이 들었는지는 found.txt). 순정 바이너리라 공개하지
+# 않는 framework/에 둔다. 읽기만 하고 진단 버튼을 누를 때 한 번만 돈다(odex마다 grep 두 번). $1 폴더, $2 busybox(없으면 빈 값)
+#   *.odex            고른 odex 사본
+#   found.txt         고른 odex마다 그 까닭(이름, 든 타입 이름)
+#   framework-ls.txt  /system/framework의 이름·크기(ls -l, 복사하지 않은 것도)
+#   README.txt        순정 바이너리이므로 공개하지 말라는 안내
+#   no-grep.txt       busybox grep이 없어 hcan만 복사했다는 것, failed.txt 복사하지 못한 파일(덜 쓴 사본은 지움)
+DECL_TYPES='Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService; Lcom/hkmc/cluster/INavigationClusterListener$Stub;'
+diag_decl() {
+  if ! mkdir -p $1; then log "진단 기록: framework/ 폴더를 만들지 못해 순정 인터페이스 선언을 모으지 못함"; return 0; fi
+  echo "순정 내비 파일(framework odex)의 사본입니다. 공개 이슈나 저장소에 올리지 마세요(#126). 진단 기록을 올릴 때는 이 framework 폴더를 빼 주세요." > $1/README.txt
+  ls -l $ROOT/system/framework > $1/framework-ls.txt 2>&1
+  _gok=
+  if [ -n "$2" ] && echo a | $2 grep -q -F a 2>/dev/null; then _gok=1; fi
+  _n=0; _bad=0
+  for _f in $ROOT/system/framework/*.odex; do
+    [ -f "$_f" ] || continue
+    _why=
+    if [ "${_f##*/}" = com.hkmc.ext.hcan.odex ]; then _why=" 이름(HSCAN)"; fi
+    if [ -n "$_gok" ]; then
+      for _c in $DECL_TYPES; do
+        if $2 grep -q -F "$_c" "$_f" 2>/dev/null; then _why="$_why $_c"; fi
+      done
+    fi
+    [ -n "$_why" ] || continue
+    echo "${_f#$ROOT}:$_why" >> $1/found.txt
+    if cp "$_f" $1/ 2>/dev/null; then
+      _n=$((_n+1))
+    else
+      rm -f "$1/${_f##*/}"
+      echo "${_f#$ROOT}" >> $1/failed.txt
+      _bad=$((_bad+1))
+    fi
+  done
+  if [ -z "$_gok" ]; then
+    echo "busybox grep이 없어 타입 이름으로 고르지 못함: com.hkmc.ext.hcan.odex만 복사(INavigationClusterListener가 든 파일은 framework-ls.txt를 보고 정함)" > $1/no-grep.txt
+    log "진단 기록: busybox grep이 없어 framework odex는 com.hkmc.ext.hcan.odex만 모음(framework/no-grep.txt)"
+  fi
+  if [ $_bad -gt 0 ]; then log "진단 기록: framework odex ${_bad}개를 복사하지 못함(framework/failed.txt)"; fi
+  log "진단 기록: 순정 인터페이스 선언을 볼 framework odex ${_n}개를 모음(framework/)"
 }
 # busybox $2(md5sum·sha256sum)로 센 값만(파일 이름 없이). 못 세면 빈 값
 dsum() { _s=$($1 $2 < $3 2>/dev/null); echo "${_s%% *}"; }
@@ -373,6 +602,7 @@ collect_text() (
 )
 collect() {
   mkdir -p "$_d/logs" || return 1
+  lcat_take $work
   _bb=$(diag_bb)
   {
     echo "time: $(date '+%Y-%m-%d %H:%M:%S')"
@@ -405,6 +635,9 @@ collect() {
   fi
   diag_dongle $_d/dongle "$_bb"
   diag_iap2 $_d/iap2
+  [ ! -d $_d/iap2 ] || diag_logcat $_d/iap2 $work
+  diag_micom $_d/micom-dumpsys.txt
+  diag_decl $_d/framework "$_bb"
   if [ -x $HMGAPID ] && [ -d $HMGDATA ] && $HMGAPID ping >/dev/null 2>&1; then
     $HMGAPID engine status > $_d/hmgapi-status.txt 2>&1
     $HMGAPID engine report > $_d/car-report.txt 2>&1 || missing "Car Report 생성 실패 (car-report.txt)" || return 1

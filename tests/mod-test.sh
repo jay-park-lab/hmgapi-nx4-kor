@@ -189,13 +189,35 @@ check "hooks 소스(#96, PR #98 리뷰 2·3·5): KorTbt가 모드 끔·비켜 �
 if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/trapbar
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/trapbar $(find $B/tests/tools/trapbar -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/dipo/PhoneBarOut.java > $T/trapbar.err 2>&1
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/dipo/PhoneBarOut.java $HK/RearBelt.java $HK/BeltLog.java > $T/trapbar.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/trapbar io.github.jayparklab.nx4kor.hook.TrapBarTest > $T/trapbar.out 2>&1
   check "TrapBar(#96, 곧 회전 게이지) $(grep -c '^ok ' $T/trapbar.out)개: 순정 내비의 단속 정보 프레임 두 판에 훅, kor_tbt를 끄면 아무것도 안 함, 폰 안내 중 막대 칸만 폰 막대(카메라 칸 그대로), 200ms 간격, NONE·3분 끊김·폰 안내 끝이면 순정 막대, 끼어든 순정 호출, 로그 30줄, 모드를 끄면 순정 그대로·방송은 NONE, 처음 방송·처음 순정 호출 한 줄씩, DiPO PhoneBarOut과 이름·값·간격이 같고 방송 이름으로 끝에서 끝까지 닿음" \
     'tail -n 1 $T/trapbar.out | grep -qx ok && ! grep -q "^FAIL" $T/trapbar.out' || cat $T/trapbar.err $T/trapbar.out
 else
   echo "skip TrapBar 테스트(javac 없음)"
 fi
+# #126(2026-12-03 사용자 요청): 뒷좌석 벨트 버클·SBR 매트를 조회할 때 로그를 남긴다. 판단(BeltLog)은 PC에서 javac로 돌리고,
+# 훅(RearBelt)은 읽기만 하는지와 거는 자리를 소스로 본다(컴파일은 아래 hooks.jar 빌드·NearFitTest가 android.jar로 함)
+if command -v javac >/dev/null 2>&1; then
+  mkdir -p $T/belt
+  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/belt $HK/BeltLog.java $B/tests/tools/BeltLogTest.java > $T/belt.err 2>&1
+  java -cp $T/belt io.github.jayparklab.nx4kor.hook.BeltLogTest > $T/belt.out 2>&1
+  check "BeltLog(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/belt.out)개: Tilepad의 뒷좌석 버클 3개·SBR 매트 2개 조회와 rear·belt가 든 get/is 이름만 훅(앞좌석·문·set·콜백은 아님), 줄은 처음 조회·값이 바뀔 때·같으면 1분에 한 번(그사이 조회 수), 프로세스마다 200줄·메서드-호출자 64쌍까지" \
+    'tail -n 1 $T/belt.out | grep -qx ok && ! grep -q "^FAIL" $T/belt.out' || cat $T/belt.err $T/belt.out
+  # RearBelt를 TrapBar 테스트 틀(HMG-API·안드로이드 가짜, Binder·Parcel·Process 더함)과 AIDL 모양의 가짜 HSCAN(tests/tools/rearbelt/fakehscan)으로
+  # 돌린다. Nx4KorHooks.zygoteInit·appLoaded로 들어가(NX4의 HSCAN은 boot classpath 밖 공유 라이브러리라 가짜 Points가 그 앱의 클래스로더에만
+  # 클래스를 줌, PR #129 리뷰 1) 서비스 쪽(Stub.onTransact)과 부르는 쪽(Stub$Proxy) 호출을 훅이 걸린 순정처럼 부른다
+  mkdir -p $T/rearbelt
+  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/rearbelt $(find $B/tests/tools/trapbar/stubs $B/tests/tools/rearbelt -name '*.java') \
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java > $T/rearbelt.err 2>&1
+  java -Dfile.encoding=UTF-8 -cp $T/rearbelt io.github.jayparklab.nx4kor.hook.RearBeltTest > $T/rearbelt.out 2>&1
+  check "RearBelt(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/rearbelt.out)개: zygote의 boot 클래스로더로 못 찾으면 까닭을 적은 한 줄(지점 없음·클래스 없음), HSCAN 라이브러리가 있는 앱에서만 프로세스마다 한 번 찾아 걸고(없는 앱은 줄 없음, boot에 있으면 zygote에서 한 번), 뒷좌석 조회가 없으면 한 줄만(있는 벨트 이름), 있으면 onTransact와 Proxy의 뒷좌석 5개에만 훅, 같은 바인더 스레드의 중첩 호출은 바깥 조회를 건드리지 않음, 서비스 쪽은 부른 pid·uid와 응답에서 읽은 값(응답 위치·내용 그대로, 예외 머리면 null), 부르는 쪽은 순정 결과 그대로 숫자로, 같은 값 1분에 한 줄, HMG-API 앱에서 모드를 끄면 기록 없음" \
+    'tail -n 1 $T/rearbelt.out | grep -qx ok && ! grep -q "^FAIL" $T/rearbelt.out' || cat $T/rearbelt.err $T/rearbelt.out
+else
+  echo "skip BeltLog·RearBelt 테스트(javac 없음)"
+fi
+check "hooks 소스(#126): 진입 클래스가 zygoteInit와 appLoaded(kor_tbt와 상관없이 맨 앞)에서 RearBelt를 검(못 걸면 한 줄), RearBelt는 읽기만(setResult·setThrowable·인자 대입 없음, 응답 위치를 되돌림), 순정 HSCAN(framework.hscan_service)을 boot 클래스로더와 앱 클래스로더로 찾아 Stub.onTransact와 Stub.Proxy에 이름으로 검" \
+  'grep -q "public void zygoteInit(ModContext mod)" $HK/Nx4KorHooks.java && grep -q "RearBelt.zygote(mod);" $HK/Nx4KorHooks.java && grep -A2 "public void appLoaded(ModContext mod, LoadedApp app)" $HK/Nx4KorHooks.java | grep -q "RearBelt.app(mod, app);" && ! grep -qE "setResult|setThrowable|args\[[0-9]+\] *=[^=]" $HK/RearBelt.java && grep -q "r.setDataPosition(end);" $HK/RearBelt.java && grep -q "\"onTransact\", int.class, Parcel.class, Parcel.class, int.class, serverHook()" $HK/RearBelt.java && grep -q "Stub.Proxy\", false, cl)" $HK/RearBelt.java && grep -q "POINT = \"framework.hscan_service\"" $HK/RearBelt.java && grep -q "Points.cls(null, POINT)" $HK/RearBelt.java && grep -q "Points.cls(app.classLoader, POINT)" $HK/RearBelt.java'
 check "lib.sh: 모드 id·HMG-API 최소 판이 mod.json과 같음, 공식 무선 모드 최소 판, env.sh의 NX4_MOD_ID도 같음, 앱 Report의 최소 판도 같음" \
   'grep -q "^MOD_ID=\${NX4_MOD_ID:-nx4-kor}$" $PKG/svc/lib.sh && grep -q "^HMG_MIN=1.1.0$" $PKG/svc/lib.sh && grep -q "^WM_ID=wireless-carplay-aa$" $PKG/svc/lib.sh && grep -q "^WM_MIN=2.2.0$" $PKG/svc/lib.sh && grep -q "^NX4_MOD_ID=nx4-kor$" $PKG/svc/env.sh && grep -q "MIN_HMGAPI = \"1.1.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java && grep -q "MIN_WIRELESS = \"2.2.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java'
 check "launch 서비스 이름 = 앱이 부르는 이름" 'grep -q "\"service-start\", \"launch\"" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java'
@@ -778,6 +800,22 @@ mkdir -p $R/system/app $R/system/etc
 printf 'iap2session\000lane\n' > $R/system/lib/libiap2session.so
 printf 'dex\000Iap2InitInformationMsg\n' > $R/system/app/Iap2ServerApp.odex; echo settings > $R/system/app/Settings.apk
 echo carplay > $R/system/etc/carplay_conf.xml
+# #126 B: HSCAN이 든 com.hkmc.ext.hcan.odex(이름으로 고름), 계기판 리스너 Stub의 타입 이름이 든 automotive.odex(grep으로 고름),
+# 비슷하지만 다른 타입 이름만 든 framework.odex와 jar(고르지 않음)
+mkdir -p $R/system/framework
+printf 'dex\000Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService;\000' > $R/system/framework/com.hkmc.ext.hcan.odex
+printf 'dex\000Lcom/hkmc/cluster/INavigationClusterListener$Stub;\000' > $R/system/framework/automotive.odex
+printf 'dex\000Lcom/hkmc/cluster/INavigationClusterListener;\000Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService$Stub;\000' > $R/system/framework/framework.odex
+echo jar > $R/system/framework/automotive.jar
+# #126 A: 순정 차량 서비스 덤프(dumpsys). "이름: 숫자" 꼴만 남고 글자 값(VIN 꼴)·전화번호 꼴·기호가 든 이름은 빠져야 한다.
+# 탭으로 들여 쓴 줄도 남고(PR #129 리뷰 7), 10진 10자리·16진 9자리 이상인 값(IMEI·전화번호·MAC 꼴)은 빠지되 9자리·8자리는 남는다(리뷰 8).
+# bcm은 서비스가 없고, datc는 두 줄을 낸 뒤 37초 멈춘다(NX4_DSYS_WAIT=1초 뒤 죽이고 받은 데까지 거름, 리뷰 9)
+mkdir -p $T/ddumps
+printf '%s\n' 'USM' '  ASSISTANCE_WARNINGVOLUME : 2' 'mRearBelt[0]=1' 'SeatBeltReminder = 0x1F' 'VIN : KMHVINX12345' 'phone=010-1234-5678' 'Odo/km: 1234' 'imei: 356938035643809' 'phoneNumber = 01012345678' 'btAddr = 0x001122334455' 'odoMeter: 123456789' 'flags = 0xFFFFFFFF' > $T/ddumps/com.hkmc.micom.usm
+printf '\tseatBelt[2]: 0\n' >> $T/ddumps/com.hkmc.micom.usm
+echo "Can't find service: com.hkmc.micom.bcm" > $T/ddumps/com.hkmc.micom.bcm
+printf 'DATC\nTEMP: 22\n' > $T/ddumps/com.hkmc.micom.datc; echo 37 > $T/ddumps/com.hkmc.micom.datc.sleep
+printf 'HEV\nSOC: 55\n' > $T/ddumps/com.hkmc.micom.hev
 cp $T/bin/bb $R/system/bin/busybox
 echo aplog > $R/data/nx4-kor/logs/ap.log; echo svclog > $HD/logs/nx4-kor/ap.log; echo hmgapi-install > $HD/install.log; mkdir -p $HD/logs/hmgapi; echo hmgapiwifi > $HD/logs/hmgapi/wifi.log; echo hmgapilog > $HD/logs/hmgapi/log.log; echo hmgapilog1 > $HD/logs/hmgapi/log.log.1
 echo mapcar > $R/data/local/tmp/nx4-kor/map-car.txt; echo status > $R/data/local/tmp/nx4-kor-status.txt
@@ -843,6 +881,14 @@ printf '%s\n' "<6>[   30.1] usb 1-1: new high-speed USB device number 2 using eh
   '<5>[   38.0] type=1400 audit(1795680663.510:42): avc: denied { module_load } for pid=245 comm="hmgapid" scontext=u:r:init:s0 tcontext=u:object_r:system_file:s0 tclass=system' \
   '<5>[   38.1] type=1400 audit(1795680663.520:43): avc: denied { read } for pid=777 comm="com.example.app" laddr=00:e0:4c:aa:bb:cc tclass=file' \
   "$KOOPS1" "$KOOPS2" "$KOOPS3" "$KOOPS4" "<4>[   40.4] oops frame with MAC phl_x 00:e0:4c:12:34:56 dropped" "<6>[   41.0] mmc0: unrelated card line" > $T/ddmesg
+# 순정 iAP2 로그(#90, logcat -d): iAP2·길안내·차선 줄만 iap2/logcat-iap2.txt에 남고, 다른 앱 줄은 빠지고, 일련번호·MAC 꼴이 든 iAP2 줄은
+# 시각·태그만 남아야 한다(16진 패킷 덤프에 5204가 들면 그렇다고). 차의 logcat처럼 버퍼마다 머리줄(--------- beginning of …)이 있다(PR #129 리뷰 2·4)
+LC_RG='12-03 09:26:01.400  1146  1160 D Iap2Service: Iap2SvcStartRouteGuidanceUpdate componentName[0] RouteGuidanceComponent0'
+LC_CMD='12-03 09:26:01.500   900   910 D libiap2session: iAP2ControlSessionHandler 3 sessionType 1 cmd 0x5204'
+LC_LANE='12-03 09:26:01.600   900   910 D CarPlay: LaneGuidanceInformation index 1 lanes 3'
+printf '%s\n' '--------- beginning of /dev/log/main' "$LC_RG" "$LC_CMD" "$LC_LANE" '12-03 09:26:02.000   500   510 I ActivityManager: Start proc com.example.app' \
+  '--------- beginning of /dev/log/system' '12-03 09:26:03.000   900   910 D Iap2Identification: SerialNumber SERIALX' \
+  '12-03 09:26:04.000   900   910 D iAP2Bt: peer 00:11:22:33:44:55 connected' '12-03 09:26:05.000   900   910 D libiap2session: iAP2 rx 40400012520400a1b2c3d4e5f6' > $T/dlogcat
 collect_usb() {
   mkdir -p "$R/data/data/io.github.jayparklab.nx4kor/files" "$HD/public" "$R/proc"
   echo 123 > "$R/data/data/io.github.jayparklab.nx4kor/files/diag.req"
@@ -854,7 +900,9 @@ collect_usb() {
 # 이 회는 진단 기록만 본다. backup이 있어 설치기가 2.0.x 되돌리기 길을 타지 않게 legacy-2.0을 치워(가드에서 아무것도 바꾸지 않고 멈춤)
 # 진단 기록에 백업 폴더가 들어가지 않는지만 본다(PR #52 리뷰 10). 끝나면 backup을 지운다
 rm -rf $K/diag; legoff
-TSX="NX4_DMESG=$T/ddmesg"; collect_usb; TSX=
+_dt0=$(date +%s)
+TSX="NX4_DMESG=$T/ddmesg NX4_LOGCAT=$T/dlogcat NX4_DUMPSYS=$T/ddumps NX4_DSYS_WAIT=1"; collect_usb; TSX=
+_dt=$(( $(date +%s) - _dt0 ))
 check "관리 앱 진단 수집: 순정 기능(pm list features), /system/etc/permissions 목록, onebin마다 featurexml.cfg 사본" \
   'grep -qx "feature:com.hkmc.software.wifi.module" $(dg)/features.txt && grep -q "com.hkmc.software.wifi.module.xml" $(dg)/permissions-ls.txt && grep -q "wifihotspot.xml" $(dg)/featurexml-nx4hev_kr.cfg' || ls $(dg)
 rm -f $T/features
@@ -862,7 +910,15 @@ CORE5=$(md5sum < $R/system/lib/libCarPlayCore.so | cut -d" " -f1)
 check "관리 앱 진단 수집: NX4/diag/<시각>/에 /system/lib 아래 모든 파일(하위 폴더·링크 포함)의 md5와 경로, ls -lR" \
   '[ "$(ls $K/diag | wc -l)" -eq 1 ] && grep -q "^$CORE5  .*/system/lib/libCarPlayCore.so$" $(dg)/system-lib-md5.txt && grep -q "^$CORE5  .*/system/lib/liblink.so$" $(dg)/system-lib-md5.txt && grep -q "  .*/system/lib/hw/gralloc.so$" $(dg)/system-lib-md5.txt && [ "$(wc -l < $(dg)/system-lib-md5.txt)" -eq 5 ] && grep -q "liblink.so -> libCarPlayCore.so" $(dg)/system-lib-ls.txt' || cat $(dg)/system-lib-md5.txt
 check "관리 앱 진단 수집(#90): 이름에 iap2가 든 순정 라이브러리·앱(libiap2session.so, Iap2ServerApp.odex)만 iap2/에 그대로 복사, 공개하지 말라는 README.txt, iap2·carplay 파일 목록(files.txt)" \
-  'cmp -s $R/system/lib/libiap2session.so $(dg)/iap2/libiap2session.so && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/iap2/Iap2ServerApp.odex && [ "$(ls $(dg)/iap2 | wc -l)" -eq 4 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $(dg)/iap2/README.txt && grep -qx /system/lib/libiap2session.so $(dg)/iap2/files.txt && grep -qx /system/app/Iap2ServerApp.odex $(dg)/iap2/files.txt && grep -qx /system/lib/libCarPlayCore.so $(dg)/iap2/files.txt && grep -qx /system/etc/carplay_conf.xml $(dg)/iap2/files.txt && ! grep -q Settings.apk $(dg)/iap2/files.txt && [ ! -f $(dg)/iap2/none.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "iAP2 라이브러리·앱 2개를 모음(iap2/)" $T/diag.log' || { ls -la $(dg)/iap2; cat $(dg)/iap2/files.txt; }
+  'cmp -s $R/system/lib/libiap2session.so $(dg)/iap2/libiap2session.so && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/iap2/Iap2ServerApp.odex && [ "$(ls $(dg)/iap2 | wc -l)" -eq 5 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $(dg)/iap2/README.txt && grep -qx /system/lib/libiap2session.so $(dg)/iap2/files.txt && grep -qx /system/app/Iap2ServerApp.odex $(dg)/iap2/files.txt && grep -qx /system/lib/libCarPlayCore.so $(dg)/iap2/files.txt && grep -qx /system/etc/carplay_conf.xml $(dg)/iap2/files.txt && ! grep -q Settings.apk $(dg)/iap2/files.txt && [ ! -f $(dg)/iap2/none.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "iAP2 라이브러리·앱 2개를 모음(iap2/)" $T/diag.log' || { ls -la $(dg)/iap2; cat $(dg)/iap2/files.txt; }
+check "관리 앱 진단 수집(#90): 순정 iAP2 로그(logcat)의 iAP2·길안내·차선 줄만 iap2/logcat-iap2.txt에, 다른 앱 줄은 뺌, 일련번호·MAC 꼴이 든 iAP2 줄은 시각·태그만(5204가 들면 그렇다고), 버퍼 머리줄은 세지 않고 전체·남긴·내용을 뺀 줄 수와 첫·끝 줄의 날짜·시각, 거르지 않은 logcat은 USB에 남기지 않음" \
+  'LG=$(dg)/iap2/logcat-iap2.txt; grep -Fxq "$LC_RG" $LG && grep -Fxq "$LC_CMD" $LG && grep -Fxq "$LC_LANE" $LG && [ "$(grep -vc "^#" $LG)" = 6 ] && ! grep -q -e ActivityManager -e SERIALX -e 00:11:22 -e a1b2c3 -e beginning $LG && grep -Fxq "12-03 09:26:03.000   900   910 D Iap2Identification: (일련번호·MAC 꼴이 있어 내용을 뺌)" $LG && grep -Fxq "12-03 09:26:04.000   900   910 D iAP2Bt: (일련번호·MAC 꼴이 있어 내용을 뺌)" $LG && grep -Fxq "12-03 09:26:05.000   900   910 D libiap2session: (일련번호·MAC 꼴이 있어 내용을 뺌, 5204가 듦)" $LG && grep -qx "# 전체 7줄 중 6줄(그중 일련번호·MAC 꼴이라 내용을 뺀 줄 3)" $LG && grep -qx "# 첫 줄 시각: 12-03 09:26:01.400" $LG && grep -qx "# 끝 줄 시각: 12-03 09:26:05.000" $LG && ! grep -rq "Start proc com.example.app" $(dg) && grep -q "순정 iAP2 로그를 모음(iap2/logcat-iap2.txt)" $T/diag.log' || cat $(dg)/iap2/logcat-iap2.txt
+check "관리 앱 진단 수집(#126 A): 순정 차량 서비스 4개(com.hkmc.micom.usm·bcm·datc·hev)의 dumpsys에서 \"이름: 숫자\" 꼴의 줄만 micom-dumpsys.txt에(배열 이름·16진·탭 들여쓰기 포함), 글자 값·전화번호 꼴·기호가 든 이름은 뺌, 10진 10자리·16진 9자리 이상인 값은 빼고 그 줄 수를 적음(9·8자리는 남김), 서비스가 없으면 그렇다고 적음" \
+  'MD=$(dg)/micom-dumpsys.txt; grep -qx "== com.hkmc.micom.usm: 전체 13줄 중 숫자 줄 6, 긴 숫자 값 3줄은 뺌" $MD && grep -Fxq "ASSISTANCE_WARNINGVOLUME : 2" $MD && grep -Fxq "mRearBelt[0]=1" $MD && grep -Fxq "SeatBeltReminder = 0x1F" $MD && grep -Fxq "seatBelt[2]: 0" $MD && grep -Fxq "odoMeter: 123456789" $MD && grep -Fxq "flags = 0xFFFFFFFF" $MD && ! grep -q -e VINX -e 010-1234 -e Odo -e 356938 -e 01012345678 -e 0x0011 $MD && grep -q "^== com.hkmc.micom.bcm: 서비스가 없음" $MD && grep -qx "== com.hkmc.micom.hev: 전체 2줄 중 숫자 줄 1" $MD && grep -qx "SOC: 55" $MD && grep -q "순정 차량 서비스 4개의 숫자 줄을 모음(micom-dumpsys.txt)" $T/diag.log' || cat $(dg)/micom-dumpsys.txt
+check "관리 앱 진단 수집(#126 A, PR #129 리뷰 9): 끝나지 않는 dumpsys는 NX4_DSYS_WAIT초(차에서 10초)만 기다리고 죽인 뒤 받은 데까지 거름(진단 전체가 37초를 기다리지 않음, 멈춘 프로세스가 남지 않음), 시간 안에 끝나지 않았다고 적음" \
+  'MD=$(dg)/micom-dumpsys.txt; [ "$(cat $T/ts.rc)" = 0 ] && [ $_dt -lt 30 ] && grep -qx "== com.hkmc.micom.datc: 1초 안에 끝나지 않아 기다리지 않음. 받은 2줄 중 숫자 줄 1" $MD && grep -qx "TEMP: 22" $MD && [ "$(grep -vc -e "^#" -e "^==" $MD)" = 8 ] && grep -q "순정 차량 서비스 덤프 1개가 1초 안에 끝나지 않아 기다리지 않음" $T/diag.log && ! ps -A -o args= 2>/dev/null | grep -qx "sleep 37"' || { echo "걸린 시간 ${_dt}초"; cat $(dg)/micom-dumpsys.txt; }
+check "관리 앱 진단 수집(#126 B): HSCAN이 든 com.hkmc.ext.hcan.odex와 계기판 리스너 Stub의 타입 이름이 든 framework odex만 framework/에 그대로 복사(다른 타입 이름만 든 framework.odex와 jar는 뺌), 공개하지 말라는 README.txt, 고른 까닭(found.txt), /system/framework 목록" \
+  'FW=$(dg)/framework; cmp -s $R/system/framework/com.hkmc.ext.hcan.odex $FW/com.hkmc.ext.hcan.odex && cmp -s $R/system/framework/automotive.odex $FW/automotive.odex && [ ! -e $FW/framework.odex ] && [ ! -e $FW/automotive.jar ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $FW/README.txt && grep -Fxq "/system/framework/com.hkmc.ext.hcan.odex: 이름(HSCAN) Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService;" $FW/found.txt && grep -Fxq "/system/framework/automotive.odex: Lcom/hkmc/cluster/INavigationClusterListener\$Stub;" $FW/found.txt && [ "$(wc -l < $FW/found.txt)" -eq 2 ] && grep -q framework.odex $FW/framework-ls.txt && [ ! -f $FW/no-grep.txt ] && [ ! -f $FW/failed.txt ] && grep -q "framework odex 2개를 모음(framework/)" $T/diag.log' || { ls -la $(dg)/framework; cat $(dg)/framework/found.txt; }
 check "관리 앱 진단 수집: info.txt(판·공식 무선 모드 판·getprop·내비 busybox 유무·wifi_ap_on), HMG-API 상태·Car Report 복사, 이 모드와 HMG-API 기록(설치·Wi-Fi 지기·log.log와 넘긴 .1)" \
   'grep -qx "installed_mod: $V" $(dg)/info.txt && grep -qx "usb_mod: $V" $(dg)/info.txt && grep -qx "installed_wireless: $WV" $(dg)/info.txt && grep -qx "usb_wireless: $WV" $(dg)/info.txt && grep -q "^ro.build.product: NX4.KOR" $(dg)/info.txt && grep -qx "system_busybox: yes" $(dg)/info.txt && grep -qx "md5_busybox: $R/system/bin/busybox" $(dg)/info.txt && grep -qx "wifi_ap_on: 1" $(dg)/info.txt && grep -qx "hmgapid engine status" $T/calls && [ -f $(dg)/hmgapi-status.txt ] && grep -q "^saved: " $(dg)/car-report.txt && [ -f $(dg)/car-report-test.json ] && [ -f $(dg)/car-report-test.md ] && grep -qx aplog $(dg)/logs/ap.log && grep -qx svclog $(dg)/logs/service/ap.log && grep -qx hmgapi-install $(dg)/logs/hmgapi-install.log && grep -qx hmgapiwifi $(dg)/logs/hmgapi-wifi.log && grep -qx hmgapilog $(dg)/logs/hmgapi-log.log && grep -qx hmgapilog1 $(dg)/logs/hmgapi-log.log.1 && grep -qx mapcar $(dg)/logs/map-car.txt && grep -qx status $(dg)/logs/nx4-kor-status.txt && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || cat $(dg)/info.txt
 check "관리 앱 진단 수집: 비밀번호가 든 파일(softap.conf, 백업 폴더)은 넣지 않음(이 회는 설치기가 아무것도 바꾸지 않음)" '! grep -rq SECRETPW $K/diag && ! engcalls'
@@ -890,6 +946,17 @@ check "  init과 이름공간이 다른 프로세스 목록(링크를 못 읽으
 # 셸이 파일을 못 열 때의 문구(self·12345·1532·1600에는 attr/current가 없음)가 mount.txt에 섞이지 않음(PR #84 리뷰 5)
 check "  파일을 못 연 셸 문구(attr/current·comm·stat)가 mount.txt에 섞이지 않음(PR #84 리뷰 5)" \
   '! grep -qE "attr/current|/comm|/stat|line [0-9]+:|cannot open" $DG/mount.txt' || cat $DG/mount.txt
+# 같은 부팅의 다음 진단(PR #129 리뷰 11): 위 회에서 멈춘 datc는 덤프하지 않고 건너뛰었다고 적는다(dumpsys를 죽여도 서비스 쪽 dump()
+# 바인더 스레드는 남으므로 누를 때마다 하나씩 묶이지 않게). 다른 서비스와 나머지 진단은 그대로 모은다. 지난 부팅 줄(usm)은 보지 않고,
+# 이번에 새로 멈춘 hev를 적을 때 이번 부팅 줄만 남긴다. 끝나면 적어 둔 파일과 멈춤 픽스처를 지운다(뒤 회에 영향 없게)
+_st=$R/data/nx4-kor/diag-dumpsys-stuck; _st1=$(cat $_st 2>/dev/null)
+echo "old-boot-id com.hkmc.micom.usm" >> $_st; echo 38 > $T/ddumps/com.hkmc.micom.hev.sleep
+rm -rf $K/diag; _dt0=$(date +%s)
+TSX="NX4_DMESG=$T/ddmesg NX4_LOGCAT=$T/dlogcat NX4_DUMPSYS=$T/ddumps NX4_DSYS_WAIT=1"; collect_usb; TSX=
+_dt=$(( $(date +%s) - _dt0 ))
+check "관리 앱 진단 수집(#126 A, PR #129 리뷰 11): 끝나지 않은 서비스는 부팅 id와 함께 적어 두고, 같은 부팅의 다음 진단에서는 그 서비스만 덤프하지 않음(건너뛰었다고 적음), 다른 서비스와 나머지 진단(iap2·framework)은 그대로 모음, 지난 부팅 줄은 보지 않고 새로 적을 때 뺌" \
+  'MD=$(dg)/micom-dumpsys.txt; [ "$_st1" = "test-boot-id com.hkmc.micom.datc" ] && [ "$(cat $T/ts.rc)" = 0 ] && [ $_dt -lt 30 ] && grep -qx "== com.hkmc.micom.datc: 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀(서비스 쪽 dump()가 아직 묶여 있을 수 있음, 재부팅 뒤 다시 모음)" $MD && ! grep -qx "TEMP: 22" $MD && grep -qx "== com.hkmc.micom.usm: 전체 13줄 중 숫자 줄 6, 긴 숫자 값 3줄은 뺌" $MD && grep -qx "== com.hkmc.micom.hev: 1초 안에 끝나지 않아 기다리지 않음. 받은 2줄 중 숫자 줄 1" $MD && [ "$(wc -l < $_st)" -eq 2 ] && grep -qx "test-boot-id com.hkmc.micom.datc" $_st && grep -qx "test-boot-id com.hkmc.micom.hev" $_st && ! grep -q old-boot-id $_st && grep -q "순정 차량 서비스 1개는 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀" $T/diag.log && [ -f $(dg)/framework/found.txt ] && [ -f $(dg)/iap2/logcat-iap2.txt ] && ! ps -A -o args= 2>/dev/null | grep -qx -e "sleep 37" -e "sleep 38"' || { echo "걸린 시간 ${_dt}초, 처음 적힌 줄: $_st1"; cat $(dg)/micom-dumpsys.txt; cat $_st; }
+rm -f $_st $T/ddumps/com.hkmc.micom.datc.sleep $T/ddumps/com.hkmc.micom.hev.sleep
 # 차의 툴박스 ls처럼 링크 대상을 못 읽으면 아무것도 찍지 않는 경우(거절, PR #84 리뷰 3): 999의 이름공간 링크만 그렇게 흉내 낸다
 printf '#!/bin/sh\nfor a; do case "$a" in */proc/999/ns/mnt) exit 1 ;; esac; done\nexec /bin/ls "$@"\n' > $T/bin/ls; chmod +x $T/bin/ls
 rm -rf $K/diag; TSX="NX4_DMESG=$T/ddmesg"; collect_usb; TSX=; rm -f $T/bin/ls; DG=$(dg)/dongle
@@ -944,6 +1011,8 @@ check "관리 앱 진단 수집(#90): 이름에 iap2가 든 라이브러리·앱
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "apk·odex가 없음" $(dg)/iap2/none.txt && [ -f $(dg)/iap2/README.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "이름에 iap2가 든 순정 라이브러리·앱이 없음(iap2/none.txt)" $T/diag.log'
 check "관리 앱 진단 수집(동글 준비): busybox가 없어도 커널 설정(config.gz)은 복사하고, md5·문자열이 빠졌다고 적음" \
   'cmp -s $R/proc/config.gz $(dg)/dongle/config.gz && [ ! -f $(dg)/dongle/config.txt ] && grep -q "busybox가 없음" $(dg)/dongle/config-sum.txt && grep -q "busybox가 없어" $(dg)/dongle/system-wifi-md5.txt && grep -q "0bda:b812" $(dg)/dongle/usb.txt'
+check "관리 앱 진단 수집(#126): busybox grep이 없으면 framework/에 com.hkmc.ext.hcan.odex만 복사하고 그렇다고 적음(no-grep.txt), 덤프가 없으면 비었다고 적음" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && cmp -s $R/system/framework/com.hkmc.ext.hcan.odex $(dg)/framework/com.hkmc.ext.hcan.odex && [ ! -e $(dg)/framework/automotive.odex ] && grep -q "busybox grep이 없어" $(dg)/framework/no-grep.txt && grep -q "com.hkmc.ext.hcan.odex만 모음(framework/no-grep.txt)" $T/diag.log && grep -qx "== com.hkmc.micom.usm: 덤프가 비어 있음" $(dg)/micom-dumpsys.txt' || ls -la $(dg)/framework
 # PR #95 리뷰 4·6: 도중에 실패한 iAP2 라이브러리 복사(USB가 꽉 찬 때 등)는 덜 쓴 사본을 지우고 failed.txt와 기록에 남김.
 # 이 회만 가짜 cp가 libIAP2bad.so(대문자 이름) 복사에서 사본을 반쯤 쓰고 실패한다. 다른 복사는 진짜 cp로 넘긴다
 echo bad > $R/system/lib/libIAP2bad.so
@@ -2437,6 +2506,11 @@ _ub=$(LC_ALL=C grep -n '\$[A-Za-z_][A-Za-z0-9_]*[^ -~]' $_shf < /dev/null)
 _shn=$(echo "$_shf" | grep -c .)
 check "  셸 파일(git이 아는 것 모두, ${_shn}개)에 \$VAR 바로 뒤 한글이 없음(맥 sh가 UTF-8 로캘에서 이름으로 읽어 멈춤, #104)" \
   '[ -z "$_ub" ] && echo "$_shf" | grep -q "/usb/troubleShooter$" && echo "$_shf" | grep -q "/tests/qemu/nx4init$" && echo "$_shf" | grep -q "/drivers/lib.sh$"' || echo "$_ub"
+# 차의 셸(Android 4.4 mksh)에는 printf가 없다(mod/bin/status.sh 머리말). 차에서 도는 스크립트는 busybox의 printf(lib.sh의 $BB printf)만
+# 쓰고 맨 printf를 쓰지 않는다(PR #129 리뷰 7: diag.sh가 $(printf '\t')로 탭을 만들어 차에서 탭이 빠짐). 주석 줄과 awk의 sprintf는 뺀다
+_pf=$(LC_ALL=C grep -nE '(^|[^A-Za-z0-9_])printf([^A-Za-z0-9_]|$)' $B/mod/bin/*.sh $B/mod/scripts/*.sh $B/mod/svc/*.sh $B/usb/troubleShooter < /dev/null | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' | grep -vE '\$\{?(BB|_bb)\}? printf')
+check "  차에서 도는 셸 스크립트(mod/bin·scripts·svc, usb/troubleShooter)에 맨 printf가 없음(차의 셸에 없어 busybox printf만 씀, PR #129 리뷰 7)" \
+  '[ -z "$_pf" ] && grep -q "\$BB printf" $B/mod/svc/lib.sh' || echo "$_pf"
 # case의 [a-f] 같은 범위는 UTF-8 로캘에서 대문자까지 받으므로(맥 sh) VID:PID 확인은 글자를 늘어놓는다(#104)
 check "  QEMU 테스트의 VID:PID 확인은 로캘에 기대는 범위([0-9a-f]) 없이 글자를 늘어놓음" \
   '! grep -q "\[0-9a-f\]" $B/scripts/qemu-dongle-test.sh && grep -q "\[0123456789abcdef\]" $B/scripts/qemu-dongle-test.sh'
@@ -2550,8 +2624,8 @@ PY'
     DD=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -t/ -k1 -V | tail -n 1)dexdump
     if [ -x "$DD" ]; then
       "$DD" $T/hooks.jar 2>/dev/null | sed -n "s/^ *Class descriptor *: '\(.*\)'$/\1/p" > $T/hooks.classes
-      check "  hooks.jar 덱스에는 우리 클래스만(HMG-API 런타임·iAP2 스텁 없음), 진입 클래스와 DiPO 부분, 동글 서비스의 AP 도구(ApTool)가 있음" \
-        '[ -s $T/hooks.classes ] && ! grep -v "^Lio/github/jayparklab/nx4kor/hook/" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Nx4KorHooks;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/KorTbt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/ApTool;" $T/hooks.classes' || cat $T/hooks.classes
+      check "  hooks.jar 덱스에는 우리 클래스만(HMG-API 런타임·iAP2 스텁 없음), 진입 클래스와 DiPO 부분, 동글 서비스의 AP 도구(ApTool), 뒷좌석 벨트 조회 기록(RearBelt·BeltLog, #126)이 있음" \
+        '[ -s $T/hooks.classes ] && ! grep -v "^Lio/github/jayparklab/nx4kor/hook/" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Nx4KorHooks;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/KorTbt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/ApTool;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/RearBelt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/BeltLog;" $T/hooks.classes' || cat $T/hooks.classes
     fi
     # KP 2.4.10에서 더해진 곧 회전 그림 판단(회전교차로 32, 각도 없는 진입 램프, 지하차도·고가)과 CpIcons를 PC에서 돌린다(PR #74 리뷰 6).
     # hooks/src를 build-hooks.sh와 같은 클래스 경로(android.jar, HMG-API 런타임·스텁, iAP2 스텁)로 컴파일한다
