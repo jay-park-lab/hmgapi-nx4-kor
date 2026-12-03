@@ -77,6 +77,11 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     String diagMsg;
     int diagBg, diagFg;
     /**
+     * 화면이 보이는 중(onResume~onPause). 진단 띠는 보일 때만 고친다: 가려진 동안(진단 화면이 앞에 있거나 지도로 나감) 1초마다 읽지
+     * 않고, 보이지 않은 결과를 "본 요청"으로 남기지 않는다. 돌아오면 onResume의 diagTick이 띠와 갱신을 다시 건다(PR #134 리뷰 6)
+     */
+    boolean resumed;
+    /**
      * 화면을 다시 그린 뒤(상태 파일이 새로 써짐) 버튼 위에 다시 올릴 마지막 안내 한 칸: [동글 켜기] 결과(PR #100 리뷰 6)와
      * [지금 재부팅]의 답(리뷰 9). 늦게 온 안내가 앞의 것을 바꾼다
      */
@@ -192,6 +197,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     /** 화면이 가려지면 읽기를 멈추고, 다시 보이면 이어서 */
     @Override
     protected void onPause() {
+        resumed = false;
         handler.removeCallbacks(this);
         super.onPause();
     }
@@ -199,6 +205,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     @Override
     protected void onResume() {
         super.onResume();
+        resumed = true;
         // 진단 화면을 닫고 돌아왔거나 진단이 도는 중에 관리 앱을 열면 진단 띠를 이어 그린다
         boolean diag = !watching && diagTick();
         if (watching || rbEl > 0 || dgEl > 0 || diag) {
@@ -222,7 +229,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             boolean more = false;
             if (rbEl > 0 && rebootTick()) more = true;
             if (dgEl > 0 && dongleTick()) more = true;
-            if (diagWatch && diagTick()) more = true;
+            // 진단 띠는 화면이 보일 때만(재부팅·동글 기다림 때문에 가려진 동안에도 이 갱신이 돌 수 있음, PR #134 리뷰 6)
+            if (diagWatch && resumed && diagTick()) more = true;
             if (more) {
                 handler.removeCallbacks(this);
                 handler.postDelayed(this, 1000);
@@ -405,8 +413,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         right.addView(msgText, mp);
         if (diagMsg != null) setDiag(diagMsg, diagBg, diagFg);
         // 진단을 지켜보던 중에 다시 그리면(상태 파일이 새로 쓰여 kickWatch가 1초 갱신을 지운 뒤 등) 갱신을 다시 건다.
-        // 걸지 않으면 띠가 "모으는 중 N%"에 멈추고 끝나도 바뀌지 않는다(PR #134 리뷰 1)
-        if (diagWatch) {
+        // 걸지 않으면 띠가 "모으는 중 N%"에 멈추고 끝나도 바뀌지 않는다(PR #134 리뷰 1). 가려진 동안에는 걸지 않는다(리뷰 6)
+        if (diagWatch && resumed) {
             handler.removeCallbacks(this);
             handler.postDelayed(this, 1000);
         }

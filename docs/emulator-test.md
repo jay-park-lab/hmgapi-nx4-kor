@@ -224,6 +224,13 @@ $ADB shell input tap 960 670
 sh tests/emu/diag.sh start
 $ADB shell input tap 1600 575; sleep 2
 sh tests/emu/diag.sh done 42; sleep 2; shot diag-done        # 진단 화면을 연 채로 끝남: 끝 화면
+$ADB shell input tap 960 670
+sh tests/emu/diag.sh start
+$ADB shell input tap 1600 575; sleep 2
+$ADB shell input keyevent 3                                  # 진단 화면에서 홈으로 나감
+sh tests/emu/diag.sh done 42; sleep 2                        # 가려진 동안 끝남: 본 요청으로 남지 않음(shared_prefs/DiagActivity.xml의 shown 그대로)
+$ADB shell am start -n io.github.jayparklab.nx4kor/.StatusActivity; sleep 2; shot diag-reopen   # 다시 엶: 띠 없음
+$ADB shell input tap 1600 575; sleep 2; shot diag-hidden-end  # 보지 않은 결과라 그 끝 화면(PR #134 리뷰 6)
 ```
 
 `partial`·`error`는 끝 화면을 본 요청에 다시 넣지 않고 `start`로 새 요청을 만든 뒤 넣고 [USB 진단 기록 모으기]를 누릅니다(앱은 끝 화면이나 결과 화면의 띠로 결과를 본 요청이면 새로 시작함, PR #134 리뷰 2). `shot`은 위 "[지금 재부팅]"의 것과 같습니다. 버튼 자리는 `ready` 화면(1920x720) 기준입니다: [USB 진단 기록 모으기] (1600, 575), 진단 화면 [닫기] (960, 670).
@@ -274,6 +281,7 @@ sh scripts/build-app.sh               # .env.local의 NX4_APP_KEYS(배포용 키
 - [닫기] 뒤 결과 화면: 버튼 위 띠 "USB 진단 기록 모으는 중 85%. …"가 `step 8 85`를 따라 바뀌고, `done` 뒤 1초 안에 "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다."로 바뀜.
 - 끝 화면: `done`은 시안 표시 줄·저장한 폴더·"걸린 시간 42초", `partial`은 노란 띠와 `collection-errors.txt` 안내, `error 8 85`는 "단계 8/8에서 멈췄습니다."·85% 막대·빨간 띠.
 - PR #134 리뷰 2를 고친 뒤(같은 날): 띠가 `done`을 보이면 앱의 `shared_prefs/DiagActivity.xml`의 `shown`이 그 요청 번호가 됨. 그 뒤 버튼을 다시 누르면 지난 끝 화면이 아니라 새로 모으기를 시작함(HMG-API가 없어 "진단 서비스를 시작하지 못했습니다", 요청은 거둠). 이어 `start` 뒤 진단 화면을 연 채로 `done`을 넣으면 끝 화면이 나옴.
+- PR #134 리뷰 6을 고친 뒤(같은 날): 띠는 전처럼 85%에서 저장 완료로 바뀜. 진단 화면에서 홈으로 나간 사이 `done`을 넣으면 `shown`이 앞 요청 번호 그대로이고, 관리 앱을 다시 열면 띠가 없으며, 버튼을 누르면 그 요청의 끝 화면이 나온 뒤 `shown`이 그 번호가 됨. 가려진 동안 1초 갱신이 걸리지 않는 것 자체는 `kickWatch` 길(`hmgapid`가 있을 때)이라 에뮬레이터에서 돌지 않고 코드로만 봄.
 - 띠 글은 에뮬레이터(Android 7)에서 "USB / 를"처럼 글자 사이에서 줄이 바뀜(위 "이 시험이 보지 않는 것"의 줄 나누기, 차에서 봄).
 - `logcat`에 이 앱의 크래시 없음(에뮬레이터가 켜질 때의 `BatteryService` 한 건뿐).
 
