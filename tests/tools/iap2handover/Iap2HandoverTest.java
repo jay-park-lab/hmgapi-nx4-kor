@@ -67,7 +67,7 @@ public final class Iap2HandoverTest {
             if (t != null) throw t;
         }
 
-        /** the official mod's Wireless.btAttach after a Bluetooth drop: stopBt (disconnect 4), then connect 5; a throw is logged there */
+        /** the official mod's handover (Wireless.btAttach, any of its three ways): stopBt (disconnect 4), then connect 5; a throw is logged there */
         boolean handover() {
             return attach(4);
         }
@@ -115,8 +115,9 @@ public final class Iap2HandoverTest {
         m.settings.put("kor_tbt", Boolean.FALSE);
         new Nx4KorHooks().appLoaded(m, new LoadedApp(Iap2Handover.IAP2, cl, null));
         new Nx4KorHooks().appLoaded(m, new LoadedApp(Iap2Handover.IAP2, cl, null));
-        is(m.points.containsKey(Iap2Handover.CONNECT) && m.points.containsKey(Iap2Handover.DISCONNECT) && m.points.size() == 2 && ours(m) == 1
-                && m.count("calls receive_connect(5) again if it throws") == 1, "com.tcc.iap2server: receive_connect and receive_disconnect hooked once, one line, kor_tbt off too");
+        is(new ArrayList<String>(m.points.keySet()).equals(java.util.Arrays.asList(Iap2Handover.DISCONNECT, Iap2Handover.CONNECT)) && ours(m) == 1
+                && m.count("calls receive_connect(5) again if it throws") == 1,
+                "com.tcc.iap2server: receive_disconnect then receive_connect hooked once (the stop first: never a call again without it), one line, kor_tbt off too");
 
         final FakeIap2 svc = new FakeIap2(m);
         Points.CALLEE = new Points.Callee() {

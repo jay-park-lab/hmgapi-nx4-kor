@@ -10,14 +10,15 @@ import hmgapi.hook.ModContext;
 import hmgapi.hook.Points;
 
 /**
- * #131 (2026-12-03): when Bluetooth drops during wireless CarPlay, the official wireless mod hands iAP2 over to the
- * CarPlay channel (component 5) in the stock iAP2 server (com.tcc.iap2server): on the main thread it calls
- * receive_disconnect(4), which only queues the disconnect for the server's worker thread, then receive_connect(5), which
- * rebuilds the connection info (Iap2InitInformationMsg.init) before it queues the connect. The worker thread rebuilds the
- * same info for the disconnect at the same time, and the stock InitSupportLanguage can then read the other thread's new
- * language array before it is filled (ArrayIndexOutOfBoundsException length=0; index=1). receive_connect(5) throws before
- * it queues anything, so component 5 never starts and the phone sends no guidance until CarPlay reconnects; DiPO gets no
- * signal, so the official mod's re-attach doesn't run.
+ * #131 (2026-12-03): once a wireless CarPlay session, the official wireless mod hands iAP2 over to the CarPlay channel
+ * (component 5) in the stock iAP2 server (com.tcc.iap2server): by default when iAP2 data first comes in on the CarPlay
+ * channel, earlier if Bluetooth drops (persist.ev6.cpwl.handover=created: when the session is created). Each way it
+ * calls, on the main thread, receive_disconnect(4), which only queues the disconnect for the server's worker thread, then
+ * receive_connect(5), which rebuilds the connection info (Iap2InitInformationMsg.init) before it queues the connect. The
+ * worker thread rebuilds the same info for the disconnect at the same time, and the stock InitSupportLanguage can then
+ * read the other thread's new language array before it is filled (ArrayIndexOutOfBoundsException length=0; index=1).
+ * receive_connect(5) throws before it queues anything, so component 5 never starts and the phone sends no guidance until
+ * CarPlay reconnects; DiPO gets no signal, so the official mod's re-attach doesn't run.
  *
  * Here, in the iAP2 server process, receive_connect and receive_disconnect are observed only (the official mod calls them
  * through Points.call and declares neither). When a receive_connect(5) that isn't ours throws, it is called again with the
@@ -33,7 +34,7 @@ final class Iap2Handover {
     static final String IAP2 = "com.tcc.iap2server";
     static final String CONNECT = "iap2.service.receive_connect";
     static final String DISCONNECT = "iap2.service.receive_disconnect";
-    /** the CarPlay channel: the official mod's handover target when Bluetooth drops */
+    /** the CarPlay channel: the official mod's handover target */
     static final int CARPLAY = 5;
     /** the wait before each call again (ms) */
     static final long[] WAITS = { 300L, 1000L, 3000L };
@@ -72,6 +73,13 @@ final class Iap2Handover {
         mod = m;
         cl = app.classLoader;
         main = new Handler(Looper.getMainLooper());
+        // the stop first: if hooking either throws, a call again never runs without the way to drop it
+        m.hook(cl, DISCONNECT, new MethodHook() {
+            @Override
+            protected void beforeHookedMethod(Param p) {
+                if (comp(p) == CARPLAY) disconnectCalled();
+            }
+        });
         m.hook(cl, CONNECT, new MethodHook() {
             @Override
             protected void afterHookedMethod(Param p) {
@@ -79,13 +87,7 @@ final class Iap2Handover {
                 connectCalled(p.thisObject, comp(p), p.getThrowable());
             }
         });
-        m.hook(cl, DISCONNECT, new MethodHook() {
-            @Override
-            protected void beforeHookedMethod(Param p) {
-                if (comp(p) == CARPLAY) disconnectCalled();
-            }
-        });
-        m.log(LOG + "calls receive_connect(5) again if it throws (the CarPlay channel handover when Bluetooth drops)");
+        m.log(LOG + "calls receive_connect(5) again if it throws (the official mod's CarPlay channel handover)");
     }
 
     private static int comp(MethodHook.Param p) {

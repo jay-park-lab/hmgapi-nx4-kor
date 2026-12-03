@@ -133,12 +133,12 @@ HMG-API는 훅 때문에 내비가 제대로 뜨지 못한다고 보면 스스�
 
 1. 이상하게 보인 시각을 적고, 그때 폰 화면의 안내(예: "차선 유지", "약간 좌회전")를 함께 남깁니다.
 2. HMG-API 앱 Logs 탭(Everything)에서 그 시각 앞뒤의 `nx4-kor` 줄을 봅니다. `CarPlay: maneuver type … side … junction … exit …`가 받은 안내입니다(길·장소 이름은 남지 않음). 설정 `kor_tbt_log`가 켜져 있으면 곧 회전 판단, 계기판에 보낸 값, 보낸 HUD 목록(`CarPlay: hud list …`) 줄이 더 있습니다. 2.1.2-beta.2부터 기본으로 꺼져 있으니, 기록이 필요하면 HMG-API 앱의 NX4 KOR 설정에서 켜고 다시 시작합니다([#77](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/77)). 같은 시각의 `wireless-carplay-aa` 줄은 공식 모드의 것입니다. 공식 모드의 `CarPlay: hud list type …` 줄은 그 모드가 계산한 값이고, 이 모드가 길안내를 하는 동안(`guidance on` 뒤)에는 계기판에 이 모드의 값이 갑니다. 2.1.2-beta.4부터는 길안내를 시작할 때도 공식 모드의 호출이 이 모드의 값을 잠깐(250ms까지) 기다립니다(`docs/design.md` "공식 호출 잠깐 붙잡기"). `kor_tbt_log`를 켜면 붙잡은 결과가 `… held N ms, carries ours`(이 모드의 값을 실음) 또는 `…, passed as it was`(공식 모드의 값이 그대로 감) 줄로 남습니다.
-3. `route guidance reaches this listener` 줄이 한 번도 없으면 이 모드가 길안내를 받지 못한 것입니다. 그때는 공식 모드 혼자 보냅니다.
-   - 무선 카플레이가 붙은 직후(부팅 직후 등) 블루투스가 끊긴 뒤 길안내가 아예 나오지 않으면, 그 시각 앞뒤에 `iap2.service.receive_connect threw`(`wireless-carplay-aa`의 `bridge com.ev6.cpwl.BT_ATTACHED` 오류)와 `iAP2 server (NX4 KOR, #131): …` 줄이 있는지 봅니다. 공식 모드가 iAP2를 카플레이 채널로 넘기다 순정 iAP2 서버의 예외로 실패한 경우이고, 이 모드가 같은 연결을 0.3·1·3초 뒤 다시 부릅니다(`again #n went through`면 됨). `giving up`이 남거나 이 모드의 줄이 없으면 카플레이를 끊었다 다시 붙이고, 진단 기록과 시각을 [#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131)에 적어 주세요(폰의 블루투스 주소는 가려서). `giving way until it hears again` 줄이 있으면 그 뒤 이 모드가 다시 받을 때까지 공식 모드의 값이 그대로 갑니다. 공식 모드의 그림이 몇 초씩 보였다면 그 시각 앞뒤에 이 줄이나 `maneuver N unknown … asked again` 줄이 있는지도 적어 주세요.
-4. 공식 모드 그대로 쓰려면 HMG-API 앱에서 NX4 KOR의 `kor_tbt`를 끄고 변경 사항을 적용한 뒤 재부팅합니다. 공식 무선 모드의 `tbt`는 켜 둡니다.
+3. `route guidance reaches this listener` 줄이 한 번도 없으면 이 모드가 길안내를 받지 못한 것입니다. 그때는 공식 모드 혼자 보냅니다. `giving way until it hears again` 줄이 있으면 그 뒤 이 모드가 다시 받을 때까지 공식 모드의 값이 그대로 갑니다. 공식 모드의 그림이 몇 초씩 보였다면 그 시각 앞뒤에 이 줄이나 `maneuver N unknown … asked again` 줄이 있는지도 적어 주세요.
+4. 카플레이가 붙은 뒤 어느 순간부터 길안내(공식 모드의 그림도)·Now Playing이 세션 끝까지 오지 않으면(`kor_tbt`를 꺼도 생김), 그 시각 앞뒤에 `iap2.service.receive_connect threw`(`wireless-carplay-aa`의 `bridge com.ev6.cpwl.BT_ATTACHED` 오류)와 `iAP2 server (NX4 KOR, #131): …` 줄이 있는지 봅니다. 공식 모드가 iAP2를 카플레이 채널로 넘기다(무선 카플레이 세션마다 한 번: 기본은 카플레이 채널로 iAP2가 처음 들어올 때, 그 전에 블루투스가 끊기면 그때) 순정 iAP2 서버의 예외로 실패한 경우이고, 이 모드가 같은 연결을 0.3·1·3초 뒤 다시 부릅니다(`again #n went through`면 됨). `giving up`이 남거나 이 모드의 줄이 없으면 카플레이를 끊었다 다시 붙이고, 진단 기록과 시각을 [#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131)에 적어 주세요(폰의 블루투스 주소는 가려서).
+5. 공식 모드 그대로 쓰려면 HMG-API 앱에서 NX4 KOR의 `kor_tbt`를 끄고 변경 사항을 적용한 뒤 재부팅합니다. 공식 무선 모드의 `tbt`는 켜 둡니다.
    - 먼 회전(600 m, 고속도로 출구 1,050 m 밖)의 큰 그림만 이상하면, `kor_tbt`는 켜 둔 채 `kor_tbt_far_big`만 끄고 다시 시작합니다. 먼 회전이 예전처럼 네모 칸 아이콘으로 돌아갑니다([#89](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/89)). `kor_tbt_log`를 켜면 먼 회전은 `-> near (far-big)`, 회전이 바뀌는 순간 붙잡은 것은 `-> held (put-off)` 줄로 보입니다.
    - 길안내 중 단속 카메라·제한속도 표시가 이상하거나 곧 회전 게이지가 엉뚱하게 차 있으면, 그 시각과 HMG-API 앱 Logs 탭의 `navigation (NX4 KOR): …` 줄을 [#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96)에 적어 주세요. 이 모드는 순정 내비가 보내는 단속 정보 프레임에서 게이지 막대 칸만 바꿉니다. `kor_tbt`를 끄면 이것도 하지 않습니다.
-5. 기록과 시각을 [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)에 적어 주세요.
+6. 기록과 시각을 [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)에 적어 주세요.
 
 ## 내비가 재부팅을 반복하거나 화면이 이상할 때
 
