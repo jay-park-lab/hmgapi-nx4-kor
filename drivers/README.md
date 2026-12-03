@@ -89,7 +89,7 @@ kernel.org linux-3.18.24 (빌드 뼈대)
 |---|---|
 | `0004-nx4-role-stop-diag.diff` | 역할 정지가 실패하면 기존 경고 직전에 `rtl8831bu: role-stop` 한 줄을 남깁니다(`nx4_log_role_stop`). 0006이 명령을 내지 않을 때도 같은 함수로 `stage=skipped` 줄을 남깁니다 |
 | `0005-nx4-bcn-deinit.diff` | `hal_bcn_deinit`: 남은 비콘 항목을 잠금 안에서 따로 모으고 수(`bcn_num`)를 0으로 맞춘 뒤 잠금을 풀고 해제합니다. 일반 삭제 `hal_free_bcn_entry`도 목록에서 빼기·수 줄이기를 잠금 안에서 하고 해제만 밖에서 합니다(원본은 찾기만 잠금 안에서 해, 같은 잠금으로 목록을 도는 C2H 비콘 보고 `hal_mac_process_bcn_stats`와 겹칠 수 있었음) |
-| `0006-nx4-role-stop-removed.diff` | PHL이 장치 제거를 이미 알면(`RTW_DEV_SURPRISE_REMOVAL`) 역할 정지 명령을 내지 않고 `stage=skipped` 줄만 남긴 뒤 소프트웨어 정리로 갑니다. 지금도 거절되던 명령이라 하는 일은 같고 경고만 없어집니다. 드라이버의 스캔 중단(`phl_cmd_scan.c`)도 같은 상태에서 소프트웨어 자원만 정리합니다(2026-12-03 결정) |
+| `0006-nx4-role-stop-removed.diff` | PHL이 장치 제거를 이미 알면(`RTW_DEV_SURPRISE_REMOVAL`) 역할 정지 명령을 내지 않고 `stage=skipped` 줄만 남긴 뒤 소프트웨어 정리로 갑니다. 지금도 거절되던 명령이라 하는 일은 같고 경고만 없어집니다. 드라이버의 스캔 중단(`phl_cmd_scan.c`)도 같은 상태에서 소프트웨어 자원만 정리합니다(2026-12-03 결정). 디스패처를 쓰는 빌드(`CONFIG_CMD_DISP`, 지금 Makefile 기본값)에서만 건너뜁니다. 디스패처가 없으면 역할 정지가 바로 돌기 때문입니다 |
 
 - 장치를 꽂은 채 모듈을 내리면(`rmmod`, 순정 HAL의 Wi-Fi 끄기) 0001도 원본도 제거 표시를 네트워크 장치를 내린 뒤에야 합니다(원본은 `rtw_drv_halt`가 `drv_registered`를 먼저 거짓으로 둠). 그래서 명령을 그대로 내고, 실패하면 지금처럼 진단 줄과 경고가 남습니다. 2026-11-30 520.8초의 경고(모듈 내리기)는 진단 줄이 없던 때라 아직 가르지 못했습니다.
 - 제거 표시는 I/O 오류(수신 오류 폭주 `nx4-protect:`, 연속 I/O 오류, 제어 전송의 `-ENODEV`·`-ESHUTDOWN`)로도 켜집니다. 그때도 명령은 같은 검사로 거절되므로 같게 건너뛰고, 줄의 `usb=`(0이면 이미 분리)로 가립니다.
