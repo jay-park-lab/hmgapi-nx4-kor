@@ -30,7 +30,7 @@ USB로 설치하다 멈추거나, 설치 뒤 관리 앱이 빨강·노랑일 때
 | `/data/nx4-kor/logs/ap.log` | 관리 앱 감시자([지금 재부팅] 요청)의 기록 | 예 |
 | `/data/hmgapi/logs/hmgapi/wifi.log` | HMG-API가 무선 연결용 Wi-Fi(프로젝션 AP)를 띄운 기록(`projection AP: …` 줄). 2.1.2-beta.4부터 USB 진단 기록의 `logs/hmgapi-wifi.log` | 예 |
 | `/data/local/tmp/nx4-kor/` | map 만들기·확인·적용 출력(`map-car.txt`, `verify-map.txt`, `plan.txt`, `mod-apply.txt`) | 예 |
-| `/data/hmgapi/logs/hmgapi/log.log`(256KB를 넘으면 `log.log.1`로 넘김) | HMG-API 기록. HMG-API 앱 Logs 탭과 같은 것으로, 이 모드의 `[nx4-kor]` 줄과 `kor_tbt_log`의 `CarPlay diag: …` 줄이 있습니다. 2.2.0-beta.2부터 USB 진단 기록의 `logs/hmgapi-log.log`·`hmgapi-log.log.1` | 예 |
+| `/data/hmgapi/logs/hmgapi/log.log`(256KB를 넘으면 `log.log.1`로 넘김) | HMG-API 기록. HMG-API 앱 Logs 탭과 같은 것으로, 이 모드의 `[nx4-kor]` 줄(뒷좌석 벨트·SBR 조회 기록 `rear belt (NX4 KOR, #126): …` 포함)과 `kor_tbt_log`의 `CarPlay diag: …` 줄이 있습니다. 2.2.0-beta.2부터 USB 진단 기록의 `logs/hmgapi-log.log`·`hmgapi-log.log.1` | 예 |
 | HMG-API 앱의 Logs 탭, "Record a problem"(HMG-API rc.6부터) | HMG-API 쪽 기록 | 아니오. 다만 앱을 열 수 있어야 합니다(아래 "HMG-API 앱을 열 수 없을 때") |
 
 ## Update OTA를 누른 직후

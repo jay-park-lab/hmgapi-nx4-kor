@@ -17,11 +17,23 @@ import hmgapi.hook.ModEntry;
  * that the DiPO part broadcasts (dipo.PhoneBarOut) into the stock trap frame's bar slot, as
  * Korea Projection did: the cluster draws the near-turn gauge from that slot, so with the bar
  * in the turn frame only the gauge stayed empty.
+ *
+ * #126 (2026-12-03): in the zygote RearBelt hooks the stock HSCAN service's rear seat belt buckle and SBR mat queries,
+ * read only, and logs who asked and what they got (not tied to kor_tbt: it changes nothing).
  */
 public final class Nx4KorHooks extends ModEntry {
     static final String DIPO = "com.daudio.app.dipo";
     static final String DIPO_PART = "io.github.jayparklab.nx4kor.hook.dipo.KorTbt";
     static final String NAVIGATION = "com.mnsoft.navi";
+
+    @Override
+    public void zygoteInit(ModContext mod) {
+        try {
+            RearBelt.install(mod);
+        } catch (Throwable t) {
+            mod.error(RearBelt.LOG + "the query log didn't start", t);
+        }
+    }
 
     @Override
     public void appLoaded(ModContext mod, LoadedApp app) {

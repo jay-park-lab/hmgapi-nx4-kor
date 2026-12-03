@@ -189,13 +189,34 @@ check "hooks 소스(#96, PR #98 리뷰 2·3·5): KorTbt가 모드 끔·비켜 �
 if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/trapbar
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/trapbar $(find $B/tests/tools/trapbar -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/dipo/PhoneBarOut.java > $T/trapbar.err 2>&1
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/dipo/PhoneBarOut.java $HK/RearBelt.java $HK/BeltLog.java > $T/trapbar.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/trapbar io.github.jayparklab.nx4kor.hook.TrapBarTest > $T/trapbar.out 2>&1
   check "TrapBar(#96, 곧 회전 게이지) $(grep -c '^ok ' $T/trapbar.out)개: 순정 내비의 단속 정보 프레임 두 판에 훅, kor_tbt를 끄면 아무것도 안 함, 폰 안내 중 막대 칸만 폰 막대(카메라 칸 그대로), 200ms 간격, NONE·3분 끊김·폰 안내 끝이면 순정 막대, 끼어든 순정 호출, 로그 30줄, 모드를 끄면 순정 그대로·방송은 NONE, 처음 방송·처음 순정 호출 한 줄씩, DiPO PhoneBarOut과 이름·값·간격이 같고 방송 이름으로 끝에서 끝까지 닿음" \
     'tail -n 1 $T/trapbar.out | grep -qx ok && ! grep -q "^FAIL" $T/trapbar.out' || cat $T/trapbar.err $T/trapbar.out
 else
   echo "skip TrapBar 테스트(javac 없음)"
 fi
+# #126(2026-12-03 사용자 요청): 뒷좌석 벨트 버클·SBR 매트를 조회할 때 로그를 남긴다. 판단(BeltLog)은 PC에서 javac로 돌리고,
+# 훅(RearBelt)은 읽기만 하는지와 거는 자리를 소스로 본다(컴파일은 아래 hooks.jar 빌드·NearFitTest가 android.jar로 함)
+if command -v javac >/dev/null 2>&1; then
+  mkdir -p $T/belt
+  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/belt $HK/BeltLog.java $B/tests/tools/BeltLogTest.java > $T/belt.err 2>&1
+  java -cp $T/belt io.github.jayparklab.nx4kor.hook.BeltLogTest > $T/belt.out 2>&1
+  check "BeltLog(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/belt.out)개: Tilepad의 뒷좌석 버클 3개·SBR 매트 2개 조회와 rear·belt가 든 get/is 이름만 훅(앞좌석·문·set·콜백은 아님), 줄은 처음 조회·값이 바뀔 때·같으면 1분에 한 번(그사이 조회 수), 프로세스마다 200줄·메서드-호출자 64쌍까지" \
+    'tail -n 1 $T/belt.out | grep -qx ok && ! grep -q "^FAIL" $T/belt.out' || cat $T/belt.err $T/belt.out
+  # RearBelt를 TrapBar 테스트 틀(HMG-API·안드로이드 가짜, Binder·Parcel·Process 더함)과 AIDL 모양의 가짜 HSCAN(tests/tools/rearbelt/fakehscan)으로
+  # 돌린다. Nx4KorHooks.zygoteInit로 들어가 서비스 쪽(Stub.onTransact)과 부르는 쪽(Stub$Proxy) 호출을 훅이 걸린 순정처럼 부른다
+  mkdir -p $T/rearbelt
+  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/rearbelt $(find $B/tests/tools/trapbar/stubs $B/tests/tools/rearbelt -name '*.java') \
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java > $T/rearbelt.err 2>&1
+  java -Dfile.encoding=UTF-8 -cp $T/rearbelt io.github.jayparklab.nx4kor.hook.RearBeltTest > $T/rearbelt.out 2>&1
+  check "RearBelt(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/rearbelt.out)개: zygote에서 HSCAN이 없거나 뒷좌석 조회가 없으면 한 줄만(있는 벨트 이름), 있으면 onTransact와 Proxy의 뒷좌석 5개에만 훅, 서비스 쪽은 부른 pid·uid와 응답에서 읽은 값(응답 위치·내용 그대로, 예외 머리면 null), 부르는 쪽은 순정 결과 그대로 숫자로, 같은 값 1분에 한 줄, HMG-API 앱에서 모드를 끄면 기록 없음" \
+    'tail -n 1 $T/rearbelt.out | grep -qx ok && ! grep -q "^FAIL" $T/rearbelt.out' || cat $T/rearbelt.err $T/rearbelt.out
+else
+  echo "skip BeltLog·RearBelt 테스트(javac 없음)"
+fi
+check "hooks 소스(#126): 진입 클래스가 zygoteInit에서 RearBelt를 검(못 걸면 한 줄), RearBelt는 읽기만(setResult·setThrowable·인자 대입 없음, 응답 위치를 되돌림), 순정 HSCAN(framework.hscan_service)의 Stub.onTransact와 Stub.Proxy에 이름으로 검" \
+  'grep -q "public void zygoteInit(ModContext mod)" $HK/Nx4KorHooks.java && grep -q "RearBelt.install(mod);" $HK/Nx4KorHooks.java && ! grep -qE "setResult|setThrowable|args\[[0-9]+\] *=[^=]" $HK/RearBelt.java && grep -q "r.setDataPosition(end);" $HK/RearBelt.java && grep -q "\"onTransact\", int.class, Parcel.class, Parcel.class, int.class, serverHook()" $HK/RearBelt.java && grep -q "Stub.Proxy\", false, cl)" $HK/RearBelt.java && grep -q "Points.cls(null, \"framework.hscan_service\")" $HK/RearBelt.java'
 check "lib.sh: 모드 id·HMG-API 최소 판이 mod.json과 같음, 공식 무선 모드 최소 판, env.sh의 NX4_MOD_ID도 같음, 앱 Report의 최소 판도 같음" \
   'grep -q "^MOD_ID=\${NX4_MOD_ID:-nx4-kor}$" $PKG/svc/lib.sh && grep -q "^HMG_MIN=1.1.0$" $PKG/svc/lib.sh && grep -q "^WM_ID=wireless-carplay-aa$" $PKG/svc/lib.sh && grep -q "^WM_MIN=2.2.0$" $PKG/svc/lib.sh && grep -q "^NX4_MOD_ID=nx4-kor$" $PKG/svc/env.sh && grep -q "MIN_HMGAPI = \"1.1.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java && grep -q "MIN_WIRELESS = \"2.2.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java'
 check "launch 서비스 이름 = 앱이 부르는 이름" 'grep -q "\"service-start\", \"launch\"" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java'
@@ -843,6 +864,12 @@ printf '%s\n' "<6>[   30.1] usb 1-1: new high-speed USB device number 2 using eh
   '<5>[   38.0] type=1400 audit(1795680663.510:42): avc: denied { module_load } for pid=245 comm="hmgapid" scontext=u:r:init:s0 tcontext=u:object_r:system_file:s0 tclass=system' \
   '<5>[   38.1] type=1400 audit(1795680663.520:43): avc: denied { read } for pid=777 comm="com.example.app" laddr=00:e0:4c:aa:bb:cc tclass=file' \
   "$KOOPS1" "$KOOPS2" "$KOOPS3" "$KOOPS4" "<4>[   40.4] oops frame with MAC phl_x 00:e0:4c:12:34:56 dropped" "<6>[   41.0] mmc0: unrelated card line" > $T/ddmesg
+# 순정 iAP2 로그(#90, logcat -d): iAP2·길안내·차선 줄만 iap2/logcat-iap2.txt에 남고, 다른 앱 줄과 일련번호·MAC이 든 줄은 빠져야 한다
+LC_RG='12-03 09:26:01.400  1146  1160 D Iap2Service: Iap2SvcStartRouteGuidanceUpdate componentName[0] RouteGuidanceComponent0'
+LC_CMD='12-03 09:26:01.500   900   910 D libiap2session: iAP2ControlSessionHandler 3 sessionType 1 cmd 0x5204'
+LC_LANE='12-03 09:26:01.600   900   910 D CarPlay: LaneGuidanceInformation index 1 lanes 3'
+printf '%s\n' "$LC_RG" "$LC_CMD" "$LC_LANE" '12-03 09:26:02.000   500   510 I ActivityManager: Start proc com.example.app' \
+  '12-03 09:26:03.000   900   910 D Iap2Identification: SerialNumber SERIALX' '12-03 09:26:04.000   900   910 D iAP2Bt: peer 00:11:22:33:44:55 connected' > $T/dlogcat
 collect_usb() {
   mkdir -p "$R/data/data/io.github.jayparklab.nx4kor/files" "$HD/public" "$R/proc"
   echo 123 > "$R/data/data/io.github.jayparklab.nx4kor/files/diag.req"
@@ -866,12 +893,6 @@ check "관리 앱 진단 수집(#90): 이름에 iap2가 든 순정 라이브러�
 check "관리 앱 진단 수집(#90): 순정 iAP2 로그(logcat)의 iAP2·길안내·차선 줄만 iap2/logcat-iap2.txt에, 다른 앱 줄과 일련번호·MAC 줄은 뺌, 전체·남긴 줄 수와 첫·끝 줄 시각" \
   'LG=$(dg)/iap2/logcat-iap2.txt; grep -Fxq "$LC_RG" $LG && grep -Fxq "$LC_CMD" $LG && grep -Fxq "$LC_LANE" $LG && [ "$(grep -vc "^#" $LG)" = 3 ] && ! grep -q -e ActivityManager -e SERIALX -e 00:11:22 $LG && grep -qx "# 전체 6줄 중 3줄" $LG && grep -q "^# 첫 줄 시각: 12-03 09:26:01.400 " $LG && grep -q "^# 끝 줄 시각: 12-03 09:26:04.000 " $LG && grep -q "순정 iAP2 로그를 모음(iap2/logcat-iap2.txt)" $T/diag.log' || cat $(dg)/iap2/logcat-iap2.txt
 check "관리 앱 진단 수집: info.txt(판·공식 무선 모드 판·getprop·내비 busybox 유무·wifi_ap_on), HMG-API 상태·Car Report 복사, 이 모드와 HMG-API 기록(설치·Wi-Fi 지기·log.log와 넘긴 .1)" \
-# 순정 iAP2 로그(#90, logcat -d): iAP2·길안내·차선 줄만 iap2/logcat-iap2.txt에 남고, 다른 앱 줄과 일련번호·MAC이 든 줄은 빠져야 한다
-LC_RG='12-03 09:26:01.400  1146  1160 D Iap2Service: Iap2SvcStartRouteGuidanceUpdate componentName[0] RouteGuidanceComponent0'
-LC_CMD='12-03 09:26:01.500   900   910 D libiap2session: iAP2ControlSessionHandler 3 sessionType 1 cmd 0x5204'
-LC_LANE='12-03 09:26:01.600   900   910 D CarPlay: LaneGuidanceInformation index 1 lanes 3'
-printf '%s\n' "$LC_RG" "$LC_CMD" "$LC_LANE" '12-03 09:26:02.000   500   510 I ActivityManager: Start proc com.example.app' \
-  '12-03 09:26:03.000   900   910 D Iap2Identification: SerialNumber SERIALX' '12-03 09:26:04.000   900   910 D iAP2Bt: peer 00:11:22:33:44:55 connected' > $T/dlogcat
   'grep -qx "installed_mod: $V" $(dg)/info.txt && grep -qx "usb_mod: $V" $(dg)/info.txt && grep -qx "installed_wireless: $WV" $(dg)/info.txt && grep -qx "usb_wireless: $WV" $(dg)/info.txt && grep -q "^ro.build.product: NX4.KOR" $(dg)/info.txt && grep -qx "system_busybox: yes" $(dg)/info.txt && grep -qx "md5_busybox: $R/system/bin/busybox" $(dg)/info.txt && grep -qx "wifi_ap_on: 1" $(dg)/info.txt && grep -qx "hmgapid engine status" $T/calls && [ -f $(dg)/hmgapi-status.txt ] && grep -q "^saved: " $(dg)/car-report.txt && [ -f $(dg)/car-report-test.json ] && [ -f $(dg)/car-report-test.md ] && grep -qx aplog $(dg)/logs/ap.log && grep -qx svclog $(dg)/logs/service/ap.log && grep -qx hmgapi-install $(dg)/logs/hmgapi-install.log && grep -qx hmgapiwifi $(dg)/logs/hmgapi-wifi.log && grep -qx hmgapilog $(dg)/logs/hmgapi-log.log && grep -qx hmgapilog1 $(dg)/logs/hmgapi-log.log.1 && grep -qx mapcar $(dg)/logs/map-car.txt && grep -qx status $(dg)/logs/nx4-kor-status.txt && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || cat $(dg)/info.txt
 check "관리 앱 진단 수집: 비밀번호가 든 파일(softap.conf, 백업 폴더)은 넣지 않음(이 회는 설치기가 아무것도 바꾸지 않음)" '! grep -rq SECRETPW $K/diag && ! engcalls'
 DG=$(dg)/dongle
@@ -2552,8 +2573,8 @@ PY'
     DD=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -t/ -k1 -V | tail -n 1)dexdump
     if [ -x "$DD" ]; then
       "$DD" $T/hooks.jar 2>/dev/null | sed -n "s/^ *Class descriptor *: '\(.*\)'$/\1/p" > $T/hooks.classes
-      check "  hooks.jar 덱스에는 우리 클래스만(HMG-API 런타임·iAP2 스텁 없음), 진입 클래스와 DiPO 부분, 동글 서비스의 AP 도구(ApTool)가 있음" \
-        '[ -s $T/hooks.classes ] && ! grep -v "^Lio/github/jayparklab/nx4kor/hook/" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Nx4KorHooks;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/KorTbt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/ApTool;" $T/hooks.classes' || cat $T/hooks.classes
+      check "  hooks.jar 덱스에는 우리 클래스만(HMG-API 런타임·iAP2 스텁 없음), 진입 클래스와 DiPO 부분, 동글 서비스의 AP 도구(ApTool), 뒷좌석 벨트 조회 기록(RearBelt·BeltLog, #126)이 있음" \
+        '[ -s $T/hooks.classes ] && ! grep -v "^Lio/github/jayparklab/nx4kor/hook/" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Nx4KorHooks;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/KorTbt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/ApTool;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/RearBelt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/BeltLog;" $T/hooks.classes' || cat $T/hooks.classes
     fi
     # KP 2.4.10에서 더해진 곧 회전 그림 판단(회전교차로 32, 각도 없는 진입 램프, 지하차도·고가)과 CpIcons를 PC에서 돌린다(PR #74 리뷰 6).
     # hooks/src를 build-hooks.sh와 같은 클래스 경로(android.jar, HMG-API 런타임·스텁, iAP2 스텁)로 컴파일한다
