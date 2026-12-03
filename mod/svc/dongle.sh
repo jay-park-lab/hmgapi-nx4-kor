@@ -14,14 +14,17 @@
 #      1에서 빠지지 않고 SDIO 칩은 약 10초에야 보이므로, 그때 칩이 보이면 내리지 않고 건 것도 푼다. 순정은 이번 부팅에 칩 켜기를
 #      포기한 줄(lib.sh dhd_gave_up)이 있을 때만 내린다(PR #99 리뷰 8).
 #   5. 순정은 호스트 세션마다 USB 포트 전원을 한 번 껐다 켠다(꽂은 채 부팅 약 40초, 다시 붙기까지 3.4~3.8초, #48 차 기록).
-#      그때 동글이 떨어졌다 다시 붙어 wlan0이 새로 생기는데, AP는 꺼진 채로 남을 수 있다(Android는 AP가 켜져 있다고 보고
+#      그때 동글이 떨어졌다 다시 붙고(우리 드라이버가 이미 올라 있으면 wlan0이 새로 생김), AP는 꺼진 채로 남을 수 있다(Android는 AP가 켜져 있다고 보고
 #      HMG-API 지기는 이번 부팅에 띄웠다고 적어 둠, HMG-API #386). 동글의 장치 번호가 바뀔 때까지(부팅 뒤 NX4_DONGLE_SETTLE초까지)
-#      기다리고, wlan0을 NX4_DONGLE_WLAN초, AP를 NX4_DONGLE_AP초 기다린 뒤:
+#      기다리고, wlan0을 NX4_DONGLE_WLAN초(우리 드라이버가 올라 있을 때만, 아래), AP를 NX4_DONGLE_AP초 기다린 뒤:
 #      - wlan0이 올라와 있고 hostapd가 돌면 그대로 둔다.
 #      - 아니면 HMG-API 지기의 기록(wifi/ap.boot)과 상관없이 AP를 한 번 껐다 켠다(hooks.jar의 ApTool, Android Wi-Fi 서비스로.
 #        차의 Wi-Fi 클라이언트가 켜져 있거나 되살릴 것이면 두고 끝냄). wlan0이 생기지 않았어도 한다: 껐다 켜면 HAL이 이 자리의
 #        드라이버를 올린다. 지기에 맡기고 끝내면 지기가 AP를 이미 켜진 것으로 보고 손대지 않는 일이 있었다(#107, HMG-API #386).
 #        껐다 켜지 못했거나 NX4_DONGLE_AP초 뒤에도 AP가 없으면 ap.boot·ap.fail을 지워 지기가 다시 시도하게 한다(PR #99 리뷰 4).
+#      wlan0은 우리 드라이버가 올라 있을 때만(lib.sh ours_loaded) 기다린다. 포트 전원을 껐다 켜기 전에 HAL이 올렸으면 다시 붙은
+#      동글에 wlan0이 새로 생기지만, 아직 안 올라왔으면 HAL은 위에서 AP를 껐다 켤 때에야 올리므로 기다리지 않고 곧바로 껐다 켠다
+#      (12-02·03 차 기록에서 20초 기다림은 wlan0을 본 적 없이 첫 무선 연결만 늦췄다). 고른 쪽을 한 줄 남긴다.
 #      프로젝션 AP를 요청한 모드가 없으면 5는 하지 않는다.
 #      동글로 AP를 띄웠으면 이번 부팅의 칩 없음 기록(nochip.sh)을 지운다: 관리 앱이 "Wi-Fi 부품 없음"이 아니라 실제 AP를 보게.
 #   6. 다시 붙는 동글 지켜보기(#107): NX4_DONGLE_WATCH초(기본 5)마다 USB 장치 목록(이름과 장치 번호)만 셸 안에서 읽는다(목록 읽기에 외부 명령을
@@ -224,10 +227,18 @@ elif [ -n "$QUICK" ] && [ "$SETTLE" = 0 ]; then say "동글이 붙은 때를 모
 elif [ -n "$QUICK" ] && [ "$_since" -lt "$((${_U:-0} - ${NX4_DONGLE_NOWSETTLE:-20}))" ]; then say "동글이 붙은 지 오래됨(부팅 뒤 ${_since}초): 포트 끄고 켜기를 기다리지 않음"
 else say "부팅 뒤 ${_U:-?}초까지 동글이 다시 붙지 않음(포트 전원을 껐다 켜지 않았거나 그 전에 걸었음)"; fi
 if [ -z "$QUICK" ]; then
-  # 부팅: wlan0을 기다리고(HAL이 우리 것을 올렸으면 동글이 다시 붙을 때 생김) AP를 기다린다. 그래도 없으면 아래에서 껐다 켠다(#107)
-  _i=0
-  while [ ! -d $SYSNET/$WIF ] && [ $_i -lt "$WLWAIT" ]; do sleep 1; _i=$((_i+1)); done
-  [ -d $SYSNET/$WIF ] || say "${WIF}이 생기지 않음(${WLWAIT}초): AP를 껐다 켜 HAL이 드라이버를 올리게 함"
+  # 부팅: 우리 드라이버가 올라 있으면 wlan0을 기다린다(포트 전원을 껐다 켜기 전에 HAL이 올렸으면 동글이 다시 붙을 때 새로 생김).
+  # 아직 안 올라왔으면 wlan0은 생길 수 없으니 기다리지 않는다: HAL은 AP를 껐다 켤 때에야 우리 것을 올린다(12-02·03 차 기록에서
+  # 20초 기다림이 wlan0을 본 적이 없고 첫 무선 연결만 늦춤). 그 뒤 AP를 기다리고, 그래도 없으면 아래에서 껐다 켠다(#107)
+  if [ -d $SYSNET/$WIF ]; then :
+  elif ours_loaded; then
+    say "우리 드라이버가 올라 있음: ${WIF}을 기다림(${WLWAIT}초까지)"
+    _i=0
+    while [ ! -d $SYSNET/$WIF ] && [ $_i -lt "$WLWAIT" ]; do sleep 1; _i=$((_i+1)); done
+    [ -d $SYSNET/$WIF ] || say "${WIF}이 생기지 않음(${WLWAIT}초): AP를 껐다 켜 HAL이 드라이버를 다시 올리게 함"
+  else
+    say "우리 드라이버가 아직 올라오지 않음: ${WIF}을 기다리지 않음(AP를 껐다 켜면 HAL이 올림)"
+  fi
   _i=0
   while [ -d $SYSNET/$WIF ] && ! { wlan_up && ap_on; } && [ $_i -lt "$APWAIT" ]; do sleep 1; _i=$((_i+1)); done
 fi
