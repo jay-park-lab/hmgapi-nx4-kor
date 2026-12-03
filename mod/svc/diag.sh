@@ -371,6 +371,111 @@ diag_logcat() {
   } > $1/logcat-iap2.txt 2>&1
   log "진단 기록: 순정 iAP2 로그를 모음(iap2/logcat-iap2.txt)"
 }
+# 진단 기록의 순정 차량 서비스 덤프(#126 선택지 A, 2026-12-03): 뒷좌석 벨트 경고음과 운전자 보조 경고 음량(ASSISTANCE_WARNINGVOLUME)을
+# 살피려고, Tilepad 리포트와 같은 순정 서비스 4개를 dumpsys로 한 번씩 덤프한다. 그 시각의 설정·상태 값일 뿐 경고음이 울렸는지는
+# 알려 주지 않는다. Tilepad(CompatReport.numericLines)처럼 "이름: 숫자"·"이름 = 숫자"(-숫자, 0x16진 포함) 꼴의 줄만 남겨 VIN 같은
+# 글자 값이 공개 기록에 들지 않게 한다. 읽기만 하고 진단 버튼을 누를 때 한 번만 돌며, 줄마다 셸 case·변수 자르기라 외부 명령이 없다.
+# 테스트는 NX4_DUMPSYS 폴더의 <서비스 이름> 파일로 준다. $1 파일
+#   micom-dumpsys.txt   서비스마다 "== <이름>: 전체 N줄 중 숫자 줄 M"(서비스가 없거나 덤프가 비면 그렇다고)과 그 줄들
+MICOM_SVCS="com.hkmc.micom.usm com.hkmc.micom.bcm com.hkmc.micom.datc com.hkmc.micom.hev"
+dsys() { if [ -n "$NX4_DUMPSYS" ]; then cat "$NX4_DUMPSYS/$1" 2>/dev/null; elif [ -z "$ROOT" ]; then dumpsys "$1"; fi; }
+# 받은 줄이 "이름: 숫자" 꼴이면 앞뒤 빈칸(_sp: 빈칸·탭)을 뗀 줄을 _t에 두고 참. Tilepad의 규칙과 같다: 이름은 글자로 시작하고
+# 글자·숫자·_·.·[·]·빈칸만, 구분은 처음 나오는 : 또는 =, 값은 -?숫자 또는 0x16진. 대괄호 클래스 안의 :·[·]는 셸마다 다르게 읽을 수
+# 있어([: 는 문자 클래스의 시작) 구분은 따로 자르고, 이름의 [·]는 따옴표로 하나씩 지운다
+numline() {
+  _t=$1
+  _t=${_t#"${_t%%[!$_sp]*}"}; _t=${_t%"${_t##*[!$_sp]}"}
+  case "$_t" in [A-Za-z]*) ;; *) return 1 ;; esac
+  _nc=${_t%%:*}; _ne=${_t%%=*}
+  if [ ${#_nc} -le ${#_ne} ]; then
+    [ "$_nc" != "$_t" ] || return 1
+    _nk=$_nc; _nv=${_t#*:}
+  else
+    _nk=$_ne; _nv=${_t#*=}
+  fi
+  _nv=${_nv#"${_nv%%[!$_sp]*}"}
+  while :; do
+    case "$_nk" in
+      *'['*) _nk=${_nk%%'['*}${_nk#*'['} ;;
+      *']'*) _nk=${_nk%%']'*}${_nk#*']'} ;;
+      *) break ;;
+    esac
+  done
+  case "$_nk" in *[!A-Za-z0-9_.$_sp]*) return 1 ;; esac
+  case "$_nv" in
+    0x*) case "${_nv#0x}" in ''|*[!0-9A-Fa-f]*) return 1 ;; esac ;;
+    -*) case "${_nv#-}" in ''|*[!0-9]*) return 1 ;; esac ;;
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  return 0
+}
+diag_micom() {
+  _sp=" $(printf '\t')"
+  {
+    echo "# dumpsys 순정 차량 서비스 4개: \"이름: 숫자\" 꼴의 줄만(Tilepad와 같은 규칙, #126)"
+    for _s in $MICOM_SVCS; do
+      _n=0; _k=0; _nf=
+      dsys $_s > $work/dumpsys.txt 2>&1
+      while IFS= read -r _l; do
+        _n=$((_n+1))
+        case "$_l" in *"Can't find service"*) _nf=1 ;; esac
+        numline "$_l" || continue
+        _k=$((_k+1))
+        echo "$_t"
+      done < $work/dumpsys.txt > $work/dumpsys-num.txt
+      if [ -n "$_nf" ]; then echo "== $_s: 서비스가 없음(Can't find service)"
+      elif [ $_n = 0 ]; then echo "== $_s: 덤프가 비어 있음"
+      else echo "== $_s: 전체 ${_n}줄 중 숫자 줄 ${_k}"; cat $work/dumpsys-num.txt
+      fi
+    done
+  } > $1 2>&1
+  rm -f $work/dumpsys.txt $work/dumpsys-num.txt
+  log "진단 기록: 순정 차량 서비스 4개의 숫자 줄을 모음(micom-dumpsys.txt)"
+}
+# 진단 기록의 순정 인터페이스 선언(#126 선택지 B, 2026-12-03): NX4에 뒷좌석 버클 조회 메서드(ITM_HSCANService)와 벨트 관련 계기판
+# 콜백(INavigationClusterListener$Stub 안의 TRANSACTION_*)이 있는지 PC에서 odex를 풀어 직접 가린다. HSCAN이 든
+# com.hkmc.ext.hcan.odex(HMG-API Hub의 HCAN_JAR)는 이름으로 고르고, 그 밖에는 /system/framework의 odex 중 두 클래스의 타입 이름이 든
+# 것을 busybox grep으로 골라 그대로 복사한다(그 클래스를 쓰기만 하는 파일도 걸림, 무엇이 들었는지는 found.txt). 순정 바이너리라 공개하지
+# 않는 framework/에 둔다. 읽기만 하고 진단 버튼을 누를 때 한 번만 돈다(odex마다 grep 두 번). $1 폴더, $2 busybox(없으면 빈 값)
+#   *.odex            고른 odex 사본
+#   found.txt         고른 odex마다 그 까닭(이름, 든 타입 이름)
+#   framework-ls.txt  /system/framework의 이름·크기(ls -l, 복사하지 않은 것도)
+#   README.txt        순정 바이너리이므로 공개하지 말라는 안내
+#   no-grep.txt       busybox grep이 없어 hcan만 복사했다는 것, failed.txt 복사하지 못한 파일(덜 쓴 사본은 지움)
+DECL_TYPES='Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService; Lcom/hkmc/cluster/INavigationClusterListener$Stub;'
+diag_decl() {
+  if ! mkdir -p $1; then log "진단 기록: framework/ 폴더를 만들지 못해 순정 인터페이스 선언을 모으지 못함"; return 0; fi
+  echo "순정 내비 파일(framework odex)의 사본입니다. 공개 이슈나 저장소에 올리지 마세요(#126). 진단 기록을 올릴 때는 이 framework 폴더를 빼 주세요." > $1/README.txt
+  ls -l $ROOT/system/framework > $1/framework-ls.txt 2>&1
+  _gok=
+  if [ -n "$2" ] && echo a | $2 grep -q -F a 2>/dev/null; then _gok=1; fi
+  _n=0; _bad=0
+  for _f in $ROOT/system/framework/*.odex; do
+    [ -f "$_f" ] || continue
+    _why=
+    if [ "${_f##*/}" = com.hkmc.ext.hcan.odex ]; then _why=" 이름(HSCAN)"; fi
+    if [ -n "$_gok" ]; then
+      for _c in $DECL_TYPES; do
+        if $2 grep -q -F "$_c" "$_f" 2>/dev/null; then _why="$_why $_c"; fi
+      done
+    fi
+    [ -n "$_why" ] || continue
+    echo "${_f#$ROOT}:$_why" >> $1/found.txt
+    if cp "$_f" $1/ 2>/dev/null; then
+      _n=$((_n+1))
+    else
+      rm -f "$1/${_f##*/}"
+      echo "${_f#$ROOT}" >> $1/failed.txt
+      _bad=$((_bad+1))
+    fi
+  done
+  if [ -z "$_gok" ]; then
+    echo "busybox grep이 없어 타입 이름으로 고르지 못함: com.hkmc.ext.hcan.odex만 복사(INavigationClusterListener가 든 파일은 framework-ls.txt를 보고 정함)" > $1/no-grep.txt
+    log "진단 기록: busybox grep이 없어 framework odex는 com.hkmc.ext.hcan.odex만 모음(framework/no-grep.txt)"
+  fi
+  if [ $_bad -gt 0 ]; then log "진단 기록: framework odex ${_bad}개를 복사하지 못함(framework/failed.txt)"; fi
+  log "진단 기록: 순정 인터페이스 선언을 볼 framework odex ${_n}개를 모음(framework/)"
+}
 # busybox $2(md5sum·sha256sum)로 센 값만(파일 이름 없이). 못 세면 빈 값
 dsum() { _s=$($1 $2 < $3 2>/dev/null); echo "${_s%% *}"; }
 # busybox $1에 애플릿 $2가 있어 도는가(입력은 /dev/null, 나머지 인자는 그대로)
@@ -455,6 +560,8 @@ collect() {
   diag_dongle $_d/dongle "$_bb"
   diag_iap2 $_d/iap2
   [ ! -d $_d/iap2 ] || diag_logcat $_d/iap2 $work
+  diag_micom $_d/micom-dumpsys.txt
+  diag_decl $_d/framework "$_bb"
   if [ -x $HMGAPID ] && [ -d $HMGDATA ] && $HMGAPID ping >/dev/null 2>&1; then
     $HMGAPID engine status > $_d/hmgapi-status.txt 2>&1
     $HMGAPID engine report > $_d/car-report.txt 2>&1 || missing "Car Report 생성 실패 (car-report.txt)" || return 1

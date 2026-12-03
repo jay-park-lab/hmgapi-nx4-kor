@@ -800,6 +800,19 @@ mkdir -p $R/system/app $R/system/etc
 printf 'iap2session\000lane\n' > $R/system/lib/libiap2session.so
 printf 'dex\000Iap2InitInformationMsg\n' > $R/system/app/Iap2ServerApp.odex; echo settings > $R/system/app/Settings.apk
 echo carplay > $R/system/etc/carplay_conf.xml
+# #126 B: HSCAN이 든 com.hkmc.ext.hcan.odex(이름으로 고름), 계기판 리스너 Stub의 타입 이름이 든 automotive.odex(grep으로 고름),
+# 비슷하지만 다른 타입 이름만 든 framework.odex와 jar(고르지 않음)
+mkdir -p $R/system/framework
+printf 'dex\000Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService;\000' > $R/system/framework/com.hkmc.ext.hcan.odex
+printf 'dex\000Lcom/hkmc/cluster/INavigationClusterListener$Stub;\000' > $R/system/framework/automotive.odex
+printf 'dex\000Lcom/hkmc/cluster/INavigationClusterListener;\000Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService$Stub;\000' > $R/system/framework/framework.odex
+echo jar > $R/system/framework/automotive.jar
+# #126 A: 순정 차량 서비스 덤프(dumpsys). "이름: 숫자" 꼴만 남고 글자 값(VIN 꼴)·전화번호 꼴·기호가 든 이름은 빠져야 한다.
+# bcm은 서비스가 없고, datc는 덤프가 비었다
+mkdir -p $T/ddumps
+printf '%s\n' 'USM' '  ASSISTANCE_WARNINGVOLUME : 2' 'mRearBelt[0]=1' 'SeatBeltReminder = 0x1F' 'VIN : KMHVINX12345' 'phone=010-1234-5678' 'Odo/km: 1234' > $T/ddumps/com.hkmc.micom.usm
+echo "Can't find service: com.hkmc.micom.bcm" > $T/ddumps/com.hkmc.micom.bcm
+printf 'HEV\nSOC: 55\n' > $T/ddumps/com.hkmc.micom.hev
 cp $T/bin/bb $R/system/bin/busybox
 echo aplog > $R/data/nx4-kor/logs/ap.log; echo svclog > $HD/logs/nx4-kor/ap.log; echo hmgapi-install > $HD/install.log; mkdir -p $HD/logs/hmgapi; echo hmgapiwifi > $HD/logs/hmgapi/wifi.log; echo hmgapilog > $HD/logs/hmgapi/log.log; echo hmgapilog1 > $HD/logs/hmgapi/log.log.1
 echo mapcar > $R/data/local/tmp/nx4-kor/map-car.txt; echo status > $R/data/local/tmp/nx4-kor-status.txt
@@ -884,7 +897,7 @@ collect_usb() {
 # 이 회는 진단 기록만 본다. backup이 있어 설치기가 2.0.x 되돌리기 길을 타지 않게 legacy-2.0을 치워(가드에서 아무것도 바꾸지 않고 멈춤)
 # 진단 기록에 백업 폴더가 들어가지 않는지만 본다(PR #52 리뷰 10). 끝나면 backup을 지운다
 rm -rf $K/diag; legoff
-TSX="NX4_DMESG=$T/ddmesg NX4_LOGCAT=$T/dlogcat"; collect_usb; TSX=
+TSX="NX4_DMESG=$T/ddmesg NX4_LOGCAT=$T/dlogcat NX4_DUMPSYS=$T/ddumps"; collect_usb; TSX=
 check "관리 앱 진단 수집: 순정 기능(pm list features), /system/etc/permissions 목록, onebin마다 featurexml.cfg 사본" \
   'grep -qx "feature:com.hkmc.software.wifi.module" $(dg)/features.txt && grep -q "com.hkmc.software.wifi.module.xml" $(dg)/permissions-ls.txt && grep -q "wifihotspot.xml" $(dg)/featurexml-nx4hev_kr.cfg' || ls $(dg)
 rm -f $T/features
@@ -895,6 +908,10 @@ check "관리 앱 진단 수집(#90): 이름에 iap2가 든 순정 라이브러�
   'cmp -s $R/system/lib/libiap2session.so $(dg)/iap2/libiap2session.so && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/iap2/Iap2ServerApp.odex && [ "$(ls $(dg)/iap2 | wc -l)" -eq 5 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $(dg)/iap2/README.txt && grep -qx /system/lib/libiap2session.so $(dg)/iap2/files.txt && grep -qx /system/app/Iap2ServerApp.odex $(dg)/iap2/files.txt && grep -qx /system/lib/libCarPlayCore.so $(dg)/iap2/files.txt && grep -qx /system/etc/carplay_conf.xml $(dg)/iap2/files.txt && ! grep -q Settings.apk $(dg)/iap2/files.txt && [ ! -f $(dg)/iap2/none.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "iAP2 라이브러리·앱 2개를 모음(iap2/)" $T/diag.log' || { ls -la $(dg)/iap2; cat $(dg)/iap2/files.txt; }
 check "관리 앱 진단 수집(#90): 순정 iAP2 로그(logcat)의 iAP2·길안내·차선 줄만 iap2/logcat-iap2.txt에, 다른 앱 줄은 뺌, 일련번호·MAC 꼴이 든 iAP2 줄은 시각·태그만(5204가 들면 그렇다고), 버퍼 머리줄은 세지 않고 전체·남긴·내용을 뺀 줄 수와 첫·끝 줄의 날짜·시각, 거르지 않은 logcat은 USB에 남기지 않음" \
   'LG=$(dg)/iap2/logcat-iap2.txt; grep -Fxq "$LC_RG" $LG && grep -Fxq "$LC_CMD" $LG && grep -Fxq "$LC_LANE" $LG && [ "$(grep -vc "^#" $LG)" = 6 ] && ! grep -q -e ActivityManager -e SERIALX -e 00:11:22 -e a1b2c3 -e beginning $LG && grep -Fxq "12-03 09:26:03.000   900   910 D Iap2Identification: (일련번호·MAC 꼴이 있어 내용을 뺌)" $LG && grep -Fxq "12-03 09:26:04.000   900   910 D iAP2Bt: (일련번호·MAC 꼴이 있어 내용을 뺌)" $LG && grep -Fxq "12-03 09:26:05.000   900   910 D libiap2session: (일련번호·MAC 꼴이 있어 내용을 뺌, 5204가 듦)" $LG && grep -qx "# 전체 7줄 중 6줄(그중 일련번호·MAC 꼴이라 내용을 뺀 줄 3)" $LG && grep -qx "# 첫 줄 시각: 12-03 09:26:01.400" $LG && grep -qx "# 끝 줄 시각: 12-03 09:26:05.000" $LG && ! grep -rq "Start proc com.example.app" $(dg) && grep -q "순정 iAP2 로그를 모음(iap2/logcat-iap2.txt)" $T/diag.log' || cat $(dg)/iap2/logcat-iap2.txt
+check "관리 앱 진단 수집(#126 A): 순정 차량 서비스 4개(com.hkmc.micom.usm·bcm·datc·hev)의 dumpsys에서 \"이름: 숫자\" 꼴의 줄만 micom-dumpsys.txt에(배열 이름·16진 포함), 글자 값·전화번호 꼴·기호가 든 이름은 뺌, 서비스가 없거나 덤프가 비면 그렇다고 적음" \
+  'MD=$(dg)/micom-dumpsys.txt; grep -qx "== com.hkmc.micom.usm: 전체 7줄 중 숫자 줄 3" $MD && grep -Fxq "ASSISTANCE_WARNINGVOLUME : 2" $MD && grep -Fxq "mRearBelt[0]=1" $MD && grep -Fxq "SeatBeltReminder = 0x1F" $MD && ! grep -q -e VINX -e 010-1234 -e Odo $MD && grep -q "^== com.hkmc.micom.bcm: 서비스가 없음" $MD && grep -qx "== com.hkmc.micom.datc: 덤프가 비어 있음" $MD && grep -qx "== com.hkmc.micom.hev: 전체 2줄 중 숫자 줄 1" $MD && grep -qx "SOC: 55" $MD && [ "$(grep -vc -e "^#" -e "^==" $MD)" = 4 ] && grep -q "순정 차량 서비스 4개의 숫자 줄을 모음(micom-dumpsys.txt)" $T/diag.log' || cat $(dg)/micom-dumpsys.txt
+check "관리 앱 진단 수집(#126 B): HSCAN이 든 com.hkmc.ext.hcan.odex와 계기판 리스너 Stub의 타입 이름이 든 framework odex만 framework/에 그대로 복사(다른 타입 이름만 든 framework.odex와 jar는 뺌), 공개하지 말라는 README.txt, 고른 까닭(found.txt), /system/framework 목록" \
+  'FW=$(dg)/framework; cmp -s $R/system/framework/com.hkmc.ext.hcan.odex $FW/com.hkmc.ext.hcan.odex && cmp -s $R/system/framework/automotive.odex $FW/automotive.odex && [ ! -e $FW/framework.odex ] && [ ! -e $FW/automotive.jar ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $FW/README.txt && grep -Fxq "/system/framework/com.hkmc.ext.hcan.odex: 이름(HSCAN) Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService;" $FW/found.txt && grep -Fxq "/system/framework/automotive.odex: Lcom/hkmc/cluster/INavigationClusterListener\$Stub;" $FW/found.txt && [ "$(wc -l < $FW/found.txt)" -eq 2 ] && grep -q framework.odex $FW/framework-ls.txt && [ ! -f $FW/no-grep.txt ] && [ ! -f $FW/failed.txt ] && grep -q "framework odex 2개를 모음(framework/)" $T/diag.log' || { ls -la $(dg)/framework; cat $(dg)/framework/found.txt; }
 check "관리 앱 진단 수집: info.txt(판·공식 무선 모드 판·getprop·내비 busybox 유무·wifi_ap_on), HMG-API 상태·Car Report 복사, 이 모드와 HMG-API 기록(설치·Wi-Fi 지기·log.log와 넘긴 .1)" \
   'grep -qx "installed_mod: $V" $(dg)/info.txt && grep -qx "usb_mod: $V" $(dg)/info.txt && grep -qx "installed_wireless: $WV" $(dg)/info.txt && grep -qx "usb_wireless: $WV" $(dg)/info.txt && grep -q "^ro.build.product: NX4.KOR" $(dg)/info.txt && grep -qx "system_busybox: yes" $(dg)/info.txt && grep -qx "md5_busybox: $R/system/bin/busybox" $(dg)/info.txt && grep -qx "wifi_ap_on: 1" $(dg)/info.txt && grep -qx "hmgapid engine status" $T/calls && [ -f $(dg)/hmgapi-status.txt ] && grep -q "^saved: " $(dg)/car-report.txt && [ -f $(dg)/car-report-test.json ] && [ -f $(dg)/car-report-test.md ] && grep -qx aplog $(dg)/logs/ap.log && grep -qx svclog $(dg)/logs/service/ap.log && grep -qx hmgapi-install $(dg)/logs/hmgapi-install.log && grep -qx hmgapiwifi $(dg)/logs/hmgapi-wifi.log && grep -qx hmgapilog $(dg)/logs/hmgapi-log.log && grep -qx hmgapilog1 $(dg)/logs/hmgapi-log.log.1 && grep -qx mapcar $(dg)/logs/map-car.txt && grep -qx status $(dg)/logs/nx4-kor-status.txt && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || cat $(dg)/info.txt
 check "관리 앱 진단 수집: 비밀번호가 든 파일(softap.conf, 백업 폴더)은 넣지 않음(이 회는 설치기가 아무것도 바꾸지 않음)" '! grep -rq SECRETPW $K/diag && ! engcalls'
@@ -976,6 +993,8 @@ check "관리 앱 진단 수집(#90): 이름에 iap2가 든 라이브러리·앱
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "apk·odex가 없음" $(dg)/iap2/none.txt && [ -f $(dg)/iap2/README.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "이름에 iap2가 든 순정 라이브러리·앱이 없음(iap2/none.txt)" $T/diag.log'
 check "관리 앱 진단 수집(동글 준비): busybox가 없어도 커널 설정(config.gz)은 복사하고, md5·문자열이 빠졌다고 적음" \
   'cmp -s $R/proc/config.gz $(dg)/dongle/config.gz && [ ! -f $(dg)/dongle/config.txt ] && grep -q "busybox가 없음" $(dg)/dongle/config-sum.txt && grep -q "busybox가 없어" $(dg)/dongle/system-wifi-md5.txt && grep -q "0bda:b812" $(dg)/dongle/usb.txt'
+check "관리 앱 진단 수집(#126): busybox grep이 없으면 framework/에 com.hkmc.ext.hcan.odex만 복사하고 그렇다고 적음(no-grep.txt), 덤프가 없으면 비었다고 적음" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && cmp -s $R/system/framework/com.hkmc.ext.hcan.odex $(dg)/framework/com.hkmc.ext.hcan.odex && [ ! -e $(dg)/framework/automotive.odex ] && grep -q "busybox grep이 없어" $(dg)/framework/no-grep.txt && grep -q "com.hkmc.ext.hcan.odex만 모음(framework/no-grep.txt)" $T/diag.log && grep -qx "== com.hkmc.micom.usm: 덤프가 비어 있음" $(dg)/micom-dumpsys.txt' || ls -la $(dg)/framework
 # PR #95 리뷰 4·6: 도중에 실패한 iAP2 라이브러리 복사(USB가 꽉 찬 때 등)는 덜 쓴 사본을 지우고 failed.txt와 기록에 남김.
 # 이 회만 가짜 cp가 libIAP2bad.so(대문자 이름) 복사에서 사본을 반쯤 쓰고 실패한다. 다른 복사는 진짜 cp로 넘긴다
 echo bad > $R/system/lib/libIAP2bad.so
