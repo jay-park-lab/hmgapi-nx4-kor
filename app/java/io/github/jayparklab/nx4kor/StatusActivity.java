@@ -71,6 +71,20 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     TextView diagBtn;
     long dgEl, dgId;
     /**
+     * USB 진단 기록 띠(버튼 위, [지금 재부팅]·[동글 켜기] 안내 칸과 따로). 진단 화면을 닫아도 진행(%)을 1초마다, 끝나면 결과를 보인다
+     * (2026-12-03 사용자 결정). diagWatch: 이 화면에서 진단 화면을 열었거나 이번 부팅의 진단이 도는 것을 봄.
+     * diagMsg·diagBg·diagFg: 화면을 다시 그려도 띠를 되살린다(새로 열면 지움)
+     */
+    TextView diagText;
+    boolean diagWatch;
+    String diagMsg;
+    int diagBg, diagFg;
+    /**
+     * 화면이 보이는 중(onResume~onPause). 진단 띠는 보일 때만 고친다: 가려진 동안(진단 화면이 앞에 있거나 지도로 나감) 1초마다 읽지
+     * 않고, 보이지 않은 결과를 "본 요청"으로 남기지 않는다. 돌아오면 onResume의 diagTick이 띠와 갱신을 다시 건다(PR #134 리뷰 6)
+     */
+    boolean resumed;
+    /**
      * 화면을 다시 그린 뒤(상태 파일이 새로 써짐) 버튼 위에 다시 올릴 마지막 안내 한 칸: [동글 켜기] 결과(PR #100 리뷰 6)와
      * [지금 재부팅]의 답(리뷰 9). 늦게 온 안내가 앞의 것을 바꾼다
      */
@@ -105,6 +119,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         super.onNewIntent(i);
         setIntent(i);
         handler.removeCallbacks(this);
+        // 새로 열면 지난 진단 결과 띠는 보이지 않는다(아직 도는 진단은 onResume의 diagTick이 다시 찾음)
+        diagWatch = false; diagMsg = null;
         start();
     }
 
@@ -235,6 +251,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     /** 화면이 가려지면 읽기를 멈추고, 다시 보이면 이어서 */
     @Override
     protected void onPause() {
+        resumed = false;
         handler.removeCallbacks(this);
         super.onPause();
     }
@@ -242,7 +259,10 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     @Override
     protected void onResume() {
         super.onResume();
-        if (watching || rbEl > 0 || dgEl > 0) {
+        resumed = true;
+        // 진단 화면을 닫고 돌아왔거나 진단이 도는 중에 관리 앱을 열면 진단 띠를 이어 그린다
+        boolean diag = !watching && diagTick();
+        if (watching || rbEl > 0 || dgEl > 0 || diag) {
             handler.removeCallbacks(this);
             handler.postDelayed(this, 1000);
         }
@@ -263,6 +283,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             boolean more = false;
             if (rbEl > 0 && rebootTick()) more = true;
             if (dgEl > 0 && dongleTick()) more = true;
+            // 진단 띠는 화면이 보일 때만(재부팅·동글 기다림 때문에 가려진 동안에도 이 갱신이 돌 수 있음, PR #134 리뷰 6)
+            if (diagWatch && resumed && diagTick()) more = true;
             if (more) {
                 handler.removeCallbacks(this);
                 handler.postDelayed(this, 1000);
@@ -298,44 +320,21 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
      */
     void showProgress(Report p) {
         ui = new Ui(this);
-        LinearLayout root = ui.screen();
-        LinearLayout mid = ui.vertical();
-        mid.setGravity(Gravity.CENTER);
-        mid.setPadding(ui.px(Ui.PROG_PAD_X), 0, ui.px(Ui.PROG_PAD_X), 0);
-        root.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1f));
-
-        TextView title = ui.text("NX4 KOR " + appVersion() + " 설치 중", Ui.PROG_TITLE, Ui.TEXT);
-        title.setGravity(Gravity.CENTER);
-        mid.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        stageText = ui.text(p.get("stage"), Ui.PROG_STAGE, Ui.TEXT);
-        stageText.setGravity(Gravity.CENTER);
-        mid.addView(stageText, ui.lp(-1, -2, 28));
-
-        bar = new Ui.Bar(this);
-        mid.addView(bar, ui.lp(-1, ui.px(Ui.BAR_H), 36));
-
-        LinearLayout line = new LinearLayout(this);
-        line.setOrientation(LinearLayout.HORIZONTAL);
-        pctText = ui.text("", Ui.PROG_PCT, Ui.ACCENT);
-        line.addView(pctText, new LinearLayout.LayoutParams(0, -2, 1f));
-        timeText = ui.text("", Ui.PROG_TIME, Ui.TEXT_SUB);
-        line.addView(timeText);
-        mid.addView(line, ui.lp(-1, -2, 14));
-
         // 설치 중 알림(토스트 대신)은 단계 아래에 최근 것 하나(연노랑 띠). 없으면 숨긴다(update)
         noticeText = ui.band("", Ui.SMALL_TEXT, Ui.NOTICE, Color.BLACK);
         noticeText.setVisibility(View.GONE);
-        mid.addView(noticeText, ui.lp(-1, -2, 24));
-
+        // 모양은 USB 진단 기록 화면과 함께 쓴다(Ui.progress). [닫기]는 익명 클래스 대신 이 화면이 직접 받는다(onClick의 끝 finish())
+        Ui.Progress pv = ui.progress("NX4 KOR " + appVersion() + " 설치 중", noticeText, this);
+        stageText = pv.stage;
+        stageText.setText(p.get("stage"));
+        bar = pv.bar;
+        pctText = pv.pct;
+        timeText = pv.time;
         // 안내는 두 문장. 10분이 넘으면 "평소보다 오래 걸립니다" 문구로 바꾼다(update)
-        hintText = ui.text(Report.PROGRESS_HINT, Ui.INFO_TEXT, Ui.TEXT_SUB);
-        hintText.setGravity(Gravity.CENTER);
-        mid.addView(hintText, ui.lp(-1, -2, 28));
+        hintText = pv.hint;
+        hintText.setText(Report.PROGRESS_HINT);
 
-        // 익명 클래스 대신 이 화면이 직접 받는다 (JDK 21 + d8 8.2가 익명 클래스에서 멈춤)
-        root.addView(ui.button("닫기", false, this), new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
-
-        setContentView(root);
+        setContentView(pv.root);
         update(p, System.currentTimeMillis() / 1000);
     }
 
@@ -387,7 +386,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         // 메모리의 값으로 이어 간다(PR #100 리뷰 8)
         long keepRb = rbEl, keepRbId = rbId;
         bar = null; pctText = null; stageText = null; timeText = null; noticeText = null; hintText = null; rebootBtn = null; rbEl = 0;
-        msgText = null; dongleBtn = null; dgEl = 0;
+        msgText = null; dongleBtn = null; dgEl = 0; diagText = null;
         Report r = Report.parse(read(STATUS));
         Report p = Report.parse(read(PROG));
         ui = new Ui(this);
@@ -454,11 +453,25 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
 
         // 버튼을 누른 뒤의 안내(보냄·거절 이유·실패). 버튼 바로 위에 둔다. 위 목록이 넘쳐도 맨 아래 띠와 붙어 한 덩어리로
         // 보이지 않게 위에도 틈을 둔다(목록의 아래 여백은 스크롤 안에 있어 넘치면 밀려난다, PR #34 리뷰 1)
+        // USB 진단 기록 띠: 진단이 돌거나 방금 끝났을 때만(diagTick). 재부팅·동글 안내와 서로 덮지 않게 따로 두고 그 위에 놓는다
+        diagText = ui.band("", Ui.INFO_TEXT, Ui.MSG_BG, Color.WHITE);
+        diagText.setVisibility(View.GONE);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
+        dp.setMargins(ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP), ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP));
+        right.addView(diagText, dp);
+
         msgText = ui.band("", Ui.INFO_TEXT, Ui.MSG_BG, Color.WHITE);
         msgText.setVisibility(View.GONE);
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
         mp.setMargins(ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP), ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP));
         right.addView(msgText, mp);
+        if (diagMsg != null) setDiag(diagMsg, diagBg, diagFg);
+        // 진단을 지켜보던 중에 다시 그리면(상태 파일이 새로 쓰여 kickWatch가 1초 갱신을 지운 뒤 등) 갱신을 다시 건다.
+        // 걸지 않으면 띠가 "모으는 중 N%"에 멈추고 끝나도 바뀌지 않는다(PR #134 리뷰 1). 가려진 동안에는 걸지 않는다(리뷰 6)
+        if (diagWatch && resumed) {
+            handler.removeCallbacks(this);
+            handler.postDelayed(this, 1000);
+        }
 
         diagBtn = ui.button("USB 진단 기록 모으기", false, this);
         right.addView(diagBtn, new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
@@ -515,6 +528,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     @Override
     public void onClick(View v) {
         if (v == diagBtn) {
+            // 진단 화면을 닫고 돌아오면 진단 띠로 진행·결과를 이어 보인다(onResume → diagTick)
+            diagWatch = true;
             startActivity(new Intent(this, DiagActivity.class));
             return;
         }
@@ -664,6 +679,56 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         showMsg(reShow, reShowBg, reShowFg);
         if (rebootBtn != null) rebootBtn.setEnabled(true);
         return false;
+    }
+
+    /**
+     * USB 진단 기록 띠(2026-12-03 사용자 결정: 진단 화면을 닫아도 결과 화면에 알림). 이번 부팅의 진단 요청(DiagActivity.request)과
+     * 결과(Report.diagParse)를 읽어, 도는 중이면 "모으는 중 N%"를, 끝났으면 결과(저장함·일부만 중립 상자/노란 띠, 실패 빨간 띠)를 띠에 둔다.
+     * 이 화면에서 진단 화면을 열었거나(diagWatch) 진단이 도는 동안만 보인다. 답 없이 시간이 지났으면 띠를 거둔다(진단 화면을 다시 열면
+     * 그쪽이 알림). 더 볼 것(도는 중)이면 true
+     */
+    boolean diagTick() {
+        long[] q = DiagActivity.request(getFilesDir(), boot);
+        if (q == null) {
+            // 요청이 없어짐(서비스를 띄우지 못해 진단 화면이 거둠): 띄워 둔 띠도 거둔다
+            if (diagMsg != null) setDiag(null, 0, 0);
+            diagWatch = false;
+            return false;
+        }
+        Report d = Report.diagParse(read(DiagActivity.RESULT), q[0]);
+        long el = android.os.SystemClock.elapsedRealtime();
+        boolean live = !d.diagFinal() && Report.diagPending(boot, boot, q[1], el,
+            d.empty() ? DiagActivity.START_TIMEOUT : DiagActivity.COLLECT_TIMEOUT);
+        if (live) diagWatch = true;
+        if (!diagWatch) return false;
+        if (live) {
+            setDiag(d.diagLine(), Ui.MSG_BG, Color.WHITE);
+            return true;
+        }
+        diagWatch = false;
+        if (!d.diagFinal()) {
+            setDiag(null, 0, 0);
+            return false;
+        }
+        int lv = d.diagLevel();
+        setDiag(d.diagLine(), lv == 0 ? Ui.MSG_BG : lv == 1 ? Ui.WARN : Ui.BAD, lv == 1 ? Color.BLACK : Color.WHITE);
+        // 띠로 결과를 보였으니 본 요청으로 남긴다: 버튼을 다시 누르면 지난 끝 화면이 아니라 새로 모은다(PR #134 리뷰 2)
+        DiagActivity.markShown(this, q[0]);
+        return false;
+    }
+
+    /** 진단 띠의 글·바탕·글자색(msg가 null이면 숨김). 다시 그릴 때 되살리게 값도 둔다 */
+    void setDiag(String msg, int bg, int fg) {
+        diagMsg = msg; diagBg = bg; diagFg = fg;
+        if (diagText == null || ui == null) return;
+        if (msg == null) {
+            diagText.setVisibility(View.GONE);
+            return;
+        }
+        diagText.setText(msg);
+        diagText.setBackground(ui.box(bg));
+        diagText.setTextColor(fg);
+        diagText.setVisibility(View.VISIBLE);
     }
 
     /** 앱 폴더의 작은 파일 쓰기(임시 파일 → 이름 바꾸기: root 쪽이 반쯤 쓴 파일을 읽지 않게). 실패하면 아무것도 남기지 않고 false */

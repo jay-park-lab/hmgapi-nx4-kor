@@ -200,8 +200,9 @@ sequenceDiagram
   opt [USB 진단 기록 모으기]
     U->>App: USB를 꽂고 누름
     App->>H: 요청 번호 저장 후 service-start diag
-    H->>F: diag 서비스가 수집 진행 상태와 저장 결과를 기록
-    F-->>App: 완료 시 USB 폴더 경로, 실패 시 사유
+    H->>F: diag 서비스가 단계마다 단계(N/8)·%·걸린 초를 기록
+    F-->>App: 1초마다 읽어 진행 화면(막대·%·경과 시간)
+    F-->>App: 마지막 sync 뒤 USB 폴더 경로("이제 USB를 빼도 됩니다"), 실패 시 멈춘 단계와 사유
   end
   opt [동글 켜기](칩 없는 내비, 동글 드라이버가 든 묶음, #60)
     U->>App: 동글을 꽂고 누름 → 확인

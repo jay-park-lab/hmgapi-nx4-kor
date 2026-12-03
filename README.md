@@ -26,7 +26,7 @@
 | 무선 카플레이·안드로이드 오토 훅, 계기판·HUD 길안내 | 공식 무선 모드. 카플레이 계기판·HUD 길안내는 이 저장소의 모드가 한국 차에 맞춰 덮어씁니다(Korea Projection·HMG-Seogaemo 보정, [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)). 공식 모드와 같은 훅 지점은 `change`·`observe`로만 겁니다(`replace` 둘은 함께 켜지지 않음, [#17](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/17)). 그 밖의 한국 맞춤도 이 저장소의 모드에 넣습니다([#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)) |
 | 핫스팟(프로젝션 AP), 순정 핫스팟 기능 | HMG-API(공식 모드가 `"wifi": {"projection": true}`로 요청) |
 | HMG-API 설치·업데이트, 공식 모드 설치, NX4 map 만들기·확인, 되돌리기(옛 NX4 KOR 2.0.x 정리 포함. 2.0.x는 공식 모드와 함께 설 수 없음, `conflicts`) | 이 저장소의 USB 설치기 |
-| 설치 진행·판정 화면, USB 진단 기록 수집 | 이 저장소의 관리 앱. 지금 UI를 그대로 둡니다(지우기 버튼은 두지 않음, [#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)) |
+| 설치 진행·판정 화면, USB 진단 기록 수집 | 이 저장소의 관리 앱. 지금 UI를 그대로 둡니다(지우기 버튼은 두지 않음, [#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)). 예외로 USB 진단 기록 수집은 설치 진행 화면과 같은 진행 화면으로 바꿨습니다(2026-12-03 사용자 결정) |
 | USB Wi-Fi 동글 | 이 저장소(2.2.0, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). Wi-Fi 부품이 없는 차를 위한 길 |
 
 - 뺀 것: 한국 포크 무선 모드 2.4.5(`hooks.jar`·레시피·`libleafiaaac.so`·`patches.json`·`settings.json`과 저장소의 `wireless/`), 순정 칩용 핫스팟 서비스(서비스 `ap`, `svc/hotspot.sh`의 핫스팟·칩 깨우기·Wi-Fi 잠금·자동 설정). `nx4-kor` 모드에는 관리 앱과 그 서비스가 남았고, 한국 카플레이 길안내 훅을 더했습니다(아래 "무엇을 하나", [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)).
@@ -131,7 +131,7 @@
 
 - **업데이트:** 새 판 USB로 같은 방법으로 합니다. 같은 판이면 다시 설치하지 않고 map 확인과 적용할 것만 봅니다("설정이 끝나 있습니다"). 같은 판을 다시 설치하려면 `NX4/REINSTALL` 빈 파일을 만듭니다(같은 판의 공식 무선 모드도 다시 설치).
 - **차주가 넣은 공식 무선 모드:** 같거나 높은 판이면 그대로 쓰고, 낮으면 USB의 판으로 올립니다. 꺼 두었으면 켭니다.
-- **진단 기록:** USB를 꽂고 관리 앱의 **USB 진단 기록 모으기**를 누르면 내비의 기록(HMG-API 앱 Logs 탭의 기록 포함), HMG-API Car Report, `/system/lib` 파일의 이름·md5, USB Wi-Fi 동글 드라이버를 만드는 데 쓸 커널 설정과 USB 장치 목록([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)), 카플레이 차선 안내를 살필 순정 iAP2 라이브러리·앱 사본과 관련 파일 목록, 순정 iAP2 기록 줄([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)), 뒷좌석 벨트 경고를 살필 순정 차량 서비스의 숫자 값과 순정 framework 파일 사본([#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126))을 USB의 `NX4/diag/<시각>/`에 모읍니다(1~2분, 그동안 USB를 빼지 마세요). 앱에 완료와 저장 경로가 표시됩니다. 담는 것은 [`docs/design.md`](docs/design.md) "진단 기록"에 있습니다. 기록을 이슈에 올릴 때 `iap2/`·`framework/` 폴더는 순정 바이너리이므로 빼 주세요. `logs/hmgapi-log.log*`는 가리지 않은 원본이라 길 이름·목적지 이름, 폰의 블루투스 주소, VIN·일련번호 등이 들 수 있으니 올리기 전에 살펴 주세요.
+- **진단 기록:** USB를 꽂고 관리 앱의 **USB 진단 기록 모으기**를 누르면 내비의 기록(HMG-API 앱 Logs 탭의 기록 포함), HMG-API Car Report, `/system/lib` 파일의 이름·md5, USB Wi-Fi 동글 드라이버를 만드는 데 쓸 커널 설정과 USB 장치 목록([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)), 카플레이 차선 안내를 살필 순정 iAP2 라이브러리·앱 사본과 관련 파일 목록, 순정 iAP2 기록 줄([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)), 뒷좌석 벨트 경고를 살필 순정 차량 서비스의 숫자 값과 순정 framework 파일 사본([#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126))을 USB의 `NX4/diag/<시각>/`에 모읍니다. 앱의 진행 화면에 단계·%·경과 시간이 나오고(보통 1분 안), 끝나면 "이제 USB를 빼도 됩니다"와 저장한 폴더·걸린 시간이 나옵니다. 그 문구가 나올 때까지 USB를 빼지 마세요. 화면을 닫아도 계속 모으고, 결과 화면 위 띠에 %와 결과가 나옵니다. 담는 것은 [`docs/design.md`](docs/design.md) "진단 기록"에 있습니다. 기록을 이슈에 올릴 때 `iap2/`·`framework/` 폴더는 순정 바이너리이므로 빼 주세요. `logs/hmgapi-log.log*`는 가리지 않은 원본이라 길 이름·목적지 이름, 폰의 블루투스 주소, VIN·일련번호 등이 들 수 있으니 올리기 전에 살펴 주세요.
 - USB를 꽂아 둔 채로 두면 유선 안드로이드 오토가 시작되어 무선이 붙지 않을 수 있습니다. 끝나면 빼 주세요.
 - **문제가 생기면:** 설치기와 관리 앱의 문구별 할 일, 부팅 보호, 되돌리는 길은 [`docs/troubleshooting.md`](docs/troubleshooting.md)에 있습니다.
 

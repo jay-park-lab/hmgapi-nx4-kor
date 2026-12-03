@@ -277,6 +277,55 @@ final class Ui {
         list.addView(fadeLine(), new LinearLayout.LayoutParams(-1, thin()));
     }
 
+    /** 진행 화면의 부품(progress가 만듦). 글은 쓰는 쪽이 채운다 */
+    static final class Progress {
+        LinearLayout root;
+        TextView title, stage, pct, time, hint, close;
+        Bar bar;
+    }
+
+    /**
+     * 진행 화면(본보기: 순정의 화면 전체를 쓰는 안내 화면). 설치 진행(StatusActivity)과 USB 진단 기록(DiagActivity, 2026-12-03 사용자
+     * 결정: 설치 진행 화면과 같게)이 함께 쓴다. 가운데에 제목·단계·막대·%와 시간·slot(설치는 알림 띠, 진단은 결과 줄, 없으면 null)·
+     * 회색 안내, 아래에 [닫기] 버튼 블록
+     */
+    Progress progress(String title, View slot, View.OnClickListener close) {
+        Progress p = new Progress();
+        p.root = screen();
+        LinearLayout mid = vertical();
+        mid.setGravity(Gravity.CENTER);
+        mid.setPadding(px(PROG_PAD_X), 0, px(PROG_PAD_X), 0);
+        p.root.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        p.title = text(title, PROG_TITLE, TEXT);
+        p.title.setGravity(Gravity.CENTER);
+        mid.addView(p.title, new LinearLayout.LayoutParams(-1, -2));
+        p.stage = text("", PROG_STAGE, TEXT);
+        p.stage.setGravity(Gravity.CENTER);
+        mid.addView(p.stage, lp(-1, -2, 28));
+
+        p.bar = new Bar(c);
+        mid.addView(p.bar, lp(-1, px(BAR_H), 36));
+
+        LinearLayout line = new LinearLayout(c);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        p.pct = text("", PROG_PCT, ACCENT);
+        line.addView(p.pct, new LinearLayout.LayoutParams(0, -2, 1f));
+        p.time = text("", PROG_TIME, TEXT_SUB);
+        line.addView(p.time);
+        mid.addView(line, lp(-1, -2, 14));
+
+        if (slot != null) mid.addView(slot, lp(-1, -2, 24));
+
+        p.hint = text("", INFO_TEXT, TEXT_SUB);
+        p.hint.setGravity(Gravity.CENTER);
+        mid.addView(p.hint, lp(-1, -2, 28));
+
+        p.close = button("닫기", false, close);
+        p.root.addView(p.close, new LinearLayout.LayoutParams(-1, px(BTN_H)));
+        return p;
+    }
+
     /** 진행 막대: 어두운 바닥 위에 시안 그러데이션으로 채운다(Holo 막대 대신) */
     static final class Bar extends View {
         final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG);

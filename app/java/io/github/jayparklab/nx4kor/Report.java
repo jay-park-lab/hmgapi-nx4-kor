@@ -15,6 +15,102 @@ final class Report {
     static boolean diagPending(String requestBoot, String currentBoot, long start, long now, long timeout) {
         return requestBoot.equals(currentBoot) && start >= 0 && now >= start && now - start < timeout;
     }
+
+    // --- USB 진단 기록 결과(/data/hmgapi/public/nx4-kor-diag.txt, mod/svc/diag.sh publish) ---
+    // 첫 줄 "<요청 id> <running|done|partial|error> <글>"(done·partial의 글은 저장한 폴더). 2026-12-03부터 그 아래에 pct=, step=N/M,
+    // took=<초>가 붙는다. 진단 화면을 설치 진행 화면처럼 그리고(DiagActivity), 결과 화면 버튼 위 안내 칸에 보인다(StatusActivity).
+    // 진행 값은 설치 진행 기록과 같은 키라 progPct·progStep을 그대로 쓴다
+
+    /** 진단 결과 파일을 읽는다. 요청 id가 다르거나 없으면 빈 Report. 키: state, msg, 그리고 있으면 pct·step·took */
+    static Report diagParse(String text, long id) {
+        Report r = new Report();
+        if (text == null || id <= 0) return r;
+        String[] lines = text.split("\n");
+        String first = lines[0].trim(), prefix = id + " ";
+        if (!first.startsWith(prefix)) return r;
+        String rest = first.substring(prefix.length()).trim();
+        int sp = rest.indexOf(' ');
+        r.v.put("state", sp < 0 ? rest : rest.substring(0, sp));
+        r.v.put("msg", sp < 0 ? "" : rest.substring(sp + 1).trim());
+        for (int i = 1; i < lines.length; i++) {
+            int e = lines[i].indexOf('=');
+            if (e <= 0) continue;
+            String k = lines[i].substring(0, e).trim();
+            if ("pct".equals(k) || "step".equals(k) || "took".equals(k)) r.v.put(k, lines[i].substring(e + 1).trim());
+        }
+        return r;
+    }
+
+    boolean diagRunning() { return "running".equals(get("state")); }
+
+    /** 끝났는가(저장함·일부 저장함·실패) */
+    boolean diagFinal() {
+        String s = get("state");
+        return "done".equals(s) || "partial".equals(s) || "error".equals(s);
+    }
+
+    /** 0: 저장함(시안 표시), 1: 일부만 저장함(노란 띠), 2: 실패(빨간 띠) */
+    int diagLevel() {
+        String s = get("state");
+        return "done".equals(s) ? 0 : "partial".equals(s) ? 1 : 2;
+    }
+
+    /** 걸린 시간(초, diag.sh가 부팅 뒤 초로 잼). 없거나 깨졌으면 -1 */
+    long diagTook() {
+        try {
+            long t = Long.parseLong(get("took"));
+            return t >= 0 ? t : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    static final String DIAG_TITLE_RUN = "USB 진단 기록 모으는 중";
+    static final String DIAG_TITLE_END = "USB 진단 기록";
+    static final String DIAG_STARTING = "진단 수집을 시작하고 있습니다.";
+    /** 모으는 동안 회색 안내(설치 진행 화면의 안내 자리, 2026-12-03 사용자 결정) */
+    static final String DIAG_HINT = "끝날 때까지 USB를 빼지 마세요. 보통 1분 안에 끝나고, 화면을 닫아도 계속 모읍니다.";
+    static final String DIAG_DONE = "USB에 저장했습니다. 이제 USB를 빼도 됩니다.";
+    static final String DIAG_PARTIAL = "일부 기록만 USB에 저장했습니다. 이제 USB를 빼도 됩니다.";
+
+    /**
+     * 진행 화면의 단계 줄. 모으는 중(결과가 아직 없을 때 포함)이면 "단계 N/M · 문구"(단계가 없으면 문구만, 2026-12-03 전의 서비스는 단계를
+     * 쓰지 않음), 끝났으면 끝난 모양 한 줄
+     */
+    String diagStage() {
+        String s = get("state"), step = progStep(), m = get("msg");
+        if ("done".equals(s)) return "진단 기록을 모두 모았습니다.";
+        if ("partial".equals(s)) return "모으지 못한 기록이 있습니다.";
+        if ("error".equals(s)) return step.isEmpty() ? "진단 기록을 모으지 못했습니다." : step + "에서 멈췄습니다.";
+        if (m.isEmpty()) m = DIAG_STARTING;
+        return step.isEmpty() ? m : step + " · " + m;
+    }
+
+    /** 끝난 화면의 결과 줄: 저장함·일부 저장함은 "이제 USB를 빼도 됩니다", 실패는 diag.sh가 쓴 까닭 */
+    String diagResult() {
+        String s = get("state");
+        return "done".equals(s) ? DIAG_DONE : "partial".equals(s) ? DIAG_PARTIAL : get("msg");
+    }
+
+    /** 결과 줄 아래 회색 줄: 저장한 폴더(일부 저장이면 빠진 것을 볼 파일). 실패는 "" */
+    String diagDetail() {
+        String s = get("state"), m = get("msg");
+        if (!"done".equals(s) && !"partial".equals(s)) return "";
+        String d = "저장한 폴더: " + m;
+        return "partial".equals(s) ? d + "\n빠진 파일과 사유는 그 폴더의 collection-errors.txt에 있습니다." : d;
+    }
+
+    /**
+     * 결과 화면 버튼 위 진단 띠의 글(진단 화면을 닫은 뒤에도 진행과 결과를 보임, 2026-12-03 사용자 결정). 오른쪽 칸이 좁아 저장한 폴더는
+     * 넣지 않는다(진단 화면에 있음)
+     */
+    String diagLine() {
+        String s = get("state"), m = get("msg");
+        if ("done".equals(s)) return "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다.";
+        if ("partial".equals(s)) return "USB 진단 기록을 일부만 저장했습니다. 이제 USB를 빼도 됩니다.";
+        if ("error".equals(s)) return "USB 진단 기록: " + (m.isEmpty() ? "모으지 못했습니다." : m);
+        return "USB 진단 기록 모으는 중 " + progPct() + "%. 끝날 때까지 USB를 빼지 마세요.";
+    }
     final Map<String, String> v = new LinkedHashMap<String, String>();
 
     static Report parse(String text) {

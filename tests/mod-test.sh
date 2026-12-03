@@ -338,6 +338,8 @@ case "\$1 \$2" in
   "enable "*) rm -f \$H/mods/\$2/.disabled; echo "enabled (apply to change files)"; exit 0 ;;
   "engine status") cat $T/status.out 2>/dev/null || echo "nothing"; exit 0 ;;
   "engine report")
+    # 진단(diag.sh)의 걸린 시간 테스트: dguptime.next가 있으면 Car Report를 만드는 동안 시간이 흐른 것처럼 부팅 뒤 초를 바꾼다
+    [ ! -f $T/dguptime.next ] || mv $T/dguptime.next $T/dguptime
     mkdir -p \$H/public/reports; echo '{"report": "test"}' > \$H/public/reports/car-report-test.json; echo "# test" > \$H/public/reports/car-report-test.md
     echo "report: car-report-test"; echo "saved: /data/hmgapi/public/reports/car-report-test.json"; exit 0 ;;
   "service-stop "*) rm -f $T/ap-running; echo "stop: asked"; exit 0 ;;
@@ -389,9 +391,26 @@ chmod +x $T/bin/*
 P0=$T/bin:/usr/bin:/bin:/usr/sbin:/sbin
 # The car's toolbox mv takes no options: "mv -f a b" fails with "failed on '-f' - No such file or directory" and moves nothing
 # (2.2.0-beta.5, #121). diag.sh runs in front of this shim, so a bare mv with an option fails the test the way it fails on the car.
+# 진단 결과 파일(nx4-kor-diag.txt)로 옮길 때마다 그 내용을 $T/pubs에 남긴다(블록 끝 ---). 관리 앱이 1초마다 읽는 진행(단계·%)이
+# 차례대로 오르는지 본다(2026-12-03 진행 화면)
+# 결과 파일 쓰기(PUB 상태 %), 임시 사본 이름 바꾸기(REN), sync(SYNC)의 차례도 $T/order에 남긴다. 완료(done)가 마지막 sync 뒤에만
+# 오는지 본다: 관리 앱은 완료를 보면 "이제 USB를 빼도 됩니다"를 보인다(PR #134 리뷰 3)
 mkdir -p $T/tb
-printf '#!/bin/sh\ncase "$1" in -*) echo "failed on '"'"'$1'"'"' - No such file or directory" >&2; exit 1 ;; esac\nexec /bin/mv "$@"\n' > $T/tb/mv
-chmod +x $T/tb/mv
+cat > $T/tb/mv <<E
+#!/bin/sh
+case "\$1" in -*) echo "failed on '\$1' - No such file or directory" >&2; exit 1 ;; esac
+case "\$2" in */nx4-kor-diag.txt)
+  { cat "\$1"; echo ---; } >> $T/pubs 2>/dev/null
+  read -r _i _s _r < "\$1"; echo "PUB \$_s \$(sed -n 's/^pct=//p' "\$1")" >> $T/order ;;
+esac
+case "\$1" in .*.partial) echo REN >> $T/order ;; esac
+exec /bin/mv "\$@"
+E
+cat > $T/tb/sync <<E
+#!/bin/sh
+echo SYNC >> $T/order
+E
+chmod +x $T/tb/mv $T/tb/sync
 echo test-boot-id > $T/bootid
 echo "100.00 50.00" > $T/uptime
 
@@ -913,16 +932,38 @@ collect_usb() {
   mkdir -p "$R/data/data/io.github.jayparklab.nx4kor/files" "$HD/public" "$R/proc"
   echo 123 > "$R/data/data/io.github.jayparklab.nx4kor/files/diag.req"
   echo "test $U vfat rw 0 0" > "$R/proc/mounts"
-  : > "$T/calls"
-  env $TSX PATH=$T/tb:$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$U" BOOT_ID=$T/bootid sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
+  : > "$T/calls"; : > "$T/pubs"; : > "$T/order"; echo "500.00 1.00" > $T/dguptime
+  env $TSX PATH=$T/tb:$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$U" BOOT_ID=$T/bootid UPTIME=$T/dguptime sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
   echo $? > "$T/ts.rc"
+}
+# $T/pubs(진단 결과를 쓸 때마다의 내용)를 한 번에 한 줄 "상태 pct 단계 took"으로(값이 없으면 -)
+pubs_rows() {
+  _ps=
+  while IFS= read -r _pl; do
+    case "$_pl" in
+      ---) echo "$_ps $_pp $_pt $_pk"; _ps= ;;
+      *) if [ -z "$_ps" ]; then set -- $_pl; _ps=$2; _pp=-; _pt=-; _pk=-
+         else case "$_pl" in pct=*) _pp=${_pl#pct=} ;; step=*) _pt=${_pl#step=} ;; took=*) _pk=${_pl#took=} ;; esac; fi ;;
+    esac
+  done < $T/pubs
 }
 # 이 회는 진단 기록만 본다. backup이 있어 설치기가 2.0.x 되돌리기 길을 타지 않게 legacy-2.0을 치워(가드에서 아무것도 바꾸지 않고 멈춤)
 # 진단 기록에 백업 폴더가 들어가지 않는지만 본다(PR #52 리뷰 10). 끝나면 backup을 지운다
 rm -rf $K/diag; legoff
 _dt0=$(date +%s)
+# 이 회만 Car Report를 만드는 동안 60초가 흐른 것처럼 한다(부팅 뒤 500초 → 560초, 가짜 hmgapid engine report)
+echo "560.00 1.00" > $T/dguptime.next
 TSX="NX4_DMESG=$T/ddmesg NX4_LOGCAT=$T/dlogcat NX4_DUMPSYS=$T/ddumps NX4_DSYS_WAIT=1"; collect_usb; TSX=
 _dt=$(( $(date +%s) - _dt0 ))
+pubs_rows > $T/pubrows
+check "관리 앱 진단 진행(2026-12-03): 결과 파일 첫 줄 아래 pct·step·took. 단계 8개를 차례로 알리고 단계·%가 줄지 않음, 끝날 때만 running이 아님" \
+  '[ "$(head -n 1 $T/pubrows)" = "running 0 1/8 0" ] && [ "$(cut -d" " -f3 $T/pubrows | uniq | tr "\n" " ")" = "1/8 2/8 3/8 4/8 5/8 6/8 7/8 8/8 " ] && cut -d" " -f2 $T/pubrows | sort -c -n && [ "$(grep -vc "^running " $T/pubrows)" = 1 ] && [ "$(tail -n 1 $T/pubrows)" = "done 100 8/8 60" ]' || cat $T/pubrows
+check "  USB 저장(8단계)은 항목마다 %를 올리고(75→95%), sync를 기다리는 동안 96% \"마무리\", 그 뒤에만 done(관리 앱이 \"이제 USB를 빼도 됩니다\"를 보임)" \
+  '[ "$(awk "\$1 == \"running\" && \$2 > 75 && \$2 < 96" $T/pubrows | cut -d" " -f2 | sort -u | wc -l)" -ge 3 ] && grep -qx "running 96 8/8 60" $T/pubrows && grep -qx "123 running USB에 쓰기를 마무리하고 있습니다." $T/pubs && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt" && grep -qx "pct=100" "$HD/public/nx4-kor-diag.txt" && grep -qx "step=8/8" "$HD/public/nx4-kor-diag.txt" && grep -qx "took=60" "$HD/public/nx4-kor-diag.txt"' || { cat $T/pubrows; cat "$HD/public/nx4-kor-diag.txt"; }
+check "  끝 차례: 96% 마무리 → sync → 이름 바꾸기 → sync → done(완료 뒤에는 USB에 쓰는 일이 없음, PR #134 리뷰 3)" \
+  '[ "$(tail -n 5 $T/order | tr "\n" " ")" = "PUB running 96 SYNC REN SYNC PUB done 100 " ] && [ "$(grep -c "^PUB done" $T/order)" = 1 ]' || cat $T/order
+check "  단계마다 시작을 diag.log에 부팅 뒤 초와 함께 남김(차의 기록으로 단계별 걸린 시간을 보고 %를 고치려고), 끝도 남김" \
+  '[ "$(grep -c "^진단 단계 " $T/diag.log)" = 8 ] && grep -qx "진단 단계 1/8(0%): USB를 확인하고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 2/8(2%): 내비 상태를 모으고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 7/8(65%): HMG-API 상태와 기록을 모으고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 8/8(75%): USB에 저장하고 있습니다. (부팅 뒤 560초)" $T/diag.log && grep -q "^진단 끝: NX4/diag/[0-9-]* (부팅 뒤 560초)$" $T/diag.log' || grep "^진단" $T/diag.log
 check "관리 앱 진단 수집: 순정 기능(pm list features), /system/etc/permissions 목록, onebin마다 featurexml.cfg 사본" \
   'grep -qx "feature:com.hkmc.software.wifi.module" $(dg)/features.txt && grep -q "com.hkmc.software.wifi.module.xml" $(dg)/permissions-ls.txt && grep -q "wifihotspot.xml" $(dg)/featurexml-nx4hev_kr.cfg' || ls $(dg)
 rm -f $T/features
@@ -1068,7 +1109,7 @@ exec /bin/cp "$@"
 CPEOF
 chmod 755 "$T/bin/cp"
 collect_usb
-saved=$U/$(cut -d' ' -f3 "$HD/public/nx4-kor-diag.txt")
+saved=$U/$(head -n 1 "$HD/public/nx4-kor-diag.txt" | cut -d' ' -f3)
 check "Car Report 복사 일부 실패 시 나머지 자료와 오류 사유를 USB에 보존하고 앱에는 부분 완료" \
   'grep -q "^123 partial NX4/diag/" "$HD/public/nx4-kor-diag.txt" && [ -f "$saved/car-report-test.json" ] && [ ! -e "$saved/car-report-test.md" ] && grep -q "car-report-test.md 복사 실패.*test read failure" "$saved/collection-errors.txt" && grep -qx hmgapilog1 "$saved/logs/hmgapi-log.log.1"'
 check "새 파일명의 진단 로그도 두 경로에서 수집하고 링크는 누락 사유에 기록" \
@@ -1080,9 +1121,10 @@ rm "$T/bin/cp" "$R/data/local/tmp/nx4-kor-foreign.txt"
 U_OLD=$U
 U=$T/blank-stick
 mkdir "$U"
+# 저장은 항목마다 cp -R <항목> .<시각>-<id>.partial/<항목>(2026-12-03 진행 화면)
 cat > "$T/bin/cp" <<'CPEOF'
 #!/bin/sh
-case "$3" in .*.partial/) echo partial > "$3/incomplete"; exit 1 ;; esac
+case "$3" in .*.partial/*) echo partial > "${3%/*}/incomplete"; exit 1 ;; esac
 exec /bin/cp "$@"
 CPEOF
 chmod 755 "$T/bin/cp"
@@ -1090,7 +1132,22 @@ collect_usb
 check "USB 쓰기 실패 시 오류를 알리고 중간 사본을 정리함" 'grep -q "^123 error 저장에 실패" "$HD/public/nx4-kor-diag.txt" && [ -z "$(ls -A "$U/NX4/diag")" ]'
 rm "$T/bin/cp"
 collect_usb
-check "같은 USB에 다시 시도하면 설치 파일 없이 진단 완료" 'grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt" && [ -f "$U/$(cut -d " " -f3 "$HD/public/nx4-kor-diag.txt")/info.txt" ]'
+check "같은 USB에 다시 시도하면 설치 파일 없이 진단 완료" 'grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt" && [ -f "$U/$(head -n 1 "$HD/public/nx4-kor-diag.txt" | cut -d " " -f3)/info.txt" ]'
+# 12-03 차: 저장 도중 USB를 빼자 마운트 줄은 남은 채 cp가 "Transport endpoint is not connected"로 멈췄다. 그때처럼 logs 폴더를 복사할 때
+# USB의 NX4 폴더가 보이지 않게 하고(마운트 줄은 그대로) cp가 실패하면, 관리 앱에 "USB가 빠졌습니다"를 알리고 멈춘 단계·%를 남김
+rm -rf "$U/NX4/diag"/*
+cat > "$T/bin/cp" <<CPEOF
+#!/bin/sh
+case "\$3" in .*.partial/logs) mv "$U/NX4" "$U/NX4.gone"; echo "cp: \$3: Transport endpoint is not connected" >&2; exit 1 ;; esac
+exec /bin/cp "\$@"
+CPEOF
+chmod 755 "$T/bin/cp"
+collect_usb
+rm "$T/bin/cp"
+pubs_rows > $T/pubrows
+check "USB 저장 도중 USB가 빠지면(마운트 줄은 남고 폴더가 안 보임) \"USB가 빠졌습니다\"와 멈춘 단계 8/8·%, 기록에 멈춘 단계, 중간 사본 정리" \
+  'head -n 1 "$HD/public/nx4-kor-diag.txt" | grep -q "^123 error 저장하는 도중에 USB가 빠졌습니다. USB를 다시 꽂고, 끝날 때까지 빼지 말고 다시 눌러 주세요.$" && grep -qx "step=8/8" "$HD/public/nx4-kor-diag.txt" && _ep=$(sed -n "s/^pct=//p" "$HD/public/nx4-kor-diag.txt") && [ "$_ep" -gt 75 ] && [ "$_ep" -lt 96 ] && [ "$(tail -n 1 $T/pubrows | cut -d" " -f1)" = error ] && grep -q "^진단 멈춤(단계 8/8): 저장하는 도중에 USB가 빠졌습니다" $T/diag.log && [ -z "$(ls -A "$U/NX4.gone/diag")" ]' || { cat "$HD/public/nx4-kor-diag.txt"; ls -la "$U/NX4.gone/diag"; }
+mv "$U/NX4.gone" "$U/NX4"
 U=$U_OLD
 # A stale mount directory is not a mounted stick.
 : > "$R/proc/mounts"

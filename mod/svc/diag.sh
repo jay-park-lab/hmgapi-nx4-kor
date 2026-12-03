@@ -6,6 +6,7 @@ HMGDATA=${HMGDATA:-$ROOT/data/hmgapi}
 HMGAPID=${HMGAPID:-$ROOT/system/bin/hmgapid}
 NX4_ROOT=${NX4_ROOT:-$ROOT/data/nx4-kor}
 BOOT_ID=${BOOT_ID:-/proc/sys/kernel/random/boot_id}
+UPTIME=${UPTIME:-/proc/uptime}
 MOD=nx4-kor
 WMOD=wireless-carplay-aa
 INST=$HMGDATA/mods/$MOD
@@ -14,12 +15,36 @@ request=$ROOT/data/data/io.github.jayparklab.nx4kor/files/diag.req
 read -r id < "$request" || exit 1
 case "$id" in ''|*[!0-9]*) exit 1 ;; esac
 
-publish() {
-  # The car's toolbox mv takes no options (an option there prints "failed on '-f'" and moves nothing): plain mv replaces the file
-  echo "$id $*" > "$result.$$" && chmod 644 "$result.$$" && mv "$result.$$" "$result"
+# 결과 파일(관리 앱 DiagActivity·StatusActivity가 1초마다 읽음, Report.diagParse). 첫 줄은 "<id> running|done|partial|error <글>"
+# (done·partial의 글은 저장한 폴더 NX4/diag/<시각>). 2026-12-03부터 그 아래에 진행을 적는다(관리 앱이 설치 진행 화면처럼 단계·막대·%·
+# 걸린 시간을 그리게, 2026-12-03 사용자 결정):
+#   pct=<0~100>  step=<단계>/<STEPS>  took=<시작부터 이 줄을 쓸 때까지 초, 부팅 뒤 초로 잼. 못 읽으면 줄 없음>
+# 단계(stage)와 그 시작 %는 아래 본문에 있다. 단계마다 시작을 서비스 기록(diag.log)에 부팅 뒤 초와 함께 남겨, 차의 진단 기록으로
+# 단계별 걸린 시간을 보고 % 나눔을 고칠 수 있게 한다
+STEPS=8
+step=0; pct=0
+# 부팅 뒤 초(UPTIME 파일의 정수 부분, svc/lib.sh boot_secs와 같음). 시계가 바뀌어도 걸린 시간이 틀리지 않게 시각 대신 쓴다. 못 읽으면 빈 값
+upsec() {
+  _u=; { read -r _u _ux < "$UPTIME"; } 2>/dev/null
+  _u=${_u%%.*}
+  case "$_u" in ''|*[!0-9]*) echo ;; *) echo "$_u" ;; esac
 }
-fail() { publish "error $1"; exit 1; }
+up0=$(upsec)
+publish() {
+  _tk=
+  if [ -n "$up0" ]; then _un=$(upsec); [ -z "$_un" ] || _tk=$((_un - up0)); fi
+  # The car's toolbox mv takes no options (an option there prints "failed on '-f'" and moves nothing): plain mv replaces the file
+  { echo "$id $*"; echo "pct=$pct"; echo "step=$step/$STEPS"; [ -z "$_tk" ] || echo "took=$_tk"; } > "$result.$$" &&
+    chmod 644 "$result.$$" && mv "$result.$$" "$result"
+}
+fail() { log "진단 멈춤(단계 $step/$STEPS): $1"; publish "error $1"; exit 1; }
 log() { echo "$1"; }
+# 단계 시작: $1 단계 번호, $2 그 단계의 시작 %, $3 관리 앱에 보일 문구("단계 N/M · 문구")
+stage() {
+  step=$1; pct=$2
+  publish "running $3" || return 1
+  log "진단 단계 $step/$STEPS($pct%): $3 (부팅 뒤 $(upsec)초)"
+}
 modkey() {
   _v=
   [ -f "$1" ] || return 0
@@ -602,6 +627,8 @@ collect_text() (
 )
 collect() {
   mkdir -p "$_d/logs" || return 1
+  # 2~7단계의 시작 %는 어림값(2026-12-03). 단계마다 diag.log에 남는 부팅 뒤 초로 차에서 걸린 시간을 보고 고친다
+  stage 2 2 "내비 상태를 모으고 있습니다."
   lcat_take $work
   _bb=$(diag_bb)
   {
@@ -633,11 +660,16 @@ collect() {
     echo "md5를 셀 busybox가 없음(내비·설치 모드·검증된 USB 사본): 이름·크기는 system-lib-ls.txt" > $_d/system-lib-md5.txt
     log "진단 기록: md5를 셀 busybox가 없어 /system/lib는 이름·크기만 모음"
   fi
+  stage 3 25 "동글 준비 정보를 모으고 있습니다."
   diag_dongle $_d/dongle "$_bb"
+  stage 4 35 "순정 iAP2 파일과 로그를 모으고 있습니다."
   diag_iap2 $_d/iap2
   [ ! -d $_d/iap2 ] || diag_logcat $_d/iap2 $work
+  stage 5 45 "순정 차량 서비스 값을 모으고 있습니다."
   diag_micom $_d/micom-dumpsys.txt
+  stage 6 55 "순정 framework 파일을 모으고 있습니다."
   diag_decl $_d/framework "$_bb"
+  stage 7 65 "HMG-API 상태와 기록을 모으고 있습니다."
   if [ -x $HMGAPID ] && [ -d $HMGDATA ] && $HMGAPID ping >/dev/null 2>&1; then
     $HMGAPID engine status > $_d/hmgapi-status.txt 2>&1
     $HMGAPID engine report > $_d/car-report.txt 2>&1 || missing "Car Report 생성 실패 (car-report.txt)" || return 1
@@ -685,6 +717,14 @@ usb_mounted() {
   done < "$ROOT/proc/mounts"
   return 1
 }
+# 고른 USB가 아직 쓸 수 있는가: 마운트 목록에 있고 NX4/diag 폴더가 보인다. 2026-12-03 저장 도중 USB를 빼자 마운트 줄은 남은 채
+# cp가 "Transport endpoint is not connected"로 멈췄다(이때 폴더도 보이지 않음)
+usb_ok() { usb_mounted "$U" && [ -d "$U/NX4/diag" ]; }
+# USB 저장 실패: USB가 빠졌으면 그렇다고 알린다(관리 앱에 빨간 띠)
+save_fail() {
+  if usb_ok; then fail "저장에 실패했습니다. USB 연결과 여유 공간을 확인한 뒤 다시 시도해 주세요."; fi
+  fail "저장하는 도중에 USB가 빠졌습니다. USB를 다시 꽂고, 끝날 때까지 빼지 말고 다시 눌러 주세요."
+}
 # The daemon starts one diag service at a time. Keep a live job intact even
 # during a restart, and never treat a published report as a staging directory.
 live_job() {
@@ -718,7 +758,7 @@ jobs=$NX4_ROOT/diag-jobs
 mkdir -p "$jobs" || fail "내비에 진단 작업 폴더를 만들지 못했습니다."
 boot=$(cat "$BOOT_ID" 2>/dev/null)
 clean_jobs || fail "이전 진단 작업 폴더를 정리하지 못했습니다."
-publish "running USB를 확인하고 있습니다." || exit 1
+stage 1 0 "USB를 확인하고 있습니다." || exit 1
 U=
 for d in ${NX4_USB_DIRS:-/storage/usb0 /storage/usb1 /storage/usb2 /mnt/media_rw/usb0 /mnt/media_rw/usb1 /mnt/media_rw/usb2}; do
   usb_mounted "$d" || continue
@@ -743,11 +783,27 @@ mkdir "$part" || fail "USB에 쓸 수 없습니다. 여유 공간과 쓰기 권�
 trap 'rm -rf "$work" "./$part"' EXIT
 echo "nx4-diag-v1 $$ $id $part" > "$part/.nx4-diag-job" || fail "USB에 진단 작업 정보를 저장하지 못했습니다."
 trap 'fail "진단 수집이 중단됐습니다. 다시 시도해 주세요."' HUP INT TERM
-publish "running 진단 기록을 모으고 있습니다. USB를 빼지 마세요."
 collect || fail "내비에서 진단 기록을 모으지 못했습니다."
-publish "running USB에 진단 기록을 저장하고 있습니다."
-usb_mounted "$U" && cp -R "$_d/." "$part/" && sync && usb_mounted "$U" && [ ! -e "$name" ] && mv "$part" "$name" && sync || fail "저장에 실패했습니다. USB 연결과 여유 공간을 확인한 뒤 다시 시도해 주세요."
+# 8단계 USB 저장(75→100%). 모은 것을 항목(파일·폴더)마다 USB의 임시 폴더로 복사하며 막대를 올리고(75→95%), sync로 다 쓴 뒤
+# 이름을 바꾸고 작업 표시를 지운 다음 한 번 더 sync한다. 완료(done·partial)는 그 뒤에야 알린다: 관리 앱이 완료를 보이면
+# "이제 USB를 빼도 됩니다"이므로, 완료 뒤에는 USB에 쓰는 일이 남지 않게 한다(2026-12-03 저장 도중 USB를 뺀 일)
+stage 8 75 "USB에 저장하고 있습니다."
+_n=0
+for _e in "$_d"/* "$_d"/.[!.]*; do [ -e "$_e" ] && _n=$((_n+1)); done
+_i=0
+for _e in "$_d"/* "$_d"/.[!.]*; do
+  [ -e "$_e" ] || continue
+  usb_ok && cp -R "$_e" "$part/${_e##*/}" || save_fail
+  _i=$((_i+1)); pct=$((75 + 20 * _i / _n))
+  publish "running USB에 저장하고 있습니다."
+done
+pct=96
+publish "running USB에 쓰기를 마무리하고 있습니다."
+sync && usb_ok && [ ! -e "$name" ] && mv "$part" "$name" || save_fail
 rm -f "$name/.nx4-diag-job"
+sync && usb_ok || save_fail
+pct=100
+log "진단 끝: NX4/diag/$name (부팅 뒤 $(upsec)초)"
 if [ -s "$_d/collection-errors.txt" ]; then
   publish "partial NX4/diag/$name"
 else
