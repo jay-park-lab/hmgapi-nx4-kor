@@ -15,6 +15,102 @@ final class Report {
     static boolean diagPending(String requestBoot, String currentBoot, long start, long now, long timeout) {
         return requestBoot.equals(currentBoot) && start >= 0 && now >= start && now - start < timeout;
     }
+
+    // --- USB 진단 기록 결과(/data/hmgapi/public/nx4-kor-diag.txt, mod/svc/diag.sh publish) ---
+    // 첫 줄 "<요청 id> <running|done|partial|error> <글>"(done·partial의 글은 저장한 폴더). 2026-12-03부터 그 아래에 pct=, step=N/M,
+    // took=<초>가 붙는다. 진단 화면을 설치 진행 화면처럼 그리고(DiagActivity), 결과 화면 버튼 위 안내 칸에 보인다(StatusActivity).
+    // 진행 값은 설치 진행 기록과 같은 키라 progPct·progStep을 그대로 쓴다
+
+    /** 진단 결과 파일을 읽는다. 요청 id가 다르거나 없으면 빈 Report. 키: state, msg, 그리고 있으면 pct·step·took */
+    static Report diagParse(String text, long id) {
+        Report r = new Report();
+        if (text == null || id <= 0) return r;
+        String[] lines = text.split("\n");
+        String first = lines[0].trim(), prefix = id + " ";
+        if (!first.startsWith(prefix)) return r;
+        String rest = first.substring(prefix.length()).trim();
+        int sp = rest.indexOf(' ');
+        r.v.put("state", sp < 0 ? rest : rest.substring(0, sp));
+        r.v.put("msg", sp < 0 ? "" : rest.substring(sp + 1).trim());
+        for (int i = 1; i < lines.length; i++) {
+            int e = lines[i].indexOf('=');
+            if (e <= 0) continue;
+            String k = lines[i].substring(0, e).trim();
+            if ("pct".equals(k) || "step".equals(k) || "took".equals(k)) r.v.put(k, lines[i].substring(e + 1).trim());
+        }
+        return r;
+    }
+
+    boolean diagRunning() { return "running".equals(get("state")); }
+
+    /** 끝났는가(저장함·일부 저장함·실패) */
+    boolean diagFinal() {
+        String s = get("state");
+        return "done".equals(s) || "partial".equals(s) || "error".equals(s);
+    }
+
+    /** 0: 저장함(시안 표시), 1: 일부만 저장함(노란 띠), 2: 실패(빨간 띠) */
+    int diagLevel() {
+        String s = get("state");
+        return "done".equals(s) ? 0 : "partial".equals(s) ? 1 : 2;
+    }
+
+    /** 걸린 시간(초, diag.sh가 부팅 뒤 초로 잼). 없거나 깨졌으면 -1 */
+    long diagTook() {
+        try {
+            long t = Long.parseLong(get("took"));
+            return t >= 0 ? t : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    static final String DIAG_TITLE_RUN = "USB 진단 기록 모으는 중";
+    static final String DIAG_TITLE_END = "USB 진단 기록";
+    static final String DIAG_STARTING = "진단 수집을 시작하고 있습니다.";
+    /** 모으는 동안 회색 안내(설치 진행 화면의 안내 자리, 2026-12-03 사용자 결정) */
+    static final String DIAG_HINT = "끝날 때까지 USB를 빼지 마세요. 보통 1분 안에 끝나고, 화면을 닫아도 계속 모읍니다.";
+    static final String DIAG_DONE = "USB에 저장했습니다. 이제 USB를 빼도 됩니다.";
+    static final String DIAG_PARTIAL = "일부 기록만 USB에 저장했습니다. 이제 USB를 빼도 됩니다.";
+
+    /**
+     * 진행 화면의 단계 줄. 모으는 중(결과가 아직 없을 때 포함)이면 "단계 N/M · 문구"(단계가 없으면 문구만, 2026-12-03 전의 서비스는 단계를
+     * 쓰지 않음), 끝났으면 끝난 모양 한 줄
+     */
+    String diagStage() {
+        String s = get("state"), step = progStep(), m = get("msg");
+        if ("done".equals(s)) return "진단 기록을 모두 모았습니다.";
+        if ("partial".equals(s)) return "모으지 못한 기록이 있습니다.";
+        if ("error".equals(s)) return step.isEmpty() ? "진단 기록을 모으지 못했습니다." : step + "에서 멈췄습니다.";
+        if (m.isEmpty()) m = DIAG_STARTING;
+        return step.isEmpty() ? m : step + " · " + m;
+    }
+
+    /** 끝난 화면의 결과 줄: 저장함·일부 저장함은 "이제 USB를 빼도 됩니다", 실패는 diag.sh가 쓴 까닭 */
+    String diagResult() {
+        String s = get("state");
+        return "done".equals(s) ? DIAG_DONE : "partial".equals(s) ? DIAG_PARTIAL : get("msg");
+    }
+
+    /** 결과 줄 아래 회색 줄: 저장한 폴더(일부 저장이면 빠진 것을 볼 파일). 실패는 "" */
+    String diagDetail() {
+        String s = get("state"), m = get("msg");
+        if (!"done".equals(s) && !"partial".equals(s)) return "";
+        String d = "저장한 폴더: " + m;
+        return "partial".equals(s) ? d + "\n빠진 파일과 사유는 그 폴더의 collection-errors.txt에 있습니다." : d;
+    }
+
+    /**
+     * 결과 화면 버튼 위 진단 띠의 글(진단 화면을 닫은 뒤에도 진행과 결과를 보임, 2026-12-03 사용자 결정). 오른쪽 칸이 좁아 저장한 폴더는
+     * 넣지 않는다(진단 화면에 있음)
+     */
+    String diagLine() {
+        String s = get("state"), m = get("msg");
+        if ("done".equals(s)) return "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다.";
+        if ("partial".equals(s)) return "USB 진단 기록을 일부만 저장했습니다. 이제 USB를 빼도 됩니다.";
+        if ("error".equals(s)) return "USB 진단 기록: " + (m.isEmpty() ? "모으지 못했습니다." : m);
+        return "USB 진단 기록 모으는 중 " + progPct() + "%. 끝날 때까지 USB를 빼지 마세요.";
+    }
     final Map<String, String> v = new LinkedHashMap<String, String>();
 
     static Report parse(String text) {
@@ -213,8 +309,8 @@ final class Report {
     }
 
     // --- [동글 켜기] (#60, 2.2.0) ---
-    // [지금 재부팅]과 같은 길: 앱 폴더에 dongle.req를 쓰면 root 감시자(status.sh --watch)가 받아 svc/dongle.sh --now를 돌리고,
-    // 결과(id·boot·code·usb·drv)를 DGRES 파일에 남긴다. 상태 파일의 dongle_btn=yes(묶음에 동글 드라이버가 있고 칩이 없는 내비)일 때만 보인다
+    // [지금 재부팅]과 같은 길: 앱 폴더에 dongle.req를 쓰고 HMG-API 서비스 req를 부르면 root(status.sh --take, #82)가 받아
+    // svc/dongle.sh --now를 띄우고, 그것이 결과(id·boot·code·usb·drv)를 DGRES 파일에 남긴다. 상태 파일의 dongle_btn=yes(묶음에 동글 드라이버가 있고 칩이 없는 내비)일 때만 보인다
     static final String DG_CONFIRM = "USB Wi-Fi 동글을 꽂은 뒤 누르세요. 동글 드라이버를 걸고 무선 연결용 Wi-Fi를 다시 켭니다. 1~2분 걸리고, 그동안 무선 카플레이가 끊길 수 있습니다.";
     static final String DG_SENT = "동글을 켜는 중입니다…(1~2분)";
     static final String DG_WRITE_FAILED = "동글 켜기 요청을 저장하지 못했습니다. 다시 눌러 주세요.";
@@ -272,17 +368,16 @@ final class Report {
     }
 
     // --- [지금 재부팅] ---
-    // 앱은 일반 앱 권한이라 직접 재부팅하지 못한다. 앱 폴더에 reboot.req만 쓰고, root 감시자(status.sh --watch, 화면을 연 뒤
-    // 10분 동안 돎)가 받아 재부팅한다. 받지 않으면 이유(code)를 RBRES 파일에 남긴다.
+    // 앱은 일반 앱 권한이라 직접 재부팅하지 못한다. 앱 폴더에 reboot.req를 쓰고 HMG-API 서비스 req를 부르면 root(status.sh --take,
+    // 한 번 돌고 끝남, #82)가 받아 재부팅한다. 받지 않으면 이유(code)를 RBRES 파일에 남긴다. #82 전에는 화면을 연 뒤 10분 동안
+    // 도는 감시자(status.sh --watch)가 받았다.
     static final String RB_CONFIRM = "차를 세운 상태에서만 누르세요. 화면이 1~2분 꺼졌다 켜집니다.";
     static final String RB_SENT = "재부팅합니다…";
     static final String RB_FAILED = "재부팅하지 못했습니다. RESET 버튼으로 재부팅해 주세요.";
     /** 설치 중·설치 마무리 중·바깥 /system 작업 중(root가 일부러 막음) */
     static final String RB_FINISHING = "설정을 마무리하는 중입니다. 잠시 뒤 다시 눌러 주세요.";
-    /** 요청이 늦게 닿았거나 이번 부팅의 새 요청으로 받지 못함(감시자는 있음) */
+    /** 요청이 늦게 닿았거나 이번 부팅의 새 요청으로 받지 못함(root는 요청을 봄) */
     static final String RB_RETRY = "재부팅 요청을 받지 못했습니다. 다시 눌러 주세요.";
-    /** 요청을 받을 감시자(화면을 연 뒤 10분)가 이미 끝났을 때. 요청을 보내지 않고 바로 보인다(화면을 다시 열면 감시자가 다시 뜬다) */
-    static final String RB_NOWATCH = "관리 앱을 닫았다가 다시 연 뒤 눌러 주세요.";
     /** 앱 폴더에 요청 파일을 쓰지 못했을 때 */
     static final String RB_WRITE_FAILED = "재부팅 요청을 저장하지 못했습니다. RESET 버튼으로 재부팅해 주세요.";
 
@@ -309,20 +404,32 @@ final class Report {
     }
 
     /**
-     * 감시자가 끝났는가. text: root가 쓰는 감시자 파일(boot=…, until=부팅 뒤 초), upSec: 지금 부팅 뒤 초
-     * (SystemClock.elapsedRealtime, 요청 파일과 같은 기준). 이번 부팅 것이 아니거나 읽지 못하면 끝난 것으로 본다(보내도 받을 쪽이 없음).
-     * 끝나기 3초 전부터도 끝난 것으로 본다(요청을 받는 데 1초쯤 걸림)
+     * 관리 앱이 root에 넘기는 순정 기능 목록(앱 개인 폴더의 features.txt, #82): 첫 줄 "boot=<boot_id>", 다음 줄마다
+     * "feature:<이름>"(pm list features와 같은 꼴). status.sh는 이번 부팅 것이면 이것을 쓰고 pm list features(Dalvik VM을 새로
+     * 띄움)를 부르지 않는다. 이름 없는 항목(GL 판)·줄바꿈이 든 이름은 뺀다. 부팅 id가 없거나 이름이 하나도 없으면 null(쓰지 않음,
+     * root는 pm으로 봄)
      */
-    static boolean watchGone(String text, String boot, long upSec) {
-        Report w = parse(text);
-        if (boot == null || boot.trim().isEmpty() || !boot.trim().equals(w.get("boot").trim())) return true;
-        long until;
-        try { until = Long.parseLong(w.get("until").trim()); } catch (NumberFormatException e) { return true; }
-        return upSec + 3 >= until;
+    static String featText(String boot, String[] names) {
+        if (boot == null || boot.trim().isEmpty() || names == null) return null;
+        StringBuilder sb = new StringBuilder("boot=").append(boot.trim()).append('\n');
+        int n = 0;
+        for (String s : names) {
+            if (s == null || s.isEmpty() || s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0) continue;
+            sb.append("feature:").append(s).append('\n');
+            n++;
+        }
+        return n == 0 ? null : sb.toString();
+    }
+
+    /** features.txt(text)가 이번 부팅(boot) 것인가: 첫 줄이 "boot=<boot>". 그러면 다시 쓰지 않는다(순정 기능은 부팅 동안 바뀌지 않음) */
+    static boolean featFresh(String text, String boot) {
+        if (text == null || boot == null || boot.trim().isEmpty()) return false;
+        int i = text.indexOf('\n');
+        return (i < 0 ? text : text.substring(0, i)).equals("boot=" + boot.trim());
     }
 
     /**
-     * root 감시자가 남긴 재부팅 결과(res: id·boot·code)에서 내 요청(reqId)에 대한 안내. 이번 부팅의 내 요청이 아니거나 아직 답이
+     * root(status.sh --take)가 남긴 재부팅 결과(res: id·boot·code)에서 내 요청(reqId)에 대한 안내. 이번 부팅의 내 요청이 아니거나 아직 답이
      * 없으면 null(계속 기다림). install·fix·sysw → RB_FINISHING, old·bad → RB_RETRY, guard(HMG-API 부팅 보호) → RB_GUARD,
      * cmd(재부팅 명령이 돌아옴)와 모르는 값 → RB_FAILED.
      */

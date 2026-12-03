@@ -10,12 +10,14 @@ Android 에뮬레이터에서 NX4 KOR 관리 앱(`io.github.jayparklab.nx4kor/.S
 | `nx4-kor-progress.txt` | USB 설치기 (설치 진행, 형식은 `mod/svc/lib.sh` `PROG`) | `tests/emu/scen.sh` |
 | `nx4-kor-notice.txt` | 알림(2.0.x 서비스·USB 설치기) | `tests/emu/scen.sh hint` |
 | `nx4-kor-hint.txt` | 2.0.x 서비스(`hint_write`). 2.1.0에는 쓰는 곳이 없고 앱은 그대로 읽음 | `tests/emu/scen.sh hint` |
-| `nx4-kor-watch.txt` | `mod/bin/status.sh --watch` (재부팅 요청 감시자) | `tests/emu/watch.sh on` |
-| `nx4-kor-reboot-result.txt` | `mod/bin/status.sh --watch` | `tests/emu/watch.sh answer <code>` |
+| `nx4-kor-reboot-result.txt` | `mod/bin/status.sh --take` (서비스 `req`, [지금 재부팅]을 누를 때 한 번 돎, #82) | `tests/emu/watch.sh answer <code>` |
 
-앱이 쓰는 파일은 앱 폴더의 두 개입니다.
-- `files/reboot.req`: [지금 재부팅] 요청(`<요청 id> <boot_id> <부팅 뒤 초>` 한 줄)
+앱이 쓰는 파일은 앱 폴더에 있습니다.
+- `files/reboot.req`: [지금 재부팅] 요청(`<요청 id> <boot_id> <부팅 뒤 초>` 한 줄). 차에서는 쓴 뒤 `hmgapid service-start req`를 부릅니다. 에뮬레이터에는 `hmgapid`가 없어 부르지 않고 답을 기다리므로 `watch.sh answer`가 답합니다.
+- `files/features.txt`: 순정 기능 목록(#82). 차에서 `launch`를 부르기 앞에 부팅마다 한 번 씁니다. 에뮬레이터에는 `hmgapid`가 없어 쓰지 않습니다.
 - `files/diag.req`의 첫 줄은 수집 요청 번호입니다. 둘째 줄에는 앱이 같은 부팅의 요청을 이어받을 때 쓰는 부팅 ID와 경과 시간(ms)이 있습니다.
+
+USB 진단 기록의 결과 파일 `/data/hmgapi/public/nx4-kor-diag.txt`(차에서는 `mod/svc/diag.sh`가 씀)는 `tests/emu/diag.sh`가 넣습니다. 이 스크립트는 `diag.req`도 넣어, HMG-API가 없는 에뮬레이터에서 앱이 그 요청을 이어 보이게 합니다.
 
 ## 준비 (처음 한 번)
 
@@ -144,8 +146,8 @@ done
 
 ### 앱과 root 사이 약속
 
-1. 버튼을 누르면 앱이 감시자 파일(`nx4-kor-watch.txt`: `boot=<boot_id>`, `until=<부팅 뒤 초>`)을 봅니다. 이번 부팅 것이 아니거나 3초 안에 끝나면 요청을 보내지 않고 바로 "관리 앱을 닫았다가 다시 연 뒤 눌러 주세요."를 보입니다.
-2. 감시자가 있으면 확인 창("차를 세운 상태에서만 누르세요. …")을 띄웁니다. [재부팅]을 누르면 `files/reboot.req`를 쓰고, 버튼을 끄고, "재부팅합니다…"를 보입니다.
+1. 버튼을 누르면 확인 창("차를 세운 상태에서만 누르세요. …")을 띄웁니다. 감시자 파일은 보지 않습니다(#82에서 감시자를 없앰. 그 전에는 감시자가 끝났으면 "관리 앱을 닫았다가 다시 연 뒤 눌러 주세요."를 보였음).
+2. [재부팅]을 누르면 `files/reboot.req`를 쓰고, 버튼을 끄고, "재부팅합니다…"를 보입니다. 차에서는 이어서 서비스 `req`를 부릅니다(받지 않으면 기다리지 않고 바로 빨간 RESET 안내).
 3. 1초마다 `nx4-kor-reboot-result.txt`(`id=`, `boot=`, `code=`)를 읽습니다. 내 요청 id와 이번 부팅의 답이면 아래 표대로 안내하고 버튼을 다시 켭니다. 80초(`RB_WAIT`) 안에 답이 없으면 실패로 봅니다.
 
 | `code` | 안내 | 색 |
@@ -170,42 +172,82 @@ done
 ADB=$ANDROID_HOME/platform-tools/adb
 shot() { $ADB exec-out screencap -p > out/emu/$1.png; }
 
-# 1. 감시자 없음 → 확인 창 없이 노란 띠 "관리 앱을 닫았다가 다시 연 뒤 눌러 주세요."
+# 1. 확인 창 → [재부팅] → 어두운 상자 "재부팅합니다…", 버튼 글자 회색(꺼짐)
 sh tests/emu/shot.sh ready
 sh tests/emu/watch.sh off
-$ADB shell input tap 1600 672; shot rb-nowatch
-
-# 2. 감시자 있음 → 확인 창 → [재부팅] → 어두운 상자 "재부팅합니다…", 버튼 글자 회색(꺼짐)
-sh tests/emu/watch.sh on
 $ADB shell input tap 1600 672; sleep 1; shot rb-confirm
 $ADB shell input tap 1200 471; sleep 1; shot rb-sent
 
-# 3. root가 부팅 보호로 거절 → 노란 띠 RB_GUARD, 버튼 다시 켜짐(시안 글자)
+# 2. root가 부팅 보호로 거절 → 노란 띠 RB_GUARD, 버튼 다시 켜짐(시안 글자)
 sh tests/emu/watch.sh answer guard; sleep 2; shot rb-guard
 
-# 4. 재부팅 명령이 돌아옴 → 빨간 띠 RESET 안내
+# 3. 재부팅 명령이 돌아옴 → 빨간 띠 RESET 안내
 $ADB shell input tap 1600 672; sleep 1
 $ADB shell input tap 1200 471; sleep 1
 sh tests/emu/watch.sh answer cmd; sleep 2; shot rb-failed
 
-# 5. 뒤로 키 → 화면이 닫히고 런처로 돌아감. 왼쪽 위(60, 85)를 눌러도 아무 일 없음(앱 안 < 없음)
+# 4. 뒤로 키 → 화면이 닫히고 런처로 돌아감. 왼쪽 위(60, 85)를 눌러도 아무 일 없음(앱 안 < 없음)
 $ADB shell input tap 60 85; sleep 1; shot no-back
 $ADB shell input keyevent 4; sleep 1; shot closed
 ```
 
 `watch.sh answer`는 앱이 쓴 `reboot.req`의 id를 그대로 씁니다. [재부팅]을 누르기 전에 부르면 요청이 없다고 멈춥니다.
 
-오른쪽 칸이 넘칠 때도 봅니다. `hint` 시나리오에서 감시자를 끄고 [지금 재부팅]을 누르면, 버튼 안내 띠가 알림 띠와 틈을 두고 따로 보이고, 넘친 목록의 아래 끝이 흐려져야 합니다(PR #34 리뷰 1).
+오른쪽 칸이 넘칠 때도 봅니다. `hint` 시나리오에서 [지금 재부팅] → [재부팅]을 누르면, 버튼 안내 띠("재부팅합니다…")가 알림 띠와 틈을 두고 따로 보이고, 넘친 목록의 아래 끝이 흐려져야 합니다(PR #34 리뷰 1).
 
 ```sh
 sh tests/emu/shot.sh hint
 sh tests/emu/watch.sh off
-$ADB shell input tap 1600 672; shot rb-hint
+$ADB shell input tap 1600 672; sleep 1
+$ADB shell input tap 1200 471; sleep 1; shot rb-hint
+sh tests/emu/watch.sh answer cmd; sleep 2
 ```
 
 ## USB 진단 기록
 
-결과 화면에서 [USB 진단 기록 모으기]를 누릅니다. HMG-API가 없는 에뮬레이터에서는 서비스 시작 실패가 표시됩니다. 수집 성공·쓰기 실패·수집 파일은 가상 USB를 사용하는 `tests/mod-test.sh`에서 확인합니다.
+[USB 진단 기록 모으기]를 누르면 설치 진행 화면과 같은 진행 화면(`DiagActivity`)이 열립니다(2026-12-03 사용자 결정, [`design.md`](design.md) "관리 앱"). 에뮬레이터에는 HMG-API가 없으므로, 그냥 누르면 진단 서비스를 띄우지 못해 바로 멈춤 화면이 나옵니다. 진행·끝·멈춤 화면은 `tests/emu/diag.sh`가 진단 서비스(`svc/diag.sh`) 대신 앱의 요청(`files/diag.req`)과 결과 파일(`/data/hmgapi/public/nx4-kor-diag.txt`)을 넣어 봅니다. 앱은 이번 부팅의 요청이 아직 돌면 새로 시작하지 않고 그 요청을 이어 보입니다.
+
+```sh
+sh tests/emu/shot.sh ready
+sh tests/emu/diag.sh off
+$ADB shell input tap 1600 575; sleep 2; shot diag-nohmgapi   # [USB 진단 기록 모으기]: 서비스를 띄우지 못함
+$ADB shell input tap 960 670                                 # [닫기]: 결과 화면에 진단 띠가 없어야 함
+sh tests/emu/diag.sh start
+$ADB shell input tap 1600 575; sleep 2; shot diag-start      # 이어 보임: 단계 1/8, 0%
+sh tests/emu/diag.sh step 4 35 "순정 iAP2 파일과 로그를 모으고 있습니다."; sleep 2; shot diag-run
+$ADB shell input tap 960 670                                 # [닫기]: 결과 화면의 진단 띠
+sh tests/emu/diag.sh step 8 85; sleep 2; shot diag-band-run
+sh tests/emu/diag.sh done 42; sleep 2; shot diag-band-done
+$ADB shell input tap 1600 575; sleep 2; shot diag-band-seen  # 띠로 결과를 본 요청: 지난 끝 화면이 아니라 새로 모음(여기서는 서비스를 띄우지 못함)
+$ADB shell input tap 960 670
+sh tests/emu/diag.sh start
+$ADB shell input tap 1600 575; sleep 2
+sh tests/emu/diag.sh done 42; sleep 2; shot diag-done        # 진단 화면을 연 채로 끝남: 끝 화면
+$ADB shell input tap 960 670
+sh tests/emu/diag.sh start
+$ADB shell input tap 1600 575; sleep 2
+$ADB shell input keyevent 3                                  # 진단 화면에서 홈으로 나감
+sh tests/emu/diag.sh done 42; sleep 2                        # 가려진 동안 끝남: 본 요청으로 남지 않음(shared_prefs/DiagActivity.xml의 shown 그대로)
+$ADB shell am start -n io.github.jayparklab.nx4kor/.StatusActivity; sleep 2; shot diag-reopen   # 다시 엶: 띠 없음
+$ADB shell input tap 1600 575; sleep 2; shot diag-hidden-end  # 보지 않은 결과라 그 끝 화면(PR #134 리뷰 6)
+```
+
+`partial`·`error`는 끝 화면을 본 요청에 다시 넣지 않고 `start`로 새 요청을 만든 뒤 넣고 [USB 진단 기록 모으기]를 누릅니다(앱은 끝 화면이나 결과 화면의 띠로 결과를 본 요청이면 새로 시작함, PR #134 리뷰 2). `shot`은 위 "[지금 재부팅]"의 것과 같습니다. 버튼 자리는 `ready` 화면(1920x720) 기준입니다: [USB 진단 기록 모으기] (1600, 575), 진단 화면 [닫기] (960, 670).
+
+| 넣는 것 | 볼 것 |
+|---|---|
+| 없음(HMG-API 없음) | 제목 "USB 진단 기록", 단계 "진단 기록을 모으지 못했습니다.", 빨간 띠 "진단 서비스를 시작하지 못했습니다. HMG-API 상태를 확인한 뒤 다시 눌러 주세요.", 빈 막대, % 칸 비어 있음, 회색 안내 없음, [닫기]. 닫으면 결과 화면에 진단 띠가 없음(앱이 요청을 거둠) |
+| `start` | 제목 "USB 진단 기록 모으는 중", "단계 1/8 · USB를 확인하고 있습니다.", 막대 0%, 시안 "0%"와 회색 "경과 N초", 회색 안내 "끝날 때까지 USB를 빼지 마세요. 보통 1분 안에 끝나고, 화면을 닫아도 계속 모읍니다.", 맨 아래 [닫기] |
+| `step 4 35 …` | "단계 4/8 · 순정 iAP2 파일과 로그를 모으고 있습니다.", 막대·글자 35%, 경과 시간이 1초마다 늚 |
+| `done 42` | 제목 "USB 진단 기록", "진단 기록을 모두 모았습니다.", 막대 100%, "걸린 시간 42초", 시안 표시 줄 "USB에 저장했습니다. 이제 USB를 빼도 됩니다."와 회색 "저장한 폴더: NX4/diag/20261203-120000", 회색 안내 없음 |
+| `partial` | "모으지 못한 기록이 있습니다.", 막대 100%, 노란 띠 "일부 기록만 USB에 저장했습니다. 이제 USB를 빼도 됩니다.", 저장한 폴더와 `collection-errors.txt` 안내 |
+| `error 8 85` | "단계 8/8에서 멈췄습니다.", 막대·글자 85%, "걸린 시간 30초", 빨간 띠 "저장하는 도중에 USB가 빠졌습니다. USB를 다시 꽂고, …" |
+
+진행 중에 [닫기](또는 뒤로 키)를 누르면 결과 화면으로 돌아가고, 버튼 안내 위(버튼 위)에 띠 "USB 진단 기록 모으는 중 N%. 끝날 때까지 USB를 빼지 마세요."가 붙습니다. 그 뒤 `diag.sh step`·`done`을 넣으면 띠가 1초 안에 따라 바뀌고, 끝나면 "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다."(일부만은 노란 띠, 멈춤은 빨간 띠)가 됩니다. 관리 앱을 새로 열면(`shot.sh`) 끝난 결과 띠는 없습니다.
+
+띠가 이미 끝난 결과를 보이는 동안 `diag.sh start`로 새 요청을 넣으면 띠는 따라 바뀌지 않습니다. 결과 화면은 자기가 진단 화면을 열었거나 화면에 돌아올 때 도는 진단을 찾기 때문입니다. 차에서는 요청을 늘 관리 앱이 버튼으로 쓰므로 이 경우가 없습니다.
+
+수집 내용·단계 %·USB 쓰기 실패·저장 도중 USB가 빠졌을 때는 가상 USB를 쓰는 `tests/mod-test.sh`에서 확인합니다.
 
 ## 끝난 뒤
 
@@ -218,17 +260,41 @@ sh scripts/build-app.sh               # .env.local의 NX4_APP_KEYS(배포용 키
 
 ## 이 시험이 보지 않는 것
 
-- root 쪽 스크립트(`bin/status.sh`·`--watch`, `svc/lib.sh`), HMG-API 엔진, 실제 Wi-Fi·카플레이·안드로이드 오토. 판정 코드가 맞게 나오는지는 `tests/mod-test.sh`가 봅니다.
+- root 쪽 스크립트(`bin/status.sh`·`--take`, `svc/lib.sh`), 앱이 서비스 `req`·`launch`를 부르는 것과 순정 기능 목록 쓰기(`hmgapid`가 없음), HMG-API 엔진, 실제 Wi-Fi·카플레이·안드로이드 오토. 판정 코드가 맞게 나오는지는 `tests/mod-test.sh`가 봅니다.
 - 차의 Android와의 차이(에뮬레이터는 Android 7.0): 글꼴, 화면 밀도, 위젯 모양, SELinux와 파일 권한(차에서 앱이 `/data/local/tmp` 파일을 읽을 수 있는지).
   - 화면 크기는 밀도가 아니라 화면 폭에 맞춰 늘이거나 줄이므로(`Ui.px`) 밀도가 달라도 배치는 같습니다.
   - 에뮬레이터 맨 위의 Android 상태 줄(시각·배터리)이 차에서 어떻게 보일지는 이 시험이 보지 않습니다.
   - 줄 나누기: 에뮬레이터(Android 7)는 한글을 띄어쓰기뿐 아니라 글자 사이에서도 줄을 바꿉니다(예: "눌 / 러 주세요"). 차(Android 4.4로 추정)는 줄 나누기가 다를 수 있으므로, 띠 문구가 어디서 끊기는지는 차에서 확인합니다.
 - 순정 화면과 얼마나 같은지. 색·크기는 매뉴얼 그림에서 잰 근사값입니다([#28](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/28)).
-- 차의 실제 재부팅. 이 시험의 `watch.sh`는 감시자의 답만 흉내 냅니다.
+- 차의 실제 재부팅. 이 테스트의 `watch.sh`는 root(`status.sh --take`)의 답만 흉내 냅니다.
 - 실차 USB 마운트와 HMG-API 수동 서비스 실행.
+- 관리 앱을 열 때 `launch` 서비스가 상태 파일을 새로 써 결과 화면을 다시 그리는 길(에뮬레이터에는 `hmgapid`가 없어 돌지 않음). 그때 진단 띠가 끝까지 따라가는지는 차에서 봅니다([`design.md`](design.md) "차에서 확인할 것", PR #134 리뷰 1).
 - 차 화면 맨 위 시스템 줄의 `<`가 앱에 뒤로 키로 가는지. 이 시험은 `keyevent 4`만 봅니다(차에서 확인, [`design.md`](design.md) "차에서 확인할 것", 결과는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)).
 
 ## 마지막 결과
+
+2026-12-03, USB 진단 기록 진행 화면(브랜치 `feature/diag-progress`)의 앱(테스트 키), 같은 에뮬레이터·이미지, 창 없이. 위 "USB 진단 기록"의 순서대로 봄.
+
+- HMG-API 없음: 빨간 띠 "진단 서비스를 시작하지 못했습니다. …", 빈 막대와 빈 % 칸, 회색 안내 없음. 처음에는 [닫기] 뒤 결과 화면에 "모으는 중 0%" 띠가 15초 동안 남아, 서비스를 띄우지 못하면 앱이 요청(`diag.req`)을 거두고 결과 화면이 띠를 거두게 고친 뒤 다시 봐서 띠가 없음.
+- `start`·`step 4 35`: 진행 화면이 설치 진행 화면과 같은 틀(가운데 제목·단계·시안 막대·%·경과 시간·회색 안내, 맨 아래 [닫기])로 나옴. 경과 시간이 1초마다 늚.
+- [닫기] 뒤 결과 화면: 버튼 위 띠 "USB 진단 기록 모으는 중 85%. …"가 `step 8 85`를 따라 바뀌고, `done` 뒤 1초 안에 "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다."로 바뀜.
+- 끝 화면: `done`은 시안 표시 줄·저장한 폴더·"걸린 시간 42초", `partial`은 노란 띠와 `collection-errors.txt` 안내, `error 8 85`는 "단계 8/8에서 멈췄습니다."·85% 막대·빨간 띠.
+- PR #134 리뷰 2를 고친 뒤(같은 날): 띠가 `done`을 보이면 앱의 `shared_prefs/DiagActivity.xml`의 `shown`이 그 요청 번호가 됨. 그 뒤 버튼을 다시 누르면 지난 끝 화면이 아니라 새로 모으기를 시작함(HMG-API가 없어 "진단 서비스를 시작하지 못했습니다", 요청은 거둠). 이어 `start` 뒤 진단 화면을 연 채로 `done`을 넣으면 끝 화면이 나옴.
+- PR #134 리뷰 6을 고친 뒤(같은 날): 띠는 전처럼 85%에서 저장 완료로 바뀜. 진단 화면에서 홈으로 나간 사이 `done`을 넣으면 `shown`이 앞 요청 번호 그대로이고, 관리 앱을 다시 열면 띠가 없으며, 버튼을 누르면 그 요청의 끝 화면이 나온 뒤 `shown`이 그 번호가 됨. 가려진 동안 1초 갱신이 걸리지 않는 것 자체는 `kickWatch` 길(`hmgapid`가 있을 때)이라 에뮬레이터에서 돌지 않고 코드로만 봄.
+- 띠 글은 에뮬레이터(Android 7)에서 "USB / 를"처럼 글자 사이에서 줄이 바뀜(위 "이 시험이 보지 않는 것"의 줄 나누기, 차에서 봄).
+- `logcat`에 이 앱의 크래시 없음(에뮬레이터가 켜질 때의 `BatteryService` 한 건뿐).
+
+아래는 그 전 결과입니다.
+
+2026-12-03, 열 때의 부하를 줄인 앱([#82](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/82), 테스트 키), 같은 에뮬레이터·이미지, 창 없이.
+
+- `installing`·`ready`·`hint`: 화면은 전과 같음(배치 바뀜 없음).
+- [지금 재부팅]: 감시자 없이 바로 확인 창이 뜸("다시 연 뒤" 안내 없음). [재부팅]을 누르면 "재부팅합니다…"와 흐린 버튼, `reboot.req`가 써짐. `guard` 답에 노란 띠, `cmd` 답에 빨간 RESET 띠.
+- `rb-hint`: 오른쪽 칸이 넘칠 때도 "재부팅합니다…" 띠가 알림 띠와 따로 보임.
+- 에뮬레이터에는 hmgapid가 없어 앱이 서비스 `launch`·`req`를 부르지 않고 `features.txt`도 쓰지 않음(뜻한 대로). 답은 `tests/emu/watch.sh answer`가 씀.
+- 뒤로 키로 런처로 돌아감. `logcat`에 이 앱의 크래시·`AndroidRuntime` 오류 없음.
+
+아래는 그 전 결과입니다.
 
 2026-11-27, 제목 줄의 앱 안 `<`를 뺀 앱(테스트 키), 같은 에뮬레이터·이미지, 창 없이.
 

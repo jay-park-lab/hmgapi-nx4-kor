@@ -39,10 +39,13 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     static final int AFTER_WAIT = 25;
     /** [지금 재부팅] 요청 파일 이름(앱 개인 폴더). root 쪽(svc/lib.sh RBREQ)과 같아야 한다. 앱을 지우면 폴더째 지워진다 */
     static final String RB_NAME = "reboot.req";
-    /** root 감시자가 재부팅 요청을 받지 않았거나 명령이 돌아왔을 때 남기는 결과(id·boot·code, 644) */
+    /** root(status.sh --take)가 재부팅 요청을 받지 않았거나 명령이 돌아왔을 때 남기는 결과(id·boot·code, 644) */
     static final String RBRES = "/data/local/tmp/nx4-kor-reboot-result.txt";
-    /** root 감시자가 끝나는 시각(boot=…, until=부팅 뒤 초, 644) */
-    static final String WATCHF = "/data/local/tmp/nx4-kor-watch.txt";
+    /**
+     * 순정 기능 목록 파일 이름(앱 개인 폴더, #82). root 쪽(status.sh FEATF)과 같아야 한다. 이번 부팅 것이면 status.sh가
+     * pm list features(Dalvik VM을 새로 띄움)를 부르지 않는다. 꼴은 Report.featText
+     */
+    static final String FEAT_NAME = "features.txt";
     /** [동글 켜기] 요청 파일 이름(앱 개인 폴더, #60). root 쪽(svc/lib.sh DGREQ)과 같아야 한다. 꼴은 reboot.req와 같다 */
     static final String DG_NAME = "dongle.req";
     /**
@@ -50,7 +53,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
      * 다시 열어도 기다림을 이어 가도록 앱이 따로 남긴다. 결과가 오거나 DG_WAIT초가 지나면 지운다(PR #100 리뷰 1)
      */
     static final String DG_WAIT_NAME = "dongle.wait";
-    /** root(svc/dongle.sh --now, 받지 않으면 status.sh --watch)가 남기는 [동글 켜기] 결과(id·boot·code·usb·drv, 644) */
+    /** root(svc/dongle.sh --now, 받지 않으면 status.sh --take)가 남기는 [동글 켜기] 결과(id·boot·code·usb·drv, 644) */
     static final String DGRES = "/data/local/tmp/nx4-kor-dongle-result.txt";
 
     final Handler handler = new Handler();
@@ -68,6 +71,20 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     TextView diagBtn;
     long dgEl, dgId;
     /**
+     * USB 진단 기록 띠(버튼 위, [지금 재부팅]·[동글 켜기] 안내 칸과 따로). 진단 화면을 닫아도 진행(%)을 1초마다, 끝나면 결과를 보인다
+     * (2026-12-03 사용자 결정). diagWatch: 이 화면에서 진단 화면을 열었거나 이번 부팅의 진단이 도는 것을 봄.
+     * diagMsg·diagBg·diagFg: 화면을 다시 그려도 띠를 되살린다(새로 열면 지움)
+     */
+    TextView diagText;
+    boolean diagWatch;
+    String diagMsg;
+    int diagBg, diagFg;
+    /**
+     * 화면이 보이는 중(onResume~onPause). 진단 띠는 보일 때만 고친다: 가려진 동안(진단 화면이 앞에 있거나 지도로 나감) 1초마다 읽지
+     * 않고, 보이지 않은 결과를 "본 요청"으로 남기지 않는다. 돌아오면 onResume의 diagTick이 띠와 갱신을 다시 건다(PR #134 리뷰 6)
+     */
+    boolean resumed;
+    /**
      * 화면을 다시 그린 뒤(상태 파일이 새로 써짐) 버튼 위에 다시 올릴 마지막 안내 한 칸: [동글 켜기] 결과(PR #100 리뷰 6)와
      * [지금 재부팅]의 답(리뷰 9). 늦게 온 안내가 앞의 것을 바꾼다
      */
@@ -77,6 +94,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     int dialogFor;
     /** 기다리는 재부팅 요청의 id(요청 파일 첫 칸). 결과 파일과 맞춰 본다 */
     long rbId;
+    /** 서비스 req를 부르지 못한 요청의 id(재부팅·동글 켜기, 0이면 없음). 그 요청은 답을 기다리지 않고 바로 끝낸다(askRoot) */
+    long rbNoSend, dgNoSend;
     /**
      * 이어진 install·sysw 거절 기록 파일(앱 폴더, "<boot_id> <처음 거절 부팅 뒤 초> <마지막 거절 부팅 뒤 초>").
      * 파일로 두어 화면을 다시 열어도 이어진다. 앱을 지우면 함께 지워진다
@@ -100,13 +119,16 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         super.onNewIntent(i);
         setIntent(i);
         handler.removeCallbacks(this);
+        // 새로 열면 지난 진단 결과 띠는 보이지 않는다(아직 도는 진단은 onResume의 diagTick이 다시 찾음)
+        diagWatch = false; diagMsg = null;
         start();
     }
 
     /**
      * 화면을 열 때 root의 bin/status.sh를 HMG-API 서비스 "launch"(mod.json, start=manual)로 돌린다. hmgapid는 이 앱을
-     * 모드의 앱(mod.json apps)으로 알 때만 받는다(종료 코드 0). status.sh는 상태 파일을 새로 쓰고 [지금 재부팅]을 받는 감시자를
-     * 10분 동안 띄운다. 받았으면 상태 파일이 새로 쓰일 때까지(최대 KICK_WAIT초) 1초마다 보고, 바뀌면 화면을 다시 그린다.
+     * 모드의 앱(mod.json apps)으로 알 때만 받는다(종료 코드 0). status.sh는 상태 파일을 새로 쓰고 끝난다(감시자 없음, #82:
+     * [지금 재부팅]·[동글 켜기]는 누를 때 서비스 "req"가 받는다). 부르기 앞에 순정 기능 목록을 넘긴다(writeFeatures).
+     * 받았으면 상태 파일이 새로 쓰일 때까지(최대 KICK_WAIT초) 1초마다 보고, 바뀌면 화면을 다시 그린다.
      */
     static final String HMGAPID = "/system/bin/hmgapid";
     static final int KICK_WAIT = 40;
@@ -136,22 +158,70 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         new Thread(new Runnable() {
             @Override
             public void run() {
-                int rc;
-                try {
-                    Process pr = new ProcessBuilder(HMGAPID, "service-start", "launch").redirectErrorStream(true).start();
-                    InputStream in = pr.getInputStream();
-                    byte[] buf = new byte[256];
-                    while (in.read(buf) >= 0) { }
-                    rc = pr.waitFor();
-                } catch (Exception e) {
-                    rc = -1;
-                }
-                if (rc != 0) return;
+                String bid = read(BOOT_ID);
+                writeFeatures(bid == null ? null : bid.trim());
+                if (svcStart("launch") != 0) return;
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
                         handler.removeCallbacks(kickWatch);
                         handler.postDelayed(kickWatch, 1000);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** "hmgapid service-start 서비스이름"(name)을 돌리고 종료 코드(돌리지 못하면 -1). 화면 스레드에서 부르지 않는다(hmgapid를 띄우고 기다림) */
+    static int svcStart(String name) {
+        try {
+            Process pr = new ProcessBuilder(HMGAPID, "service-start", name).redirectErrorStream(true).start();
+            InputStream in = pr.getInputStream();
+            byte[] buf = new byte[256];
+            while (in.read(buf) >= 0) { }
+            return pr.waitFor();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /**
+     * 순정 기능 목록을 앱 개인 폴더의 features.txt에 이번 부팅 것으로 한 번 남긴다(#82). 이미 이번 부팅 것이면 파일(수 KB)을 한 번
+     * 읽어 첫 줄을 보고 끝난다(순정 기능은 부팅 동안 바뀌지 않음). 앱은 이미 떠 있는 PackageManager에 묻고, root의 status.sh는 이것을 읽어
+     * pm list features(Dalvik VM을 새로 띄워 1초 남짓)를 부르지 않는다. 화면 스레드 밖에서 부른다
+     */
+    void writeFeatures(String bootId) {
+        File f = new File(getFilesDir(), FEAT_NAME);
+        if (Report.featFresh(read(f.getPath()), bootId)) return;
+        String[] names;
+        try {
+            android.content.pm.FeatureInfo[] fi = getPackageManager().getSystemAvailableFeatures();
+            names = new String[fi == null ? 0 : fi.length];
+            for (int i = 0; i < names.length; i++) names[i] = fi[i].name;
+        } catch (Exception e) {
+            return;
+        }
+        String text = Report.featText(bootId, names);
+        if (text != null) writeText(f, text);
+    }
+
+    /**
+     * 요청 파일(reboot.req·dongle.req)을 쓴 뒤 HMG-API 서비스 "req"(svc/req.sh → status.sh --take, 한 번 돌고 끝남)를 불러
+     * root가 받게 한다(#82). 화면 스레드 밖에서 부른다. hmgapid가 있는데 받지 않았으면(종료 코드가 0이 아님) 그 요청(what 1 재부팅,
+     * 2 동글 켜기, id)은 답이 오지 않으므로 다음 1초 확인에서 기다림을 끝낸다. hmgapid가 없으면(에뮬레이터 테스트) 부르지 않고
+     * 기다린다(tests/emu/watch.sh가 대신 답함)
+     */
+    void askRoot(final int what, final long id) {
+        if (!new File(HMGAPID).exists()) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (svcStart("req") == 0) return;
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (what == 1) rbNoSend = id;
+                        else dgNoSend = id;
                     }
                 });
             }
@@ -181,6 +251,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     /** 화면이 가려지면 읽기를 멈추고, 다시 보이면 이어서 */
     @Override
     protected void onPause() {
+        resumed = false;
         handler.removeCallbacks(this);
         super.onPause();
     }
@@ -188,7 +259,10 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     @Override
     protected void onResume() {
         super.onResume();
-        if (watching || rbEl > 0 || dgEl > 0) {
+        resumed = true;
+        // 진단 화면을 닫고 돌아왔거나 진단이 도는 중에 관리 앱을 열면 진단 띠를 이어 그린다
+        boolean diag = !watching && diagTick();
+        if (watching || rbEl > 0 || dgEl > 0 || diag) {
             handler.removeCallbacks(this);
             handler.postDelayed(this, 1000);
         }
@@ -209,6 +283,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             boolean more = false;
             if (rbEl > 0 && rebootTick()) more = true;
             if (dgEl > 0 && dongleTick()) more = true;
+            // 진단 띠는 화면이 보일 때만(재부팅·동글 기다림 때문에 가려진 동안에도 이 갱신이 돌 수 있음, PR #134 리뷰 6)
+            if (diagWatch && resumed && diagTick()) more = true;
             if (more) {
                 handler.removeCallbacks(this);
                 handler.postDelayed(this, 1000);
@@ -244,44 +320,21 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
      */
     void showProgress(Report p) {
         ui = new Ui(this);
-        LinearLayout root = ui.screen();
-        LinearLayout mid = ui.vertical();
-        mid.setGravity(Gravity.CENTER);
-        mid.setPadding(ui.px(Ui.PROG_PAD_X), 0, ui.px(Ui.PROG_PAD_X), 0);
-        root.addView(mid, new LinearLayout.LayoutParams(-1, 0, 1f));
-
-        TextView title = ui.text("NX4 KOR " + appVersion() + " 설치 중", Ui.PROG_TITLE, Ui.TEXT);
-        title.setGravity(Gravity.CENTER);
-        mid.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        stageText = ui.text(p.get("stage"), Ui.PROG_STAGE, Ui.TEXT);
-        stageText.setGravity(Gravity.CENTER);
-        mid.addView(stageText, ui.lp(-1, -2, 28));
-
-        bar = new Ui.Bar(this);
-        mid.addView(bar, ui.lp(-1, ui.px(Ui.BAR_H), 36));
-
-        LinearLayout line = new LinearLayout(this);
-        line.setOrientation(LinearLayout.HORIZONTAL);
-        pctText = ui.text("", Ui.PROG_PCT, Ui.ACCENT);
-        line.addView(pctText, new LinearLayout.LayoutParams(0, -2, 1f));
-        timeText = ui.text("", Ui.PROG_TIME, Ui.TEXT_SUB);
-        line.addView(timeText);
-        mid.addView(line, ui.lp(-1, -2, 14));
-
         // 설치 중 알림(토스트 대신)은 단계 아래에 최근 것 하나(연노랑 띠). 없으면 숨긴다(update)
         noticeText = ui.band("", Ui.SMALL_TEXT, Ui.NOTICE, Color.BLACK);
         noticeText.setVisibility(View.GONE);
-        mid.addView(noticeText, ui.lp(-1, -2, 24));
-
+        // 모양은 USB 진단 기록 화면과 함께 쓴다(Ui.progress). [닫기]는 익명 클래스 대신 이 화면이 직접 받는다(onClick의 끝 finish())
+        Ui.Progress pv = ui.progress("NX4 KOR " + appVersion() + " 설치 중", noticeText, this);
+        stageText = pv.stage;
+        stageText.setText(p.get("stage"));
+        bar = pv.bar;
+        pctText = pv.pct;
+        timeText = pv.time;
         // 안내는 두 문장. 10분이 넘으면 "평소보다 오래 걸립니다" 문구로 바꾼다(update)
-        hintText = ui.text(Report.PROGRESS_HINT, Ui.INFO_TEXT, Ui.TEXT_SUB);
-        hintText.setGravity(Gravity.CENTER);
-        mid.addView(hintText, ui.lp(-1, -2, 28));
+        hintText = pv.hint;
+        hintText.setText(Report.PROGRESS_HINT);
 
-        // 익명 클래스 대신 이 화면이 직접 받는다 (JDK 21 + d8 8.2가 익명 클래스에서 멈춤)
-        root.addView(ui.button("닫기", false, this), new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
-
-        setContentView(root);
+        setContentView(pv.root);
         update(p, System.currentTimeMillis() / 1000);
     }
 
@@ -329,11 +382,11 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
      * 버튼 안내, [지금 재부팅]. 설치 결과가 재부팅 필요·실패면 판정을 그 문구로 바꾼다
      */
     void showStatus() {
-        // 이 화면에서 보낸 재부팅 기다림: 감시자가 reboot.req를 받자마자 지우므로, 다시 그릴 때(상태 파일이 새로 써짐) 파일이 없어도
+        // 이 화면에서 보낸 재부팅 기다림: root(status.sh --take)가 reboot.req를 받자마자 지우므로, 다시 그릴 때(상태 파일이 새로 써짐) 파일이 없어도
         // 메모리의 값으로 이어 간다(PR #100 리뷰 8)
         long keepRb = rbEl, keepRbId = rbId;
         bar = null; pctText = null; stageText = null; timeText = null; noticeText = null; hintText = null; rebootBtn = null; rbEl = 0;
-        msgText = null; dongleBtn = null; dgEl = 0;
+        msgText = null; dongleBtn = null; dgEl = 0; diagText = null;
         Report r = Report.parse(read(STATUS));
         Report p = Report.parse(read(PROG));
         ui = new Ui(this);
@@ -400,11 +453,25 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
 
         // 버튼을 누른 뒤의 안내(보냄·거절 이유·실패). 버튼 바로 위에 둔다. 위 목록이 넘쳐도 맨 아래 띠와 붙어 한 덩어리로
         // 보이지 않게 위에도 틈을 둔다(목록의 아래 여백은 스크롤 안에 있어 넘치면 밀려난다, PR #34 리뷰 1)
+        // USB 진단 기록 띠: 진단이 돌거나 방금 끝났을 때만(diagTick). 재부팅·동글 안내와 서로 덮지 않게 따로 두고 그 위에 놓는다
+        diagText = ui.band("", Ui.INFO_TEXT, Ui.MSG_BG, Color.WHITE);
+        diagText.setVisibility(View.GONE);
+        LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
+        dp.setMargins(ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP), ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP));
+        right.addView(diagText, dp);
+
         msgText = ui.band("", Ui.INFO_TEXT, Ui.MSG_BG, Color.WHITE);
         msgText.setVisibility(View.GONE);
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-1, -2);
         mp.setMargins(ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP), ui.px(Ui.PANEL_PAD), ui.px(Ui.GAP));
         right.addView(msgText, mp);
+        if (diagMsg != null) setDiag(diagMsg, diagBg, diagFg);
+        // 진단을 지켜보던 중에 다시 그리면(상태 파일이 새로 쓰여 kickWatch가 1초 갱신을 지운 뒤 등) 갱신을 다시 건다.
+        // 걸지 않으면 띠가 "모으는 중 N%"에 멈추고 끝나도 바뀌지 않는다(PR #134 리뷰 1). 가려진 동안에는 걸지 않는다(리뷰 6)
+        if (diagWatch && resumed) {
+            handler.removeCallbacks(this);
+            handler.postDelayed(this, 1000);
+        }
 
         diagBtn = ui.button("USB 진단 기록 모으기", false, this);
         right.addView(diagBtn, new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
@@ -416,14 +483,14 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         }
 
         // [지금 재부팅]은 늘 둔다(오른쪽 칸 아래 주 버튼 블록). 누르면 확인 창을 띄우고(운행 중에도 막지 않음), root가 설치 중·마무리 중이면 거절한다.
-        // busybox를 실행하지 못한 내비(nobb)는 status.sh가 감시자를 띄우지 않으므로 버튼이 없다.
+        // busybox를 실행하지 못한 내비(nobb)는 status.sh --take가 요청을 받지 못하고 끝나므로 버튼이 없다.
         if (!r.nobb()) {
             rebootBtn = ui.button("지금 재부팅", true, this);
             right.addView(rebootBtn, new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
         }
 
         // 화면을 다시 그릴 때 남은 재부팅 요청: 이번 부팅·RB_WAIT초 안이면 기다림을 이어 보이고, 아니면 지운다
-        // (감시자가 늦게 받아 예고 없이 재부팅하지 않게. root도 40초 넘은 요청은 받지 않는다)
+        // (뒤에 다른 버튼이 부른 서비스 req가 늦게 받아 예고 없이 재부팅하지 않게. root도 40초 넘은 요청은 받지 않는다)
         File rbf = new File(getFilesDir(), RB_NAME);
         long[] rbq = Report.rbParse(read(rbf.getPath()), boot);
         long el = android.os.SystemClock.elapsedRealtime();
@@ -461,15 +528,12 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     @Override
     public void onClick(View v) {
         if (v == diagBtn) {
+            // 진단 화면을 닫고 돌아오면 진단 띠로 진행·결과를 이어 보인다(onResume → diagTick)
+            diagWatch = true;
             startActivity(new Intent(this, DiagActivity.class));
             return;
         }
         if (v == rebootBtn) {
-            // 받을 감시자가 끝났으면(화면을 연 뒤 10분) 요청을 보내지 않고 바로 알린다(RB_WAIT 기다린 뒤 RESET 안내 대신)
-            if (Report.watchGone(read(WATCHF), boot, android.os.SystemClock.elapsedRealtime() / 1000)) {
-                showMsg(Report.RB_NOWATCH, Ui.WARN, Color.BLACK);
-                return;
-            }
             // 확인 창. 익명 클래스 대신 이 화면이 직접 받는다(JDK 21 + d8 8.2가 익명 클래스에서 멈춤)
             dialogFor = 1;
             new android.app.AlertDialog.Builder(this)
@@ -481,10 +545,6 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             return;
         }
         if (v == dongleBtn) {
-            if (Report.watchGone(read(WATCHF), boot, android.os.SystemClock.elapsedRealtime() / 1000)) {
-                showMsg(Report.RB_NOWATCH, Ui.WARN, Color.BLACK);
-                return;
-            }
             dialogFor = 2;
             new android.app.AlertDialog.Builder(this)
                 .setTitle("동글 켜기")
@@ -507,8 +567,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     }
 
     /**
-     * [동글 켜기](#60): 앱은 dongle.req만 쓴다. root 감시자(status.sh --watch)가 받아 svc/dongle.sh --now를 돌리고(동글 드라이버를
-     * 순정 자리에 걸고, 먼저 올라 있는 순정 bcmdhd를 내리고, 무선 연결용 Wi-Fi를 다시 켬) 결과를 DGRES에 남긴다
+     * [동글 켜기](#60): 앱은 dongle.req를 쓰고 서비스 req를 부른다(askRoot). root(status.sh --take)가 받아 svc/dongle.sh --now를
+     * 띄우고(동글 드라이버를 순정 자리에 걸고, 먼저 올라 있는 순정 bcmdhd를 내리고, 무선 연결용 Wi-Fi를 다시 켬) 그것이 결과를 DGRES에 남긴다
      */
     void requestDongle() {
         long el = android.os.SystemClock.elapsedRealtime();
@@ -519,9 +579,10 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             showMsg(Report.DG_WRITE_FAILED, Ui.WARN, Color.BLACK);
             return;
         }
-        dgEl = el; dgId = el;
+        dgEl = el; dgId = el; dgNoSend = 0;
         if (dongleBtn != null) dongleBtn.setEnabled(false);
         showMsg(Report.DG_SENT, Ui.MSG_BG, Color.WHITE);
+        askRoot(2, el);
         handler.removeCallbacks(this);
         handler.postDelayed(this, 1000);
     }
@@ -532,8 +593,9 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         if (el < dgEl) dgEl = el;
         Report res = Report.parse(read(DGRES));
         String ans = Report.dgAnswer(res, boot, dgId);
-        if (ans == null && (el - dgEl) / 1000 < Report.DG_WAIT) return true;
-        dgEl = 0;
+        // 서비스 req를 부르지 못한 요청이면(askRoot) 답이 오지 않으므로 기다리지 않는다
+        if (ans == null && dgNoSend != dgId && (el - dgEl) / 1000 < Report.DG_WAIT) return true;
+        dgEl = 0; dgNoSend = 0;
         try { new File(getFilesDir(), DG_NAME).delete(); } catch (Exception ignored) { }
         try { new File(getFilesDir(), DG_WAIT_NAME).delete(); } catch (Exception ignored) { }
         if (dongleBtn != null) dongleBtn.setEnabled(true);
@@ -543,7 +605,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         else if (Report.dgGood(res)) { reShow = ans; reShowBg = Ui.MSG_BG; reShowFg = Color.WHITE; }
         else { reShow = ans; reShowBg = Ui.WARN; reShowFg = Color.BLACK; }
         showMsg(reShow, reShowBg, reShowFg);
-        // busy(다른 동글 작업이 돎)·old·bad(감시자가 받지 않음)는 상태 파일을 새로 쓰지 않고 답한다(PR #113 리뷰 4)
+        // busy(다른 동글 작업이 돎)·old·bad(root가 받지 않음)는 상태 파일을 새로 쓰지 않고 답한다(PR #113 리뷰 4)
         String dc = res.get("code").trim();
         if (ans != null && !"busy".equals(dc) && !"old".equals(dc) && !"bad".equals(dc)) {
             // 판정 띠와 표(동글·Wi-Fi 칸)를 결과에 맞춘다. root(svc/dongle.sh --now)가 결과를 쓰기 바로 앞에 상태 파일을 새로 썼으므로
@@ -559,8 +621,9 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     }
 
     /**
-     * 앱은 reboot.req만 쓴다. root 감시자(status.sh --watch)가 막는 조건(설치 중·설치 마무리·시스템 영역을 바꾸는 작업·
-     * HMG-API 부팅 보호·다른 부팅·40초 지남)을 다시 보고 재부팅한다. RB_WAIT초 뒤에도 이 화면이 살아 있으면 재부팅하지 못한 것으로 알린다.
+     * 앱은 reboot.req를 쓰고 서비스 req를 부른다(askRoot). root(status.sh --take)가 막는 조건(설치 중·설치 마무리·시스템 영역을
+     * 바꾸는 작업·HMG-API 부팅 보호·다른 부팅·40초 지남)을 다시 보고 재부팅한다. RB_WAIT초 뒤에도 이 화면이 살아 있으면(또는 서비스를
+     * 부르지 못했으면 바로) 재부팅하지 못한 것으로 알린다.
      */
     void requestReboot() {
         long el = android.os.SystemClock.elapsedRealtime();
@@ -568,9 +631,10 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             showMsg(Report.RB_WRITE_FAILED, Ui.BAD, Color.WHITE);
             return;
         }
-        rbEl = el; rbId = el;
+        rbEl = el; rbId = el; rbNoSend = 0;
         if (rebootBtn != null) rebootBtn.setEnabled(false);
         showMsg(Report.RB_SENT, Ui.MSG_BG, Color.WHITE);
+        askRoot(1, el);
         handler.removeCallbacks(this);
         handler.postDelayed(this, 1000);
     }
@@ -587,7 +651,9 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         String st = rbStuckMem != null ? rbStuckMem : read(sf.getPath());
         long since = Report.stuckSince(st, boot, nowS);
         String ans = Report.rbAnswer(res, boot, rbId, since, nowS);
-        if (ans == null && (el - rbEl) / 1000 < Report.RB_WAIT) return true;
+        // 서비스 req를 부르지 못한 요청이면(askRoot) 답이 오지 않으므로 기다리지 않는다(RESET 안내)
+        if (ans == null && rbNoSend != rbId && (el - rbEl) / 1000 < Report.RB_WAIT) return true;
+        rbNoSend = 0;
         // 답이 install·sysw 거절이면 처음 거절 시각(없으면 지금)과 이번 거절 시각을 남기고, 다른 답·답 없음이면 지운다.
         // 파일을 쓰지 못하면 화면 안 값으로 대신한다. guard(시간이 지나면 풀림)는 기록을 만들지도 지우지도 않는다
         if (ans != null && Report.rbStuckCode(res)) {
@@ -604,7 +670,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         }
         rbEl = 0;
         try { new File(getFilesDir(), RB_NAME).delete(); } catch (Exception ignored) { }
-        // 아무도 답하지 않았으면(감시자 없음) RESET 안내
+        // 아무도 답하지 않았으면(재부팅 명령이 끝나지 않음·서비스를 부르지 못함) RESET 안내
         if (ans == null) ans = Report.RB_FAILED;
         reShow = ans;
         if (Report.RB_FAILED.equals(ans)) { reShowBg = Ui.BAD; reShowFg = Color.WHITE; }
@@ -613,6 +679,56 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         showMsg(reShow, reShowBg, reShowFg);
         if (rebootBtn != null) rebootBtn.setEnabled(true);
         return false;
+    }
+
+    /**
+     * USB 진단 기록 띠(2026-12-03 사용자 결정: 진단 화면을 닫아도 결과 화면에 알림). 이번 부팅의 진단 요청(DiagActivity.request)과
+     * 결과(Report.diagParse)를 읽어, 도는 중이면 "모으는 중 N%"를, 끝났으면 결과(저장함·일부만 중립 상자/노란 띠, 실패 빨간 띠)를 띠에 둔다.
+     * 이 화면에서 진단 화면을 열었거나(diagWatch) 진단이 도는 동안만 보인다. 답 없이 시간이 지났으면 띠를 거둔다(진단 화면을 다시 열면
+     * 그쪽이 알림). 더 볼 것(도는 중)이면 true
+     */
+    boolean diagTick() {
+        long[] q = DiagActivity.request(getFilesDir(), boot);
+        if (q == null) {
+            // 요청이 없어짐(서비스를 띄우지 못해 진단 화면이 거둠): 띄워 둔 띠도 거둔다
+            if (diagMsg != null) setDiag(null, 0, 0);
+            diagWatch = false;
+            return false;
+        }
+        Report d = Report.diagParse(read(DiagActivity.RESULT), q[0]);
+        long el = android.os.SystemClock.elapsedRealtime();
+        boolean live = !d.diagFinal() && Report.diagPending(boot, boot, q[1], el,
+            d.empty() ? DiagActivity.START_TIMEOUT : DiagActivity.COLLECT_TIMEOUT);
+        if (live) diagWatch = true;
+        if (!diagWatch) return false;
+        if (live) {
+            setDiag(d.diagLine(), Ui.MSG_BG, Color.WHITE);
+            return true;
+        }
+        diagWatch = false;
+        if (!d.diagFinal()) {
+            setDiag(null, 0, 0);
+            return false;
+        }
+        int lv = d.diagLevel();
+        setDiag(d.diagLine(), lv == 0 ? Ui.MSG_BG : lv == 1 ? Ui.WARN : Ui.BAD, lv == 1 ? Color.BLACK : Color.WHITE);
+        // 띠로 결과를 보였으니 본 요청으로 남긴다: 버튼을 다시 누르면 지난 끝 화면이 아니라 새로 모은다(PR #134 리뷰 2)
+        DiagActivity.markShown(this, q[0]);
+        return false;
+    }
+
+    /** 진단 띠의 글·바탕·글자색(msg가 null이면 숨김). 다시 그릴 때 되살리게 값도 둔다 */
+    void setDiag(String msg, int bg, int fg) {
+        diagMsg = msg; diagBg = bg; diagFg = fg;
+        if (diagText == null || ui == null) return;
+        if (msg == null) {
+            diagText.setVisibility(View.GONE);
+            return;
+        }
+        diagText.setText(msg);
+        diagText.setBackground(ui.box(bg));
+        diagText.setTextColor(fg);
+        diagText.setVisibility(View.VISIBLE);
     }
 
     /** 앱 폴더의 작은 파일 쓰기(임시 파일 → 이름 바꾸기: root 쪽이 반쯤 쓴 파일을 읽지 않게). 실패하면 아무것도 남기지 않고 false */

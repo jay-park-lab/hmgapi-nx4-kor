@@ -49,6 +49,42 @@ public class ReportTest {
         check("진단은 같은 부팅의 경과 시간으로 이어 받음", Report.diagPending("boot1", "boot1", 250, 999, 750));
         check("진단 시작·수집 시간 제한 경계", !Report.diagPending("boot1", "boot1", 250, 1000, 750));
         check("이전 부팅의 진단 요청은 이어 받지 않음", !Report.diagPending("old", "new", 250, 999, 750));
+
+        // --- USB 진단 기록 결과(mod/svc/diag.sh publish, 2026-12-03 진행 화면) ---
+        Report dg = Report.diagParse("123 running 동글 준비 정보를 모으고 있습니다.\npct=25\nstep=3/8\ntook=7\n", 123);
+        check("진단 결과: 첫 줄의 상태·글, 아래 줄의 %·단계·걸린 시간", dg.diagRunning() && !dg.diagFinal() && dg.progPct() == 25
+            && "동글 준비 정보를 모으고 있습니다.".equals(dg.get("msg")) && dg.diagTook() == 7);
+        check("진단 진행 화면의 단계 줄은 설치 진행 화면처럼 \"단계 N/M · 문구\"", "단계 3/8 · 동글 준비 정보를 모으고 있습니다.".equals(dg.diagStage()));
+        check("진단 띠(결과 화면): 모으는 중 %와 USB를 빼지 말라는 말", "USB 진단 기록 모으는 중 25%. 끝날 때까지 USB를 빼지 마세요.".equals(dg.diagLine()));
+        check("진단 결과: 다른 요청 id의 파일은 빈 값(앞자리만 같은 id 포함)", Report.diagParse("123 running x\npct=5\n", 12).empty()
+            && Report.diagParse("123 running x\n", 1234).empty() && Report.diagParse(null, 123).empty() && Report.diagParse("123 done x", 0).empty());
+        Report dgOld = Report.diagParse("123 running 진단 기록을 모으고 있습니다. USB를 빼지 마세요.\n", 123);
+        check("진단 결과: 진행 줄이 없는 옛 서비스의 줄은 0%, 단계 없이 문구만, 걸린 시간 모름", dgOld.progPct() == 0 && dgOld.diagTook() == -1
+            && "진단 기록을 모으고 있습니다. USB를 빼지 마세요.".equals(dgOld.diagStage()));
+        Report dgNone = Report.diagParse("", 123);
+        check("진단 결과가 아직 없으면 시작 중 문구와 0%", dgNone.empty() && !dgNone.diagFinal() && Report.DIAG_STARTING.equals(dgNone.diagStage())
+            && "USB 진단 기록 모으는 중 0%. 끝날 때까지 USB를 빼지 마세요.".equals(dgNone.diagLine()));
+        check("진단 결과: 다른 키(state 등)는 둘째 줄부터 받지 않음, 깨진 took은 모름",
+            "running".equals(Report.diagParse("5 running a\nstate=done\ntook=x\n", 5).get("state")) && Report.diagParse("5 running a\ntook=x\n", 5).diagTook() == -1);
+        Report dgDone = Report.diagParse("123 done NX4/diag/20261203-193837\npct=100\nstep=8/8\ntook=41\n", 123);
+        check("진단 끝(저장함): 수준 0, 결과 줄 \"이제 USB를 빼도 됩니다\", 저장한 폴더, 걸린 시간 41초", dgDone.diagFinal() && dgDone.diagLevel() == 0
+            && Report.DIAG_DONE.equals(dgDone.diagResult()) && dgDone.diagResult().contains("이제 USB를 빼도 됩니다")
+            && "저장한 폴더: NX4/diag/20261203-193837".equals(dgDone.diagDetail()) && "41초".equals(Report.mmss(dgDone.diagTook()))
+            && "진단 기록을 모두 모았습니다.".equals(dgDone.diagStage())
+            && "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다.".equals(dgDone.diagLine()));
+        Report dgPart = Report.diagParse("123 partial NX4/diag/20261203-193837\npct=100\nstep=8/8\ntook=75\n", 123);
+        check("진단 끝(일부만): 수준 1, \"이제 USB를 빼도 됩니다\", 폴더와 collection-errors.txt 안내", dgPart.diagLevel() == 1
+            && Report.DIAG_PARTIAL.equals(dgPart.diagResult()) && dgPart.diagDetail().startsWith("저장한 폴더: NX4/diag/20261203-193837\n")
+            && dgPart.diagDetail().contains("collection-errors.txt") && "1분 15초".equals(Report.mmss(dgPart.diagTook()))
+            && dgPart.diagLine().contains("일부만") && dgPart.diagLine().contains("이제 USB를 빼도 됩니다"));
+        Report dgErr = Report.diagParse("123 error 저장하는 도중에 USB가 빠졌습니다. USB를 다시 꽂고, 끝날 때까지 빼지 말고 다시 눌러 주세요.\npct=85\nstep=8/8\ntook=33\n", 123);
+        check("진단 실패: 수준 2, 결과 줄은 diag.sh의 까닭, 폴더 없음, 멈춘 단계와 %(빼도 된다는 말 없음)", dgErr.diagFinal() && dgErr.diagLevel() == 2
+            && dgErr.diagResult().startsWith("저장하는 도중에 USB가 빠졌습니다.") && dgErr.diagDetail().isEmpty() && dgErr.progPct() == 85
+            && "단계 8/8에서 멈췄습니다.".equals(dgErr.diagStage()) && !dgErr.diagLine().contains("빼도 됩니다")
+            && dgErr.diagLine().startsWith("USB 진단 기록: 저장하는 도중에"));
+        check("진단 실패(USB 확인 전, 단계 0/8): 단계 없이 \"모으지 못했습니다\"",
+            "진단 기록을 모으지 못했습니다.".equals(Report.diagParse("9 error USB 저장장치를 찾지 못했습니다.\npct=0\nstep=0/8\n", 9).diagStage()));
+        check("진단 안내(회색): USB를 빼지 말 것과 닫아도 계속 모음", Report.DIAG_HINT.contains("USB를 빼지 마세요") && Report.DIAG_HINT.contains("닫아도 계속"));
         Report r = Report.parse(GOOD);
         check("상태 파일 해석", "NX4.KOR.0000.V039.001.260902".equals(r.get("product")) && r.yes("ap"));
 
@@ -338,12 +374,17 @@ public class ReportTest {
             // 동글을 뺐어도(donglegone) 순정 자리의 드라이버는 재부팅 전까지 남는다. 표는 꽂힌 동글만 보고 "안 꽂힘"
             && "안 꽂힘".equals(Report.parse("dongle=none\ndongle_on=rtl8831bu\ndongle_used=yes\n").dongleCell())
             && !Report.parse("dongle_btn=no\n").dongleButton() && !Report.parse("support=nobb\ndongle_btn=yes\n").dongleButton());
-        String wf = "boot=boot-A\nuntil=700\n";
-        check("감시자 끝 시각 전이면 보냄, 끝났거나(3초 여유) 다른 부팅·파일 없음·깨진 값이면 '끝남'",
-            !Report.watchGone(wf, "boot-A", 600) && Report.watchGone(wf, "boot-A", 697) && Report.watchGone(wf, "boot-A", 800)
-            && Report.watchGone(wf, "boot-B", 600) && Report.watchGone(null, "boot-A", 600) && Report.watchGone("boot=boot-A\nuntil=x\n", "boot-A", 600)
-            && Report.watchGone(wf, null, 600));
-        check("  감시자가 끝났을 때 안내: 화면을 다시 열면 감시자가 다시 뜸", Report.RB_NOWATCH.equals("관리 앱을 닫았다가 다시 연 뒤 눌러 주세요."));
+        // --- 관리 앱이 root에 넘기는 순정 기능 목록(features.txt, #82) ---
+        String ft = Report.featText(" boot-A\n", new String[] { "com.hkmc.software.wifihotspot", null, "", "bad\nname", "android.hardware.wifi" });
+        check("기능 목록: 첫 줄 boot=<이번 부팅>, 이름마다 feature:<이름>(pm list features 꼴), 이름 없음·빈 이름·줄바꿈 든 이름은 뺌",
+            "boot=boot-A\nfeature:com.hkmc.software.wifihotspot\nfeature:android.hardware.wifi\n".equals(ft));
+        check("  부팅 id가 없거나 남길 이름이 없으면 null(쓰지 않음)",
+            Report.featText(null, new String[] { "a" }) == null && Report.featText(" ", new String[] { "a" }) == null
+            && Report.featText("boot-A", new String[] { null, "" }) == null && Report.featText("boot-A", null) == null);
+        check("  이번 부팅 것이면 다시 쓰지 않음(첫 줄만 봄), 다른 부팅·없음·깨진 꼴이면 다시 씀",
+            Report.featFresh(ft, "boot-A") && Report.featFresh("boot=boot-A", "boot-A\n") && !Report.featFresh(ft, "boot-B")
+            && !Report.featFresh(null, "boot-A") && !Report.featFresh(ft, null) && !Report.featFresh("feature:x\nboot=boot-A\n", "boot-A")
+            && !Report.featFresh("boot=boot-AB\n", "boot-A"));
 
         // --- 보이는 문구에 없어진 이름·기능이 남지 않음 ---
         String bad = null;

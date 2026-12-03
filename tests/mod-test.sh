@@ -38,7 +38,7 @@ check "한국 길안내: 일반 도로 곧 회전 거리 600m(2026-11-26 사용�
   'grep -q "static final int D_GENERAL = 600, D_EXPRESSWAY = 1050;" $B/hooks/src/io/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit.java'
 
 # --- mod.json: NX4 KOR 모드(관리 앱과 그 서비스, 한국 카플레이 길안내 훅 #67. 무선은 HMG-API와 공식 무선 모드 wireless-carplay-aa가 맡음) ---
-check "mod.json: launch 서비스·앱·런처, 한국 길안내 훅(DiPO), NX4.KOR 260902만, HMG-API 1.1.0 이상, 무선 부분·Wi-Fi 요청·충돌·requires 없음" 'python3 - "$PKG" "$B" <<PY
+check "mod.json: launch 서비스·앱·런처, 한국 길안내 훅(DiPO), iAP2 서버 넘기기 다시 부르기 observe 2점(#131), NX4.KOR 260902만, HMG-API 1.1.0 이상, 무선 부분·Wi-Fi 요청·충돌·requires 없음" 'python3 - "$PKG" "$B" <<PY
 import json, os, sys
 d = sys.argv[1]
 m = json.load(open(os.path.join(d, "mod.json")))
@@ -46,9 +46,10 @@ assert m["id"] == "nx4-kor"
 assert m["hmgapi"] == ">=1.1.0", m["hmgapi"]
 for s in m["services"]:
     assert os.path.isfile(os.path.join(d, s["script"])), s
-# launch: 관리 앱이 부름. nochip: 칩 없는 차에서 HMG-API 지기의 다시 시도를 멈춤(부팅 때 한 번, 상주는 inotifyd뿐).
+# launch: 관리 앱이 열릴 때 부름. req: 관리 앱이 [지금 재부팅]·[동글 켜기]를 누를 때 부름(한 번 돌고 끝남, 감시자 없음, #82).
+# nochip: 칩 없는 차에서 HMG-API 지기의 다시 시도를 멈춤(부팅 때 한 번, 상주는 inotifyd뿐).
 # dongle: USB Wi-Fi 동글 드라이버를 순정 자리에 걺(부팅 때 한 번, 상주 없음, #80)
-assert [(s["name"], s["start"], s["user"], s["restart"]) for s in m["services"]] == [("launch", "manual", "root", False), ("diag", "manual", "root", False), ("nochip", "boot", "root", False), ("dongle", "boot", "root", False)], m["services"]
+assert [(s["name"], s["start"], s["user"], s["restart"]) for s in m["services"]] == [("launch", "manual", "root", False), ("req", "manual", "root", False), ("diag", "manual", "root", False), ("nochip", "boot", "root", False), ("dongle", "boot", "root", False)], m["services"]
 # 차 이벤트(car_events)를 쓰면 HMG-API가 차량 서비스(상주 Dalvik)를 새로 띄우므로(ModRuntime) 두지 않는다
 assert "car_events" not in m and "vehicle" not in m, m.keys()
 assert m["apps"] == [{"apk": "app/NX4KOR.apk", "package": "io.github.jayparklab.nx4kor"}], m["apps"]
@@ -66,6 +67,8 @@ nc = ["update_tbt_info", "update_tbt_sub_info_b", "update_tbt_sub_info_2c", "upd
       "update_tp_destination_name", "update_tp_crossroad_name", "update_tp_turn_list"]
 want = {"dipo.iap2_proxy.stop_route_guidance": "observe"}
 want.update({"framework.navigation_cluster." + p: "change" for p in nc})
+# 넘기기 다시 부르기(#131): iAP2 서버의 receive_connect·receive_disconnect는 observe만(공식 모드는 Points.call로 부르고 선언하지 않음)
+want.update({"iap2.service.receive_connect": "observe", "iap2.service.receive_disconnect": "observe"})
 assert h["points"] == want, h["points"]
 assert set(h) == {"jar", "entry", "points"}, h
 assert "replace" not in h["points"].values()
@@ -189,16 +192,55 @@ check "hooks 소스(#96, PR #98 리뷰 2·3·5): KorTbt가 모드 끔·비켜 �
 if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/trapbar
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/trapbar $(find $B/tests/tools/trapbar -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/dipo/PhoneBarOut.java > $T/trapbar.err 2>&1
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/dipo/PhoneBarOut.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java > $T/trapbar.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/trapbar io.github.jayparklab.nx4kor.hook.TrapBarTest > $T/trapbar.out 2>&1
   check "TrapBar(#96, 곧 회전 게이지) $(grep -c '^ok ' $T/trapbar.out)개: 순정 내비의 단속 정보 프레임 두 판에 훅, kor_tbt를 끄면 아무것도 안 함, 폰 안내 중 막대 칸만 폰 막대(카메라 칸 그대로), 200ms 간격, NONE·3분 끊김·폰 안내 끝이면 순정 막대, 끼어든 순정 호출, 로그 30줄, 모드를 끄면 순정 그대로·방송은 NONE, 처음 방송·처음 순정 호출 한 줄씩, DiPO PhoneBarOut과 이름·값·간격이 같고 방송 이름으로 끝에서 끝까지 닿음" \
     'tail -n 1 $T/trapbar.out | grep -qx ok && ! grep -q "^FAIL" $T/trapbar.out' || cat $T/trapbar.err $T/trapbar.out
 else
   echo "skip TrapBar 테스트(javac 없음)"
 fi
+# #126(2026-12-03 사용자 요청): 뒷좌석 벨트 버클·SBR 매트를 조회할 때 로그를 남긴다. 판단(BeltLog)은 PC에서 javac로 돌리고,
+# 훅(RearBelt)은 읽기만 하는지와 거는 자리를 소스로 본다(컴파일은 아래 hooks.jar 빌드·NearFitTest가 android.jar로 함)
+if command -v javac >/dev/null 2>&1; then
+  mkdir -p $T/belt
+  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/belt $HK/BeltLog.java $B/tests/tools/BeltLogTest.java > $T/belt.err 2>&1
+  java -cp $T/belt io.github.jayparklab.nx4kor.hook.BeltLogTest > $T/belt.out 2>&1
+  check "BeltLog(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/belt.out)개: Tilepad의 뒷좌석 버클 3개·SBR 매트 2개 조회와 rear·belt가 든 get/is 이름만 훅(앞좌석·문·set·콜백은 아님), 줄은 처음 조회·값이 바뀔 때·같으면 1분에 한 번(그사이 조회 수), 프로세스마다 200줄·메서드-호출자 64쌍까지" \
+    'tail -n 1 $T/belt.out | grep -qx ok && ! grep -q "^FAIL" $T/belt.out' || cat $T/belt.err $T/belt.out
+  # RearBelt를 TrapBar 테스트 틀(HMG-API·안드로이드 가짜, Binder·Parcel·Process 더함)과 AIDL 모양의 가짜 HSCAN(tests/tools/rearbelt/fakehscan)으로
+  # 돌린다. Nx4KorHooks.zygoteInit·appLoaded로 들어가(NX4의 HSCAN은 boot classpath 밖 공유 라이브러리라 가짜 Points가 그 앱의 클래스로더에만
+  # 클래스를 줌, PR #129 리뷰 1) 서비스 쪽(Stub.onTransact)과 부르는 쪽(Stub$Proxy) 호출을 훅이 걸린 순정처럼 부른다
+  mkdir -p $T/rearbelt
+  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/rearbelt $(find $B/tests/tools/trapbar/stubs $B/tests/tools/rearbelt -name '*.java') \
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java > $T/rearbelt.err 2>&1
+  java -Dfile.encoding=UTF-8 -cp $T/rearbelt io.github.jayparklab.nx4kor.hook.RearBeltTest > $T/rearbelt.out 2>&1
+  check "RearBelt(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/rearbelt.out)개: zygote의 boot 클래스로더로 못 찾으면 까닭을 적은 한 줄(지점 없음·클래스 없음), HSCAN 라이브러리가 있는 앱에서만 프로세스마다 한 번 찾아 걸고(없는 앱은 줄 없음, boot에 있으면 zygote에서 한 번), 뒷좌석 조회가 없으면 한 줄만(있는 벨트 이름), 있으면 onTransact와 Proxy의 뒷좌석 5개에만 훅, 같은 바인더 스레드의 중첩 호출은 바깥 조회를 건드리지 않음, 서비스 쪽은 부른 pid·uid와 응답에서 읽은 값(응답 위치·내용 그대로, 예외 머리면 null), 부르는 쪽은 순정 결과 그대로 숫자로, 같은 값 1분에 한 줄, HMG-API 앱에서 모드를 끄면 기록 없음" \
+    'tail -n 1 $T/rearbelt.out | grep -qx ok && ! grep -q "^FAIL" $T/rearbelt.out' || cat $T/rearbelt.err $T/rearbelt.out
+else
+  echo "skip BeltLog·RearBelt 테스트(javac 없음)"
+fi
+check "hooks 소스(#126): 진입 클래스가 zygoteInit와 appLoaded(kor_tbt와 상관없이 맨 앞)에서 RearBelt를 검(못 걸면 한 줄), RearBelt는 읽기만(setResult·setThrowable·인자 대입 없음, 응답 위치를 되돌림), 순정 HSCAN(framework.hscan_service)을 boot 클래스로더와 앱 클래스로더로 찾아 Stub.onTransact와 Stub.Proxy에 이름으로 검" \
+  'grep -q "public void zygoteInit(ModContext mod)" $HK/Nx4KorHooks.java && grep -q "RearBelt.zygote(mod);" $HK/Nx4KorHooks.java && grep -A2 "public void appLoaded(ModContext mod, LoadedApp app)" $HK/Nx4KorHooks.java | grep -q "RearBelt.app(mod, app);" && ! grep -qE "setResult|setThrowable|args\[[0-9]+\] *=[^=]" $HK/RearBelt.java && grep -q "r.setDataPosition(end);" $HK/RearBelt.java && grep -q "\"onTransact\", int.class, Parcel.class, Parcel.class, int.class, serverHook()" $HK/RearBelt.java && grep -q "Stub.Proxy\", false, cl)" $HK/RearBelt.java && grep -q "POINT = \"framework.hscan_service\"" $HK/RearBelt.java && grep -q "Points.cls(null, POINT)" $HK/RearBelt.java && grep -q "Points.cls(app.classLoader, POINT)" $HK/RearBelt.java'
+# #131(2026-12-03): 공식 무선 모드가 iAP2를 카플레이 채널(component 5)로 넘길 때(세션마다 한 번: 기본은 카플레이 채널로 iAP2가 처음 들어올 때,
+# 그 전에 블루투스가 끊기면 그때) 순정 iAP2 서버의 receive_connect(5)가
+# 던지면(InitSupportLanguage 경합) 같은 호출을 0.3·1·3초 뒤 다시 부른다. TrapBar 테스트 틀(가짜 Param이 원래 메서드의 예외를 받고, 가짜
+# Points.call이 테스트의 가짜 iAP2 서버로 감)로 진입 클래스부터 돌린다
+if command -v javac >/dev/null 2>&1; then
+  mkdir -p $T/iap2h
+  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/iap2h $(find $B/tests/tools/trapbar/stubs $B/tests/tools/iap2handover -name '*.java') \
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java > $T/iap2h.err 2>&1
+  java -Dfile.encoding=UTF-8 -cp $T/iap2h io.github.jayparklab.nx4kor.hook.Iap2HandoverTest > $T/iap2h.out 2>&1
+  check "Iap2Handover(#131, 카플레이 채널 넘기기 다시 부르기) $(grep -c '^ok ' $T/iap2h.out)개: iAP2 서버(com.tcc.iap2server)에서만 kor_tbt와 상관없이 한 번 걸고(receive_disconnect를 먼저), 넘기기가 되면 줄 없음, 남의 receive_connect(5)가 던지면 같은 서비스에 0.3·1·3초 뒤(최대 3번, 4.3초) 다시 부르고 순정 예외·몇 번째인지·첫 실패부터 걸린 시간을 적음, 우리 호출은 남의 호출로 치지 않음, 그사이 receive_disconnect(5)·다른 receive_connect(공식 re-attach, USB)면 그만둠(공식과 둘이 붙이지 않음), 그사이 다시 던지면 새로 셈, component 4·receive_disconnect(4)는 건드리지 않음, HMG-API 앱에서 끄면 부르지 않음, 프로세스마다 60줄" \
+    'tail -n 1 $T/iap2h.out | grep -qx ok && ! grep -q "^FAIL" $T/iap2h.out' || cat $T/iap2h.err $T/iap2h.out
+else
+  echo "skip Iap2Handover 테스트(javac 없음)"
+fi
+check "hooks 소스(#131): 진입 클래스가 iAP2 서버에서 kor_tbt를 보기 전에 Iap2Handover를 검(못 걸면 한 줄), 두 지점을 mod.hook(observe 선언)으로만 걸고(그만두는 receive_disconnect를 먼저: 하나가 못 걸려도 그만두는 길 없이 다시 부르지 않음) 결과·예외·인자를 바꾸지 않음, 다시 부르기는 메인 Looper의 Handler에서 Points.call로, 기다림 0.3·1·3초" \
+  'grep -q "Iap2Handover.install(mod, app);" $HK/Nx4KorHooks.java && [ "$(grep -n "Iap2Handover.install(mod, app);" $HK/Nx4KorHooks.java | cut -d: -f1)" -lt "$(grep -n "settingBoolean(\"kor_tbt\"" $HK/Nx4KorHooks.java | head -n 1 | cut -d: -f1)" ] && grep -q "IAP2 = \"com.tcc.iap2server\"" $HK/Iap2Handover.java && grep -q "m.hook(cl, CONNECT, new MethodHook()" $HK/Iap2Handover.java && grep -q "m.hook(cl, DISCONNECT, new MethodHook()" $HK/Iap2Handover.java && [ "$(grep -n "m.hook(cl, DISCONNECT, new MethodHook()" $HK/Iap2Handover.java | cut -d: -f1)" -lt "$(grep -n "m.hook(cl, CONNECT, new MethodHook()" $HK/Iap2Handover.java | cut -d: -f1)" ] && ! grep -qE "setResult|setThrowable|args\[[0-9]+\] *=[^=]|Hooks\.|findAndHook" $HK/Iap2Handover.java && grep -q "new Handler(Looper.getMainLooper())" $HK/Iap2Handover.java && grep -q "Points.call(cl, CONNECT, s, Integer.valueOf(CARPLAY))" $HK/Iap2Handover.java && grep -q "WAITS = { 300L, 1000L, 3000L }" $HK/Iap2Handover.java'
 check "lib.sh: 모드 id·HMG-API 최소 판이 mod.json과 같음, 공식 무선 모드 최소 판, env.sh의 NX4_MOD_ID도 같음, 앱 Report의 최소 판도 같음" \
   'grep -q "^MOD_ID=\${NX4_MOD_ID:-nx4-kor}$" $PKG/svc/lib.sh && grep -q "^HMG_MIN=1.1.0$" $PKG/svc/lib.sh && grep -q "^WM_ID=wireless-carplay-aa$" $PKG/svc/lib.sh && grep -q "^WM_MIN=2.2.0$" $PKG/svc/lib.sh && grep -q "^NX4_MOD_ID=nx4-kor$" $PKG/svc/env.sh && grep -q "MIN_HMGAPI = \"1.1.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java && grep -q "MIN_WIRELESS = \"2.2.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java'
-check "launch 서비스 이름 = 앱이 부르는 이름" 'grep -q "\"service-start\", \"launch\"" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java'
+check "launch·req 서비스 이름 = 앱이 부르는 이름, 관리 앱이 넘기는 기능 목록 파일 = status.sh가 읽는 곳(#82)" \
+  'grep -q "\"service-start\", name" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java && grep -q "svcStart(\"launch\")" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java && grep -q "svcStart(\"req\")" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java && grep -q "FEAT_NAME = \"features.txt\"" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java && grep -q "^FEATF=\${NX4_FEATS:-/data/data/io.github.jayparklab.nx4kor/files/features.txt}$" $PKG/bin/status.sh'
 # 앱 메뉴 타일 그림(#47): HMG-API tools/mkicon.sh가 만드는 순정 꼴(99x99 투명 타일) 넷. 원본 모양은 art/tile.svg
 check "mod.json: 앱 메뉴 타일에 낮·밤·꺼짐(낮·밤) 그림 넷(icons/), 모두 모드 안의 99x99 투명 PNG(RGBA, 꺼짐은 투명 팔레트일 수 있음)" 'python3 - "$PKG" <<PY
 import json, os, struct, sys
@@ -296,6 +338,8 @@ case "\$1 \$2" in
   "enable "*) rm -f \$H/mods/\$2/.disabled; echo "enabled (apply to change files)"; exit 0 ;;
   "engine status") cat $T/status.out 2>/dev/null || echo "nothing"; exit 0 ;;
   "engine report")
+    # 진단(diag.sh)의 걸린 시간 테스트: dguptime.next가 있으면 Car Report를 만드는 동안 시간이 흐른 것처럼 부팅 뒤 초를 바꾼다
+    [ ! -f $T/dguptime.next ] || mv $T/dguptime.next $T/dguptime
     mkdir -p \$H/public/reports; echo '{"report": "test"}' > \$H/public/reports/car-report-test.json; echo "# test" > \$H/public/reports/car-report-test.md
     echo "report: car-report-test"; echo "saved: /data/hmgapi/public/reports/car-report-test.json"; exit 0 ;;
   "service-stop "*) rm -f $T/ap-running; echo "stop: asked"; exit 0 ;;
@@ -347,9 +391,26 @@ chmod +x $T/bin/*
 P0=$T/bin:/usr/bin:/bin:/usr/sbin:/sbin
 # The car's toolbox mv takes no options: "mv -f a b" fails with "failed on '-f' - No such file or directory" and moves nothing
 # (2.2.0-beta.5, #121). diag.sh runs in front of this shim, so a bare mv with an option fails the test the way it fails on the car.
+# 진단 결과 파일(nx4-kor-diag.txt)로 옮길 때마다 그 내용을 $T/pubs에 남긴다(블록 끝 ---). 관리 앱이 1초마다 읽는 진행(단계·%)이
+# 차례대로 오르는지 본다(2026-12-03 진행 화면)
+# 결과 파일 쓰기(PUB 상태 %), 임시 사본 이름 바꾸기(REN), sync(SYNC)의 차례도 $T/order에 남긴다. 완료(done)가 마지막 sync 뒤에만
+# 오는지 본다: 관리 앱은 완료를 보면 "이제 USB를 빼도 됩니다"를 보인다(PR #134 리뷰 3)
 mkdir -p $T/tb
-printf '#!/bin/sh\ncase "$1" in -*) echo "failed on '"'"'$1'"'"' - No such file or directory" >&2; exit 1 ;; esac\nexec /bin/mv "$@"\n' > $T/tb/mv
-chmod +x $T/tb/mv
+cat > $T/tb/mv <<E
+#!/bin/sh
+case "\$1" in -*) echo "failed on '\$1' - No such file or directory" >&2; exit 1 ;; esac
+case "\$2" in */nx4-kor-diag.txt)
+  { cat "\$1"; echo ---; } >> $T/pubs 2>/dev/null
+  read -r _i _s _r < "\$1"; echo "PUB \$_s \$(sed -n 's/^pct=//p' "\$1")" >> $T/order ;;
+esac
+case "\$1" in .*.partial) echo REN >> $T/order ;; esac
+exec /bin/mv "\$@"
+E
+cat > $T/tb/sync <<E
+#!/bin/sh
+echo SYNC >> $T/order
+E
+chmod +x $T/tb/mv $T/tb/sync
 echo test-boot-id > $T/bootid
 echo "100.00 50.00" > $T/uptime
 
@@ -778,6 +839,22 @@ mkdir -p $R/system/app $R/system/etc
 printf 'iap2session\000lane\n' > $R/system/lib/libiap2session.so
 printf 'dex\000Iap2InitInformationMsg\n' > $R/system/app/Iap2ServerApp.odex; echo settings > $R/system/app/Settings.apk
 echo carplay > $R/system/etc/carplay_conf.xml
+# #126 B: HSCAN이 든 com.hkmc.ext.hcan.odex(이름으로 고름), 계기판 리스너 Stub의 타입 이름이 든 automotive.odex(grep으로 고름),
+# 비슷하지만 다른 타입 이름만 든 framework.odex와 jar(고르지 않음)
+mkdir -p $R/system/framework
+printf 'dex\000Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService;\000' > $R/system/framework/com.hkmc.ext.hcan.odex
+printf 'dex\000Lcom/hkmc/cluster/INavigationClusterListener$Stub;\000' > $R/system/framework/automotive.odex
+printf 'dex\000Lcom/hkmc/cluster/INavigationClusterListener;\000Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService$Stub;\000' > $R/system/framework/framework.odex
+echo jar > $R/system/framework/automotive.jar
+# #126 A: 순정 차량 서비스 덤프(dumpsys). "이름: 숫자" 꼴만 남고 글자 값(VIN 꼴)·전화번호 꼴·기호가 든 이름은 빠져야 한다.
+# 탭으로 들여 쓴 줄도 남고(PR #129 리뷰 7), 10진 10자리·16진 9자리 이상인 값(IMEI·전화번호·MAC 꼴)은 빠지되 9자리·8자리는 남는다(리뷰 8).
+# bcm은 서비스가 없고, datc는 두 줄을 낸 뒤 37초 멈춘다(NX4_DSYS_WAIT=1초 뒤 죽이고 받은 데까지 거름, 리뷰 9)
+mkdir -p $T/ddumps
+printf '%s\n' 'USM' '  ASSISTANCE_WARNINGVOLUME : 2' 'mRearBelt[0]=1' 'SeatBeltReminder = 0x1F' 'VIN : KMHVINX12345' 'phone=010-1234-5678' 'Odo/km: 1234' 'imei: 356938035643809' 'phoneNumber = 01012345678' 'btAddr = 0x001122334455' 'odoMeter: 123456789' 'flags = 0xFFFFFFFF' > $T/ddumps/com.hkmc.micom.usm
+printf '\tseatBelt[2]: 0\n' >> $T/ddumps/com.hkmc.micom.usm
+echo "Can't find service: com.hkmc.micom.bcm" > $T/ddumps/com.hkmc.micom.bcm
+printf 'DATC\nTEMP: 22\n' > $T/ddumps/com.hkmc.micom.datc; echo 37 > $T/ddumps/com.hkmc.micom.datc.sleep
+printf 'HEV\nSOC: 55\n' > $T/ddumps/com.hkmc.micom.hev
 cp $T/bin/bb $R/system/bin/busybox
 echo aplog > $R/data/nx4-kor/logs/ap.log; echo svclog > $HD/logs/nx4-kor/ap.log; echo hmgapi-install > $HD/install.log; mkdir -p $HD/logs/hmgapi; echo hmgapiwifi > $HD/logs/hmgapi/wifi.log; echo hmgapilog > $HD/logs/hmgapi/log.log; echo hmgapilog1 > $HD/logs/hmgapi/log.log.1
 echo mapcar > $R/data/local/tmp/nx4-kor/map-car.txt; echo status > $R/data/local/tmp/nx4-kor-status.txt
@@ -843,18 +920,50 @@ printf '%s\n' "<6>[   30.1] usb 1-1: new high-speed USB device number 2 using eh
   '<5>[   38.0] type=1400 audit(1795680663.510:42): avc: denied { module_load } for pid=245 comm="hmgapid" scontext=u:r:init:s0 tcontext=u:object_r:system_file:s0 tclass=system' \
   '<5>[   38.1] type=1400 audit(1795680663.520:43): avc: denied { read } for pid=777 comm="com.example.app" laddr=00:e0:4c:aa:bb:cc tclass=file' \
   "$KOOPS1" "$KOOPS2" "$KOOPS3" "$KOOPS4" "<4>[   40.4] oops frame with MAC phl_x 00:e0:4c:12:34:56 dropped" "<6>[   41.0] mmc0: unrelated card line" > $T/ddmesg
+# 순정 iAP2 로그(#90, logcat -d): iAP2·길안내·차선 줄만 iap2/logcat-iap2.txt에 남고, 다른 앱 줄은 빠지고, 일련번호·MAC 꼴이 든 iAP2 줄은
+# 시각·태그만 남아야 한다(16진 패킷 덤프에 5204가 들면 그렇다고). 차의 logcat처럼 버퍼마다 머리줄(--------- beginning of …)이 있다(PR #129 리뷰 2·4)
+LC_RG='12-03 09:26:01.400  1146  1160 D Iap2Service: Iap2SvcStartRouteGuidanceUpdate componentName[0] RouteGuidanceComponent0'
+LC_CMD='12-03 09:26:01.500   900   910 D libiap2session: iAP2ControlSessionHandler 3 sessionType 1 cmd 0x5204'
+LC_LANE='12-03 09:26:01.600   900   910 D CarPlay: LaneGuidanceInformation index 1 lanes 3'
+printf '%s\n' '--------- beginning of /dev/log/main' "$LC_RG" "$LC_CMD" "$LC_LANE" '12-03 09:26:02.000   500   510 I ActivityManager: Start proc com.example.app' \
+  '--------- beginning of /dev/log/system' '12-03 09:26:03.000   900   910 D Iap2Identification: SerialNumber SERIALX' \
+  '12-03 09:26:04.000   900   910 D iAP2Bt: peer 00:11:22:33:44:55 connected' '12-03 09:26:05.000   900   910 D libiap2session: iAP2 rx 40400012520400a1b2c3d4e5f6' > $T/dlogcat
 collect_usb() {
   mkdir -p "$R/data/data/io.github.jayparklab.nx4kor/files" "$HD/public" "$R/proc"
   echo 123 > "$R/data/data/io.github.jayparklab.nx4kor/files/diag.req"
   echo "test $U vfat rw 0 0" > "$R/proc/mounts"
-  : > "$T/calls"
-  env $TSX PATH=$T/tb:$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$U" BOOT_ID=$T/bootid sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
+  : > "$T/calls"; : > "$T/pubs"; : > "$T/order"; echo "500.00 1.00" > $T/dguptime
+  env $TSX PATH=$T/tb:$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$U" BOOT_ID=$T/bootid UPTIME=$T/dguptime sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
   echo $? > "$T/ts.rc"
+}
+# $T/pubs(진단 결과를 쓸 때마다의 내용)를 한 번에 한 줄 "상태 pct 단계 took"으로(값이 없으면 -)
+pubs_rows() {
+  _ps=
+  while IFS= read -r _pl; do
+    case "$_pl" in
+      ---) echo "$_ps $_pp $_pt $_pk"; _ps= ;;
+      *) if [ -z "$_ps" ]; then set -- $_pl; _ps=$2; _pp=-; _pt=-; _pk=-
+         else case "$_pl" in pct=*) _pp=${_pl#pct=} ;; step=*) _pt=${_pl#step=} ;; took=*) _pk=${_pl#took=} ;; esac; fi ;;
+    esac
+  done < $T/pubs
 }
 # 이 회는 진단 기록만 본다. backup이 있어 설치기가 2.0.x 되돌리기 길을 타지 않게 legacy-2.0을 치워(가드에서 아무것도 바꾸지 않고 멈춤)
 # 진단 기록에 백업 폴더가 들어가지 않는지만 본다(PR #52 리뷰 10). 끝나면 backup을 지운다
 rm -rf $K/diag; legoff
-TSX="NX4_DMESG=$T/ddmesg"; collect_usb; TSX=
+_dt0=$(date +%s)
+# 이 회만 Car Report를 만드는 동안 60초가 흐른 것처럼 한다(부팅 뒤 500초 → 560초, 가짜 hmgapid engine report)
+echo "560.00 1.00" > $T/dguptime.next
+TSX="NX4_DMESG=$T/ddmesg NX4_LOGCAT=$T/dlogcat NX4_DUMPSYS=$T/ddumps NX4_DSYS_WAIT=1"; collect_usb; TSX=
+_dt=$(( $(date +%s) - _dt0 ))
+pubs_rows > $T/pubrows
+check "관리 앱 진단 진행(2026-12-03): 결과 파일 첫 줄 아래 pct·step·took. 단계 8개를 차례로 알리고 단계·%가 줄지 않음, 끝날 때만 running이 아님" \
+  '[ "$(head -n 1 $T/pubrows)" = "running 0 1/8 0" ] && [ "$(cut -d" " -f3 $T/pubrows | uniq | tr "\n" " ")" = "1/8 2/8 3/8 4/8 5/8 6/8 7/8 8/8 " ] && cut -d" " -f2 $T/pubrows | sort -c -n && [ "$(grep -vc "^running " $T/pubrows)" = 1 ] && [ "$(tail -n 1 $T/pubrows)" = "done 100 8/8 60" ]' || cat $T/pubrows
+check "  USB 저장(8단계)은 항목마다 %를 올리고(75→95%), sync를 기다리는 동안 96% \"마무리\", 그 뒤에만 done(관리 앱이 \"이제 USB를 빼도 됩니다\"를 보임)" \
+  '[ "$(awk "\$1 == \"running\" && \$2 > 75 && \$2 < 96" $T/pubrows | cut -d" " -f2 | sort -u | wc -l)" -ge 3 ] && grep -qx "running 96 8/8 60" $T/pubrows && grep -qx "123 running USB에 쓰기를 마무리하고 있습니다." $T/pubs && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt" && grep -qx "pct=100" "$HD/public/nx4-kor-diag.txt" && grep -qx "step=8/8" "$HD/public/nx4-kor-diag.txt" && grep -qx "took=60" "$HD/public/nx4-kor-diag.txt"' || { cat $T/pubrows; cat "$HD/public/nx4-kor-diag.txt"; }
+check "  끝 차례: 96% 마무리 → sync → 이름 바꾸기 → sync → done(완료 뒤에는 USB에 쓰는 일이 없음, PR #134 리뷰 3)" \
+  '[ "$(tail -n 5 $T/order | tr "\n" " ")" = "PUB running 96 SYNC REN SYNC PUB done 100 " ] && [ "$(grep -c "^PUB done" $T/order)" = 1 ]' || cat $T/order
+check "  단계마다 시작을 diag.log에 부팅 뒤 초와 함께 남김(차의 기록으로 단계별 걸린 시간을 보고 %를 고치려고), 끝도 남김" \
+  '[ "$(grep -c "^진단 단계 " $T/diag.log)" = 8 ] && grep -qx "진단 단계 1/8(0%): USB를 확인하고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 2/8(2%): 내비 상태를 모으고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 7/8(65%): HMG-API 상태와 기록을 모으고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 8/8(75%): USB에 저장하고 있습니다. (부팅 뒤 560초)" $T/diag.log && grep -q "^진단 끝: NX4/diag/[0-9-]* (부팅 뒤 560초)$" $T/diag.log' || grep "^진단" $T/diag.log
 check "관리 앱 진단 수집: 순정 기능(pm list features), /system/etc/permissions 목록, onebin마다 featurexml.cfg 사본" \
   'grep -qx "feature:com.hkmc.software.wifi.module" $(dg)/features.txt && grep -q "com.hkmc.software.wifi.module.xml" $(dg)/permissions-ls.txt && grep -q "wifihotspot.xml" $(dg)/featurexml-nx4hev_kr.cfg' || ls $(dg)
 rm -f $T/features
@@ -862,7 +971,15 @@ CORE5=$(md5sum < $R/system/lib/libCarPlayCore.so | cut -d" " -f1)
 check "관리 앱 진단 수집: NX4/diag/<시각>/에 /system/lib 아래 모든 파일(하위 폴더·링크 포함)의 md5와 경로, ls -lR" \
   '[ "$(ls $K/diag | wc -l)" -eq 1 ] && grep -q "^$CORE5  .*/system/lib/libCarPlayCore.so$" $(dg)/system-lib-md5.txt && grep -q "^$CORE5  .*/system/lib/liblink.so$" $(dg)/system-lib-md5.txt && grep -q "  .*/system/lib/hw/gralloc.so$" $(dg)/system-lib-md5.txt && [ "$(wc -l < $(dg)/system-lib-md5.txt)" -eq 5 ] && grep -q "liblink.so -> libCarPlayCore.so" $(dg)/system-lib-ls.txt' || cat $(dg)/system-lib-md5.txt
 check "관리 앱 진단 수집(#90): 이름에 iap2가 든 순정 라이브러리·앱(libiap2session.so, Iap2ServerApp.odex)만 iap2/에 그대로 복사, 공개하지 말라는 README.txt, iap2·carplay 파일 목록(files.txt)" \
-  'cmp -s $R/system/lib/libiap2session.so $(dg)/iap2/libiap2session.so && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/iap2/Iap2ServerApp.odex && [ "$(ls $(dg)/iap2 | wc -l)" -eq 4 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $(dg)/iap2/README.txt && grep -qx /system/lib/libiap2session.so $(dg)/iap2/files.txt && grep -qx /system/app/Iap2ServerApp.odex $(dg)/iap2/files.txt && grep -qx /system/lib/libCarPlayCore.so $(dg)/iap2/files.txt && grep -qx /system/etc/carplay_conf.xml $(dg)/iap2/files.txt && ! grep -q Settings.apk $(dg)/iap2/files.txt && [ ! -f $(dg)/iap2/none.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "iAP2 라이브러리·앱 2개를 모음(iap2/)" $T/diag.log' || { ls -la $(dg)/iap2; cat $(dg)/iap2/files.txt; }
+  'cmp -s $R/system/lib/libiap2session.so $(dg)/iap2/libiap2session.so && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/iap2/Iap2ServerApp.odex && [ "$(ls $(dg)/iap2 | wc -l)" -eq 5 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $(dg)/iap2/README.txt && grep -qx /system/lib/libiap2session.so $(dg)/iap2/files.txt && grep -qx /system/app/Iap2ServerApp.odex $(dg)/iap2/files.txt && grep -qx /system/lib/libCarPlayCore.so $(dg)/iap2/files.txt && grep -qx /system/etc/carplay_conf.xml $(dg)/iap2/files.txt && ! grep -q Settings.apk $(dg)/iap2/files.txt && [ ! -f $(dg)/iap2/none.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "iAP2 라이브러리·앱 2개를 모음(iap2/)" $T/diag.log' || { ls -la $(dg)/iap2; cat $(dg)/iap2/files.txt; }
+check "관리 앱 진단 수집(#90): 순정 iAP2 로그(logcat)의 iAP2·길안내·차선 줄만 iap2/logcat-iap2.txt에, 다른 앱 줄은 뺌, 일련번호·MAC 꼴이 든 iAP2 줄은 시각·태그만(5204가 들면 그렇다고), 버퍼 머리줄은 세지 않고 전체·남긴·내용을 뺀 줄 수와 첫·끝 줄의 날짜·시각, 거르지 않은 logcat은 USB에 남기지 않음" \
+  'LG=$(dg)/iap2/logcat-iap2.txt; grep -Fxq "$LC_RG" $LG && grep -Fxq "$LC_CMD" $LG && grep -Fxq "$LC_LANE" $LG && [ "$(grep -vc "^#" $LG)" = 6 ] && ! grep -q -e ActivityManager -e SERIALX -e 00:11:22 -e a1b2c3 -e beginning $LG && grep -Fxq "12-03 09:26:03.000   900   910 D Iap2Identification: (일련번호·MAC 꼴이 있어 내용을 뺌)" $LG && grep -Fxq "12-03 09:26:04.000   900   910 D iAP2Bt: (일련번호·MAC 꼴이 있어 내용을 뺌)" $LG && grep -Fxq "12-03 09:26:05.000   900   910 D libiap2session: (일련번호·MAC 꼴이 있어 내용을 뺌, 5204가 듦)" $LG && grep -qx "# 전체 7줄 중 6줄(그중 일련번호·MAC 꼴이라 내용을 뺀 줄 3)" $LG && grep -qx "# 첫 줄 시각: 12-03 09:26:01.400" $LG && grep -qx "# 끝 줄 시각: 12-03 09:26:05.000" $LG && ! grep -rq "Start proc com.example.app" $(dg) && grep -q "순정 iAP2 로그를 모음(iap2/logcat-iap2.txt)" $T/diag.log' || cat $(dg)/iap2/logcat-iap2.txt
+check "관리 앱 진단 수집(#126 A): 순정 차량 서비스 4개(com.hkmc.micom.usm·bcm·datc·hev)의 dumpsys에서 \"이름: 숫자\" 꼴의 줄만 micom-dumpsys.txt에(배열 이름·16진·탭 들여쓰기 포함), 글자 값·전화번호 꼴·기호가 든 이름은 뺌, 10진 10자리·16진 9자리 이상인 값은 빼고 그 줄 수를 적음(9·8자리는 남김), 서비스가 없으면 그렇다고 적음" \
+  'MD=$(dg)/micom-dumpsys.txt; grep -qx "== com.hkmc.micom.usm: 전체 13줄 중 숫자 줄 6, 긴 숫자 값 3줄은 뺌" $MD && grep -Fxq "ASSISTANCE_WARNINGVOLUME : 2" $MD && grep -Fxq "mRearBelt[0]=1" $MD && grep -Fxq "SeatBeltReminder = 0x1F" $MD && grep -Fxq "seatBelt[2]: 0" $MD && grep -Fxq "odoMeter: 123456789" $MD && grep -Fxq "flags = 0xFFFFFFFF" $MD && ! grep -q -e VINX -e 010-1234 -e Odo -e 356938 -e 01012345678 -e 0x0011 $MD && grep -q "^== com.hkmc.micom.bcm: 서비스가 없음" $MD && grep -qx "== com.hkmc.micom.hev: 전체 2줄 중 숫자 줄 1" $MD && grep -qx "SOC: 55" $MD && grep -q "순정 차량 서비스 4개의 숫자 줄을 모음(micom-dumpsys.txt)" $T/diag.log' || cat $(dg)/micom-dumpsys.txt
+check "관리 앱 진단 수집(#126 A, PR #129 리뷰 9): 끝나지 않는 dumpsys는 NX4_DSYS_WAIT초(차에서 10초)만 기다리고 죽인 뒤 받은 데까지 거름(진단 전체가 37초를 기다리지 않음, 멈춘 프로세스가 남지 않음), 시간 안에 끝나지 않았다고 적음" \
+  'MD=$(dg)/micom-dumpsys.txt; [ "$(cat $T/ts.rc)" = 0 ] && [ $_dt -lt 30 ] && grep -qx "== com.hkmc.micom.datc: 1초 안에 끝나지 않아 기다리지 않음. 받은 2줄 중 숫자 줄 1" $MD && grep -qx "TEMP: 22" $MD && [ "$(grep -vc -e "^#" -e "^==" $MD)" = 8 ] && grep -q "순정 차량 서비스 덤프 1개가 1초 안에 끝나지 않아 기다리지 않음" $T/diag.log && ! ps -A -o args= 2>/dev/null | grep -qx "sleep 37"' || { echo "걸린 시간 ${_dt}초"; cat $(dg)/micom-dumpsys.txt; }
+check "관리 앱 진단 수집(#126 B): HSCAN이 든 com.hkmc.ext.hcan.odex와 계기판 리스너 Stub의 타입 이름이 든 framework odex만 framework/에 그대로 복사(다른 타입 이름만 든 framework.odex와 jar는 뺌), 공개하지 말라는 README.txt, 고른 까닭(found.txt), /system/framework 목록" \
+  'FW=$(dg)/framework; cmp -s $R/system/framework/com.hkmc.ext.hcan.odex $FW/com.hkmc.ext.hcan.odex && cmp -s $R/system/framework/automotive.odex $FW/automotive.odex && [ ! -e $FW/framework.odex ] && [ ! -e $FW/automotive.jar ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $FW/README.txt && grep -Fxq "/system/framework/com.hkmc.ext.hcan.odex: 이름(HSCAN) Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService;" $FW/found.txt && grep -Fxq "/system/framework/automotive.odex: Lcom/hkmc/cluster/INavigationClusterListener\$Stub;" $FW/found.txt && [ "$(wc -l < $FW/found.txt)" -eq 2 ] && grep -q framework.odex $FW/framework-ls.txt && [ ! -f $FW/no-grep.txt ] && [ ! -f $FW/failed.txt ] && grep -q "framework odex 2개를 모음(framework/)" $T/diag.log' || { ls -la $(dg)/framework; cat $(dg)/framework/found.txt; }
 check "관리 앱 진단 수집: info.txt(판·공식 무선 모드 판·getprop·내비 busybox 유무·wifi_ap_on), HMG-API 상태·Car Report 복사, 이 모드와 HMG-API 기록(설치·Wi-Fi 지기·log.log와 넘긴 .1)" \
   'grep -qx "installed_mod: $V" $(dg)/info.txt && grep -qx "usb_mod: $V" $(dg)/info.txt && grep -qx "installed_wireless: $WV" $(dg)/info.txt && grep -qx "usb_wireless: $WV" $(dg)/info.txt && grep -q "^ro.build.product: NX4.KOR" $(dg)/info.txt && grep -qx "system_busybox: yes" $(dg)/info.txt && grep -qx "md5_busybox: $R/system/bin/busybox" $(dg)/info.txt && grep -qx "wifi_ap_on: 1" $(dg)/info.txt && grep -qx "hmgapid engine status" $T/calls && [ -f $(dg)/hmgapi-status.txt ] && grep -q "^saved: " $(dg)/car-report.txt && [ -f $(dg)/car-report-test.json ] && [ -f $(dg)/car-report-test.md ] && grep -qx aplog $(dg)/logs/ap.log && grep -qx svclog $(dg)/logs/service/ap.log && grep -qx hmgapi-install $(dg)/logs/hmgapi-install.log && grep -qx hmgapiwifi $(dg)/logs/hmgapi-wifi.log && grep -qx hmgapilog $(dg)/logs/hmgapi-log.log && grep -qx hmgapilog1 $(dg)/logs/hmgapi-log.log.1 && grep -qx mapcar $(dg)/logs/map-car.txt && grep -qx status $(dg)/logs/nx4-kor-status.txt && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || cat $(dg)/info.txt
 check "관리 앱 진단 수집: 비밀번호가 든 파일(softap.conf, 백업 폴더)은 넣지 않음(이 회는 설치기가 아무것도 바꾸지 않음)" '! grep -rq SECRETPW $K/diag && ! engcalls'
@@ -890,6 +1007,17 @@ check "  init과 이름공간이 다른 프로세스 목록(링크를 못 읽으
 # 셸이 파일을 못 열 때의 문구(self·12345·1532·1600에는 attr/current가 없음)가 mount.txt에 섞이지 않음(PR #84 리뷰 5)
 check "  파일을 못 연 셸 문구(attr/current·comm·stat)가 mount.txt에 섞이지 않음(PR #84 리뷰 5)" \
   '! grep -qE "attr/current|/comm|/stat|line [0-9]+:|cannot open" $DG/mount.txt' || cat $DG/mount.txt
+# 같은 부팅의 다음 진단(PR #129 리뷰 11): 위 회에서 멈춘 datc는 덤프하지 않고 건너뛰었다고 적는다(dumpsys를 죽여도 서비스 쪽 dump()
+# 바인더 스레드는 남으므로 누를 때마다 하나씩 묶이지 않게). 다른 서비스와 나머지 진단은 그대로 모은다. 지난 부팅 줄(usm)은 보지 않고,
+# 이번에 새로 멈춘 hev를 적을 때 이번 부팅 줄만 남긴다. 끝나면 적어 둔 파일과 멈춤 픽스처를 지운다(뒤 회에 영향 없게)
+_st=$R/data/nx4-kor/diag-dumpsys-stuck; _st1=$(cat $_st 2>/dev/null)
+echo "old-boot-id com.hkmc.micom.usm" >> $_st; echo 38 > $T/ddumps/com.hkmc.micom.hev.sleep
+rm -rf $K/diag; _dt0=$(date +%s)
+TSX="NX4_DMESG=$T/ddmesg NX4_LOGCAT=$T/dlogcat NX4_DUMPSYS=$T/ddumps NX4_DSYS_WAIT=1"; collect_usb; TSX=
+_dt=$(( $(date +%s) - _dt0 ))
+check "관리 앱 진단 수집(#126 A, PR #129 리뷰 11): 끝나지 않은 서비스는 부팅 id와 함께 적어 두고, 같은 부팅의 다음 진단에서는 그 서비스만 덤프하지 않음(건너뛰었다고 적음), 다른 서비스와 나머지 진단(iap2·framework)은 그대로 모음, 지난 부팅 줄은 보지 않고 새로 적을 때 뺌" \
+  'MD=$(dg)/micom-dumpsys.txt; [ "$_st1" = "test-boot-id com.hkmc.micom.datc" ] && [ "$(cat $T/ts.rc)" = 0 ] && [ $_dt -lt 30 ] && grep -qx "== com.hkmc.micom.datc: 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀(서비스 쪽 dump()가 아직 묶여 있을 수 있음, 재부팅 뒤 다시 모음)" $MD && ! grep -qx "TEMP: 22" $MD && grep -qx "== com.hkmc.micom.usm: 전체 13줄 중 숫자 줄 6, 긴 숫자 값 3줄은 뺌" $MD && grep -qx "== com.hkmc.micom.hev: 1초 안에 끝나지 않아 기다리지 않음. 받은 2줄 중 숫자 줄 1" $MD && [ "$(wc -l < $_st)" -eq 2 ] && grep -qx "test-boot-id com.hkmc.micom.datc" $_st && grep -qx "test-boot-id com.hkmc.micom.hev" $_st && ! grep -q old-boot-id $_st && grep -q "순정 차량 서비스 1개는 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀" $T/diag.log && [ -f $(dg)/framework/found.txt ] && [ -f $(dg)/iap2/logcat-iap2.txt ] && ! ps -A -o args= 2>/dev/null | grep -qx -e "sleep 37" -e "sleep 38"' || { echo "걸린 시간 ${_dt}초, 처음 적힌 줄: $_st1"; cat $(dg)/micom-dumpsys.txt; cat $_st; }
+rm -f $_st $T/ddumps/com.hkmc.micom.datc.sleep $T/ddumps/com.hkmc.micom.hev.sleep
 # 차의 툴박스 ls처럼 링크 대상을 못 읽으면 아무것도 찍지 않는 경우(거절, PR #84 리뷰 3): 999의 이름공간 링크만 그렇게 흉내 낸다
 printf '#!/bin/sh\nfor a; do case "$a" in */proc/999/ns/mnt) exit 1 ;; esac; done\nexec /bin/ls "$@"\n' > $T/bin/ls; chmod +x $T/bin/ls
 rm -rf $K/diag; TSX="NX4_DMESG=$T/ddmesg"; collect_usb; TSX=; rm -f $T/bin/ls; DG=$(dg)/dongle
@@ -944,6 +1072,8 @@ check "관리 앱 진단 수집(#90): 이름에 iap2가 든 라이브러리·앱
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "apk·odex가 없음" $(dg)/iap2/none.txt && [ -f $(dg)/iap2/README.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "이름에 iap2가 든 순정 라이브러리·앱이 없음(iap2/none.txt)" $T/diag.log'
 check "관리 앱 진단 수집(동글 준비): busybox가 없어도 커널 설정(config.gz)은 복사하고, md5·문자열이 빠졌다고 적음" \
   'cmp -s $R/proc/config.gz $(dg)/dongle/config.gz && [ ! -f $(dg)/dongle/config.txt ] && grep -q "busybox가 없음" $(dg)/dongle/config-sum.txt && grep -q "busybox가 없어" $(dg)/dongle/system-wifi-md5.txt && grep -q "0bda:b812" $(dg)/dongle/usb.txt'
+check "관리 앱 진단 수집(#126): busybox grep이 없으면 framework/에 com.hkmc.ext.hcan.odex만 복사하고 그렇다고 적음(no-grep.txt), 덤프가 없으면 비었다고 적음" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && cmp -s $R/system/framework/com.hkmc.ext.hcan.odex $(dg)/framework/com.hkmc.ext.hcan.odex && [ ! -e $(dg)/framework/automotive.odex ] && grep -q "busybox grep이 없어" $(dg)/framework/no-grep.txt && grep -q "com.hkmc.ext.hcan.odex만 모음(framework/no-grep.txt)" $T/diag.log && grep -qx "== com.hkmc.micom.usm: 덤프가 비어 있음" $(dg)/micom-dumpsys.txt' || ls -la $(dg)/framework
 # PR #95 리뷰 4·6: 도중에 실패한 iAP2 라이브러리 복사(USB가 꽉 찬 때 등)는 덜 쓴 사본을 지우고 failed.txt와 기록에 남김.
 # 이 회만 가짜 cp가 libIAP2bad.so(대문자 이름) 복사에서 사본을 반쯤 쓰고 실패한다. 다른 복사는 진짜 cp로 넘긴다
 echo bad > $R/system/lib/libIAP2bad.so
@@ -979,7 +1109,7 @@ exec /bin/cp "$@"
 CPEOF
 chmod 755 "$T/bin/cp"
 collect_usb
-saved=$U/$(cut -d' ' -f3 "$HD/public/nx4-kor-diag.txt")
+saved=$U/$(head -n 1 "$HD/public/nx4-kor-diag.txt" | cut -d' ' -f3)
 check "Car Report 복사 일부 실패 시 나머지 자료와 오류 사유를 USB에 보존하고 앱에는 부분 완료" \
   'grep -q "^123 partial NX4/diag/" "$HD/public/nx4-kor-diag.txt" && [ -f "$saved/car-report-test.json" ] && [ ! -e "$saved/car-report-test.md" ] && grep -q "car-report-test.md 복사 실패.*test read failure" "$saved/collection-errors.txt" && grep -qx hmgapilog1 "$saved/logs/hmgapi-log.log.1"'
 check "새 파일명의 진단 로그도 두 경로에서 수집하고 링크는 누락 사유에 기록" \
@@ -991,9 +1121,10 @@ rm "$T/bin/cp" "$R/data/local/tmp/nx4-kor-foreign.txt"
 U_OLD=$U
 U=$T/blank-stick
 mkdir "$U"
+# 저장은 항목마다 cp -R <항목> .<시각>-<id>.partial/<항목>(2026-12-03 진행 화면)
 cat > "$T/bin/cp" <<'CPEOF'
 #!/bin/sh
-case "$3" in .*.partial/) echo partial > "$3/incomplete"; exit 1 ;; esac
+case "$3" in .*.partial/*) echo partial > "${3%/*}/incomplete"; exit 1 ;; esac
 exec /bin/cp "$@"
 CPEOF
 chmod 755 "$T/bin/cp"
@@ -1001,7 +1132,22 @@ collect_usb
 check "USB 쓰기 실패 시 오류를 알리고 중간 사본을 정리함" 'grep -q "^123 error 저장에 실패" "$HD/public/nx4-kor-diag.txt" && [ -z "$(ls -A "$U/NX4/diag")" ]'
 rm "$T/bin/cp"
 collect_usb
-check "같은 USB에 다시 시도하면 설치 파일 없이 진단 완료" 'grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt" && [ -f "$U/$(cut -d " " -f3 "$HD/public/nx4-kor-diag.txt")/info.txt" ]'
+check "같은 USB에 다시 시도하면 설치 파일 없이 진단 완료" 'grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt" && [ -f "$U/$(head -n 1 "$HD/public/nx4-kor-diag.txt" | cut -d " " -f3)/info.txt" ]'
+# 12-03 차: 저장 도중 USB를 빼자 마운트 줄은 남은 채 cp가 "Transport endpoint is not connected"로 멈췄다. 그때처럼 logs 폴더를 복사할 때
+# USB의 NX4 폴더가 보이지 않게 하고(마운트 줄은 그대로) cp가 실패하면, 관리 앱에 "USB가 빠졌습니다"를 알리고 멈춘 단계·%를 남김
+rm -rf "$U/NX4/diag"/*
+cat > "$T/bin/cp" <<CPEOF
+#!/bin/sh
+case "\$3" in .*.partial/logs) mv "$U/NX4" "$U/NX4.gone"; echo "cp: \$3: Transport endpoint is not connected" >&2; exit 1 ;; esac
+exec /bin/cp "\$@"
+CPEOF
+chmod 755 "$T/bin/cp"
+collect_usb
+rm "$T/bin/cp"
+pubs_rows > $T/pubrows
+check "USB 저장 도중 USB가 빠지면(마운트 줄은 남고 폴더가 안 보임) \"USB가 빠졌습니다\"와 멈춘 단계 8/8·%, 기록에 멈춘 단계, 중간 사본 정리" \
+  'head -n 1 "$HD/public/nx4-kor-diag.txt" | grep -q "^123 error 저장하는 도중에 USB가 빠졌습니다. USB를 다시 꽂고, 끝날 때까지 빼지 말고 다시 눌러 주세요.$" && grep -qx "step=8/8" "$HD/public/nx4-kor-diag.txt" && _ep=$(sed -n "s/^pct=//p" "$HD/public/nx4-kor-diag.txt") && [ "$_ep" -gt 75 ] && [ "$_ep" -lt 96 ] && [ "$(tail -n 1 $T/pubrows | cut -d" " -f1)" = error ] && grep -q "^진단 멈춤(단계 8/8): 저장하는 도중에 USB가 빠졌습니다" $T/diag.log && [ -z "$(ls -A "$U/NX4.gone/diag")" ]' || { cat "$HD/public/nx4-kor-diag.txt"; ls -la "$U/NX4.gone/diag"; }
+mv "$U/NX4.gone" "$U/NX4"
 U=$U_OLD
 # A stale mount directory is not a mounted stick.
 : > "$R/proc/mounts"
@@ -1384,7 +1530,7 @@ SH=$T/sh
 stsh() {
   (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$T/sw HMGDATA=$SH PROG=$T/sprog BOOT_ID=$T/bootid UPTIME=$T/suptime \
      WIFI_SEEN=$T/wifiseen SDIO=$T/nosdio SYSNET=$T/sysnet PROCNET=$T/procnet PROC=$T/sproc STATUS=$T/status.txt SRC=$T/softap.conf \
-     HMGINST=$T/sinst HMGLOG=$T/shlog HOOKSTARTS=$T/shook/starts NX4_DMESG=$T/sdmesg NOCHIP=$T/snochip USBDEV=$T/susb DONGLE=$T/sdongle RPT_SYNC=1 "$@" sh $TP/bin/status.sh) > $T/st.out 2>&1
+     HMGINST=$T/sinst HMGLOG=$T/shlog HOOKSTARTS=$T/shook/starts NX4_DMESG=$T/sdmesg NOCHIP=$T/snochip USBDEV=$T/susb DONGLE=$T/sdongle "$@" sh $TP/bin/status.sh) > $T/st.out 2>&1
 }
 sv() { sed -n "s/^$1=//p" $T/status.txt; }
 # 순정 AP 설정(softap.conf 형식 3: int, writeUTF 문자열 S1 일반 핫스팟 SSID, S2 카플레이 SSID, S3, S4 비밀번호)
@@ -1424,6 +1570,28 @@ check "status.sh: 준비된 차 → verdict=ready(수준 0), 공식 모드·훅�
   '[ "$(sv verdict)" = ready ] && [ "$(sv verdict_lv)" = 0 ] && [ "$(sv wm)" = yes ] && [ "$(sv wm_ver)" = 2.2.0 ] && [ "$(sv wm_on)" = yes ] && [ "$(sv wm_hooks)" = on ] && [ "$(sv hooks)" = on ] && [ "$(sv hookmap)" = verified ] && [ "$(sv proj)" = yes ] && [ "$(sv ap_boot)" = yes ] && [ "$(sv ap)" = yes ] && [ "$(sv ap_mode)" = projection ] && [ "$(sv chip)" = yes ] && [ "$(sv feat_hotspot)" = yes ] && [ "$(sv s2)" = "무선 Wi-Fi: 켜짐(HMG-API)" ] && [ "$(sv pkgver)" = "$V" ]' || cat $T/st.out $T/status.txt
 check "  상태 파일·한 줄 요약에 SSID·비밀번호가 없고, 2.0.x 키(우리 핫스팟·합친 무선 모드)가 없음, 한 줄 요약에 판정 코드" \
   '! grep -qE "CarPlayNX4|SECRETPW|NX4 Hotspot" $T/status.txt $T/st.out && ! grep -qE "^(our_ap|our_dhcp|stock_ssid|stock_seen|applied|oldmod|mod_on|mod_hooks|nowlan|softap_strings|ssid_len|pass_len)=" $T/status.txt && grep -qx "NX4 KOR: 무선 연결용 Wi-Fi 켜짐, 카플레이 연결 0개, 판정 ready" $T/st.out' || cat $T/st.out
+# #82: 관리 앱을 열 때의 부하. 판정 한 번에 ps는 한 번(lib.sh ps_snap), 순정 기능은 관리 앱이 넘긴 이번 부팅 목록(files/features.txt)이
+# 있으면 그것을 쓰고 pm list features(Dalvik VM을 띄움)를 부르지 않음. 가짜 bb로 busybox 명령 이름을 센다
+printf '#!/bin/sh\necho "$1" >> %s/bbcalls\nexec %s/bin/bb "$@"\n' $T $T > $T/bin/bbcount; chmod +x $T/bin/bbcount
+streset; rm -f $T/bbcalls $T/calls; stsh BB=$T/bin/bbcount
+check "status.sh(#82): 판정 한 번에 ps는 한 번, 관리 앱이 넘긴 기능 목록이 없으면 pm list features로 봄(feat_src=pm)" \
+  '[ "$(grep -cx ps $T/bbcalls)" = 1 ] && [ "$(grep -c "^pm list features" $T/calls)" = 1 ] && [ "$(sv feat_src)" = pm ] && [ "$(sv verdict)" = ready ]' || { sort $T/bbcalls | uniq -c; cat $T/st.out; }
+streset; { echo "boot=$(cat $T/bootid)"; cat $T/features; } > $T/sfeats; rm -f $T/features $T/calls; stsh NX4_FEATS=$T/sfeats
+check "  이번 부팅의 관리 앱 목록(boot=<이번 부팅 id>)이 있으면 그것을 쓰고 pm을 부르지 않음(feat_src=app), 판정 그대로" \
+  '! grep -q "^pm list features" $T/calls 2>/dev/null && [ "$(sv feat_src)" = app ] && [ "$(sv feat_hotspot)" = yes ] && [ "$(sv verdict)" = ready ]' || cat $T/st.out $T/status.txt
+streset; { echo "boot=other-boot"; cat $T/features; } > $T/sfeats; rm -f $T/calls; stsh NX4_FEATS=$T/sfeats; _fo=$(sv feat_src)
+echo "boot=$(cat $T/bootid)" > $T/sfeats; rm -f $T/calls; stsh NX4_FEATS=$T/sfeats; _fe=$(sv feat_src)
+{ cat $T/features; echo "boot=$(cat $T/bootid)"; } > $T/sfeats; stsh NX4_FEATS=$T/sfeats
+check "  관리 앱 목록이 지난 부팅 것이거나, 기능 줄이 없거나, 첫 줄이 boot=가 아니면 pm으로 봄" \
+  '[ "$_fo" = pm ] && [ "$_fe" = pm ] && [ "$(sv feat_src)" = pm ] && grep -q "^pm list features" $T/calls && [ "$(sv verdict)" = ready ]' || cat $T/st.out
+# 400줄을 넘는 관리 앱 목록은 잘라 쓰지 않고 pm으로 본다(PR #135 리뷰 1). 진짜 기능 셋을 맨 뒤에 둔다: 400줄(boot 줄과 기능 399개)이면
+# 끝까지 읽어 쓰고, 401줄이면 잘린 쪽에 순정 핫스팟 기능이 들어 잘라 쓰면 feat_hotspot=no가 됨
+sfeat400() { echo "boot=$(cat $T/bootid)"; _i=0; while [ $_i -lt $1 ]; do echo "feature:test.fake.$_i"; _i=$((_i+1)); done; cat $T/features; }
+streset; sfeat400 396 > $T/sfeats; rm -f $T/calls; stsh NX4_FEATS=$T/sfeats; _f400=$(sv feat_src); _h400=$(sv feat_hotspot)
+sfeat400 397 > $T/sfeats; rm -f $T/calls; stsh NX4_FEATS=$T/sfeats
+check "  관리 앱 목록이 400줄이면 끝까지 읽어 씀(feat_src=app), 400줄을 넘으면 잘라 쓰지 않고 pm으로 봄(판정 그대로)" \
+  '[ "$_f400" = app ] && [ "$_h400" = yes ] && [ "$(sv feat_src)" = pm ] && grep -q "^pm list features" $T/calls && [ "$(sv feat_hotspot)" = yes ] && [ "$(sv verdict)" = ready ]' || cat $T/st.out $T/status.txt
+rm -f $T/sfeats $T/bbcalls
 # #71: 이 모드의 한국 카플레이 길안내(훅·설정). 판정은 바꾸지 않는다
 streset; stsh
 check "status.sh(#71): 이 모드의 훅이 켜졌으면 kor_hooks=on, 설정 파일이 없으면 kor_tbt=on·kor_tbt_log=off(기본), 판정 그대로" \
@@ -1750,21 +1918,24 @@ check "  hook/disable이 있거나 hook/enable이 없으면(횟수가 멈춘 옛
 : > $T/sdmesg
 rm -f $T/ps.out $T/features
 
-# status.sh --watch: 관리 앱의 [지금 재부팅] 요청(앱 개인 폴더의 reboot.req)을 받는 감시자
+# status.sh --take: 관리 앱이 [지금 재부팅]·[동글 켜기]를 누르면 요청 파일(앱 개인 폴더의 reboot.req·dongle.req)을 쓰고
+# 서비스 req(svc/req.sh)를 부른다. req는 status.sh --take를 한 번 돌리고 끝난다(감시자 없음, #82). 여기서는 요청마다 바로 돌린다
 RW=$T/rw; rm -rf $RW; mkdir -p $RW/w $RW/bk $RW/proc
 printf '#!/bin/sh\necho reboot >> %s/rbcalls\nexit 1\n' $RW > $T/bin/fakereboot; chmod +x $T/bin/fakereboot
-echo "100.00 50.00" > $RW/uptime; echo 200 > $RW/w/watch.until
-(env PATH=$P0 BB=$T/bin/bb APP=$TP W=$RW/w BK=$RW/bk PROG=$RW/prog NOTICE=$RW/notice BOOT_ID=$T/bootid UPTIME=$RW/uptime PROC=$RW/proc \
-   NX4_RBREQ=$RW/reboot.req RBRES=$RW/rbres WATCHF=$RW/watchf NX4_REBOOT=$T/bin/fakereboot NX4_SYNC=true NX4_RB_WAIT=1 NX4_APLOG=$RW/ap.log \
+echo "100.00 50.00" > $RW/uptime
+rtake() { (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$RW/w BK=$RW/bk PROG=$RW/prog NOTICE=$RW/notice BOOT_ID=$T/bootid UPTIME=$RW/uptime PROC=$RW/proc STATUS=$RW/status.txt \
+   NX4_RBREQ=$RW/reboot.req RBRES=$RW/rbres NX4_REBOOT=$T/bin/fakereboot NX4_SYNC=true NX4_RB_WAIT=1 NX4_APLOG=$RW/ap.log \
    HOOKSTARTS=$RW/hook/starts HMGINST=$RW/inst NX4_DMESG=$RW/dmesg NX4_DGREQ=$RW/dongle.req DGRES=$RW/dgres NX4_STATUS_CMD=true WIFI_SEEN=$RW/noseen SDIO=$RW/nosdio \
-   sh $TP/bin/status.sh --watch) > $RW/watch.out 2>&1 &
-RWP=$!
-# 감시자가 결과 파일에 이 요청 id와 code를 쓸 때까지 기다린다(최대 약 10초)
-rbwait() { _k=0; until grep -qx "id=$1" $RW/rbres 2>/dev/null || [ $_k -ge 100 ]; do /bin/sleep 0.1; _k=$((_k+1)); done; }
-rbreq() { echo "$1 $2 $3" > $RW/reboot.req.tmp; mv -f $RW/reboot.req.tmp $RW/reboot.req; rbwait $1; }
+   sh $TP/bin/status.sh --take) >> $RW/take.out 2>&1; echo $? > $RW/take.rc; }
+rbreq() { echo "$1 $2 $3" > $RW/reboot.req.tmp; mv -f $RW/reboot.req.tmp $RW/reboot.req; rtake; }
+# 요청이 없으면 아무것도 하지 않고 바로 끝난다(상태 파일도 쓰지 않음: 화면을 열 때의 launch와 따로). 판정까지 내려가면
+# STATUS에 상태 파일을 쓰고 한 줄 요약을 내므로 둘 다 없어야 한다(PR #135 리뷰 2)
+rtake
+check "status.sh --take: 요청이 없으면 바로 끝남(reboot 안 부름, 결과·상태 파일 안 씀, 한 줄 요약 없음)" \
+  '[ "$(cat $RW/take.rc)" = 0 ] && [ ! -e $RW/rbcalls ] && [ ! -e $RW/rbres ] && [ ! -e $RW/dgres ] && [ ! -e $RW/status.txt ] && [ ! -s $RW/take.out ]' || { cat $RW/take.out; ls $RW $RW/w; }
 rbreq 5001 test-boot-id 95
-check "status.sh --watch: 이번 부팅의 새 요청(5초 전) → sync 뒤 reboot을 부름, 명령이 돌아오면 결과 code=cmd(앱은 RESET 안내), 요청 지움" \
-  '[ "$(grep -c reboot $RW/rbcalls 2>/dev/null)" = 1 ] && grep -qx "code=cmd" $RW/rbres && [ ! -f $RW/reboot.req ] && grep -q "관리 앱에서 재부팅 요청" $RW/ap.log'
+check "status.sh --take: 이번 부팅의 새 요청(5초 전) → sync 뒤 reboot을 부름, 명령이 돌아오면 결과 code=cmd(앱은 RESET 안내), 요청 지움" \
+  '[ "$(grep -c reboot $RW/rbcalls 2>/dev/null)" = 1 ] && grep -qx "id=5001" $RW/rbres && grep -qx "code=cmd" $RW/rbres && [ ! -f $RW/reboot.req ] && grep -q "관리 앱에서 재부팅 요청" $RW/ap.log'
 rbreq 5002 other-boot 95
 check "  지난 부팅의 요청 → reboot 안 부름, code=bad" '[ "$(grep -c reboot $RW/rbcalls)" = 1 ] && grep -qx "code=bad" $RW/rbres'
 rbreq 5003 test-boot-id 30
@@ -1780,7 +1951,7 @@ rbn() { grep -c reboot $RW/rbcalls; }
 # rgset <starts> [hook/boot 내용, 없으면 파일 없음]. starts는 zygote처럼 줄바꿈 없이 쓴다
 rgset() { rm -f $RW/hook/starts $RW/hook/boot; printf %s "$1" > $RW/hook/starts; [ -n "$2" ] && echo "$2" > $RW/hook/boot; return 0; }
 rgset 6 "test-boot-id 1"; c0=$(rbn); rbreq 5005 test-boot-id 95
-check "status.sh --watch 부팅 보호: starts=6, 커널 줄 없음, 부팅 뒤 100초 → 거절(code=guard), reboot 안 부름, ap.log에 이유(300초 전)" \
+check "status.sh --take 부팅 보호: starts=6, 커널 줄 없음, 부팅 뒤 100초 → 거절(code=guard), reboot 안 부름, ap.log에 이유(300초 전)" \
   '[ "$(rbn)" = $c0 ] && grep -qx "code=guard" $RW/rbres && grep -q "재부팅 요청 거절: 부팅 뒤 100초(HMG-API 시작 확인 시각 300초 전)이고 HMG-API 부팅 보호 횟수 starts=6(켜지고 2분 안의 재부팅이 6번 이어지면" $RW/ap.log' || cat $RW/ap.log
 rgset 5 "test-boot-id 1"; c0=$(rbn); rbreq 5006 test-boot-id 95
 check "  starts=5(그다음 시작에 꺼짐)도 거절" '[ "$(rbn)" = $c0 ] && grep -qx "id=5006" $RW/rbres && grep -qx "code=guard" $RW/rbres'
@@ -1804,7 +1975,7 @@ check "  hook/boot가 다른 부팅 것이거나 없고 starts=7이면 막지 �
 rgset 6 "test-boot-id 1"; : > $RW/hook/disable; c0=$(rbn); rbreq 5014 test-boot-id 95; rm -f $RW/hook/disable; _rdis=$(rbn)
 rm -f $RW/inst; rbreq 5015 test-boot-id 95; printf 'version 1.1.0\n' > $RW/inst
 check "  hook/disable이 있거나 HMG-API가 설치돼 있지 않으면 막지 않음" '[ "$_rdis" = $((c0+1)) ] && [ "$(rbn)" = $((c0+2)) ]'
-# 커널 줄이 있으면 그것을 따른다. watcher는 "hooks on" 줄 시각 + 120초에 돌므로 그 + 15초까지 막는다(10초면 145초)
+# 커널 줄이 있으면 그것을 따른다. HMG-API watcher는 "hooks on" 줄 시각 + 120초에 돌므로 그 + 15초까지 막는다(10초면 145초)
 rgset 6 "test-boot-id 4"
 printf '%s\n' "<6>[   10.200000] hmgapi-hook: zygote, hooks off (boot guard, starts=5, this boot 3), hmgapid, exec /system/bin/app_process.hmgapi-stock" > $RW/dmesg
 c0=$(rbn); rbreq 5016 test-boot-id 95
@@ -1816,18 +1987,26 @@ check "  커널 줄 'hooks on'(10초)이고 starts=6이면 10+120+15=145초 전(
 echo "150.00 50.00" > $RW/uptime; c0=$(rbn); rbreq 5018 test-boot-id 145
 check "  145초가 지나면(부팅 뒤 150초) starts=6이어도 막지 않음" '[ "$(rbn)" = $((c0+1)) ]'
 echo "100.00 50.00" > $RW/uptime; : > $RW/dmesg
-# [동글 켜기](#60): 감시자가 dongle.req를 받아 svc/dongle.sh --now <id>를 돌린다(이 묶음에는 동글 드라이버가 없어 nodrivers로 답함)
+# [동글 켜기](#60): --take가 dongle.req를 받아 svc/dongle.sh --now <id>를 따로(setsid) 띄우고 바로 끝난다(이 묶음에는 동글
+# 드라이버가 없어 nodrivers로 답함). PC에는 setsid가 없어 이 블록에서만 그대로 돌리는 가짜를 둔다
+printf '#!/bin/sh\nexec "$@"\n' > $T/bin/setsid; chmod +x $T/bin/setsid
 dgwait() { _k=0; until grep -qx "id=$1" $RW/dgres 2>/dev/null || [ $_k -ge 100 ]; do /bin/sleep 0.1; _k=$((_k+1)); done; }
-dgreq() { echo "$1 $2 $3" > $RW/dongle.req.tmp; mv -f $RW/dongle.req.tmp $RW/dongle.req; dgwait $1; }
+dgreq() { echo "$1 $2 $3" > $RW/dongle.req.tmp; mv -f $RW/dongle.req.tmp $RW/dongle.req; rtake; dgwait $1; }
 c0=$(rbn); dgreq 6001 test-boot-id 95
-check "status.sh --watch: 이번 부팅의 새 [동글 켜기] 요청을 받아 dongle.sh --now <id>를 돌림(결과 id·code, 요청 지움, ap.log에 줄), 재부팅은 하지 않음" \
+check "status.sh --take: 이번 부팅의 새 [동글 켜기] 요청을 받아 dongle.sh --now <id>를 띄움(결과 id·code, 요청 지움, ap.log에 줄), 재부팅은 하지 않음" \
   'grep -qx "id=6001" $RW/dgres && grep -qx "code=nodrivers" $RW/dgres && [ ! -f $RW/dongle.req ] && grep -q "관리 앱에서 동글 켜기 요청" $RW/ap.log && grep -q "이 묶음에 동글 드라이버가 없음" $RW/ap.log && [ "$(rbn)" = $c0 ]' || { cat $RW/dgres $RW/ap.log; }
 dgreq 6002 other-boot 95
 check "  지난 부팅의 요청 → code=bad" 'grep -qx "id=6002" $RW/dgres && grep -qx "code=bad" $RW/dgres' || cat $RW/dgres
 dgreq 6003 test-boot-id 30
 check "  40초보다 오래된 요청 → code=old" 'grep -qx "id=6003" $RW/dgres && grep -qx "code=old" $RW/dgres' || cat $RW/dgres
-kill $RWP 2>/dev/null; wait $RWP 2>/dev/null
-check "  감시자가 끝 시각 파일(boot·until, 앱이 읽음)을 씀" 'grep -qx "boot=test-boot-id" $RW/watchf && grep -qx "until=200" $RW/watchf'
+# 서비스 req를 다시 부르면 hmgapid가 돌던 것을 프로세스 그룹째 멈추므로 dongle.sh --now는 setsid로 따로 띄운다. PC의 가짜 setsid는
+# 그대로 돌리기만 해 결과로는 가를 수 없어 코드로 본다(PR #135 리뷰 2)
+check "  dongle.sh --now는 busybox setsid로 따로 띄움(서비스 req를 다시 불러도 멈추지 않음)" \
+  'grep -qF "\$BB setsid sh \$APP/svc/dongle.sh --now" $TP/bin/status.sh'
+rm -f $T/bin/setsid
+# 감시자는 없다(#82): status.sh에 --watch·끝 시각 파일이 남지 않고, 관리 앱은 요청 뒤 서비스 req를 부른다
+check "  감시자 없음: status.sh에 --watch 인자·끝 시각 파일이 없고 서비스 req(svc/req.sh)는 status.sh --take를 돌림, 관리 앱은 요청 파일을 쓴 뒤 서비스 req를 부르고 감시자 파일을 보지 않음" \
+  '! grep -q "= --watch" $TP/bin/status.sh && ! grep -qE "WATCHF|watch\.until|watch-?txt" $TP/bin/status.sh && grep -q "^exec sh \$NX4_APP/bin/status.sh --take$" $TP/svc/req.sh && grep -q "svcStart(\"req\")" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java && ! grep -qE "WATCHF|nx4-kor-watch" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java'
 
 # --- svc/dongle.sh: USB Wi-Fi 동글 드라이버를 순정 자리에 걺(#48, #80 결정). 부팅 때 한 번, 상주 없음 ---
 # 가짜 mount·umount: 받은 명령을 $T/mcalls에 적고, 가짜 mountinfo($MOUNTINFO)에 줄을 더하거나 뺀다. mountinfo의 4번째 칸은
@@ -1988,27 +2167,27 @@ dgreset; rm -rf $T/dusb/4-1
 dgrun NX4_DONGLE_FTRIES=1000000 NX4_DONGLE_WATCH=0.2 NX4_DONGLE_WATCHN=3; wait $_dc
 check "  1에서 못 본 SDIO 칩이 동글을 찾는 동안 보이면(표시 파일이 아직 없는 칩 차의 첫 부팅) 지켜보지 않고 끝남(PR #113 리뷰 1)" \
   '[ "$(cat $T/dg.rc)" = 0 ] && grep -q "우리 드라이버가 받는 동글이 없음(부팅 뒤 30초)" $T/dg.out && grep -q "Wi-Fi 칩이 보임: 다시 붙는 동글을 지켜보지 않음" $T/dg.out && ! grep -q "지켜봄(" $T/dg.out' || cat $T/dg.out
-# [동글 켜기] 결과 앞의 상태 쓰기는 status.sh --once: 상태 파일만 쓰고 감시자를 늘리거나 띄우지 않음, 설치 대기도 남기지 않음(PR #113 리뷰 3)
-# status.sh --once를 실제로 돌린다(RPT_SYNC 없이, 설치 진행 중 기록도 둠): 상태 파일은 쓰고, 감시자 끝 시각·설치 대기 pid는
-# 남기지 않음(PR #113 리뷰 8). 틀려서 감시자가 떴으면 테스트가 끝내 둔다
+# [동글 켜기] 결과 앞의 상태 쓰기는 status.sh --once: 상태 파일만 쓰고 설치 대기를 남기지 않음(PR #113 리뷰 3)
+# status.sh --once를 실제로 돌린다(설치 진행 중 기록도 둠): 상태 파일은 쓰고, 설치 대기 pid는
+# 남기지 않음(PR #113 리뷰 8). 틀려서 설치 대기가 떴으면 테스트가 끝내 둔다(감시자는 #82에서 없앰)
 rm -rf $T/ow $T/once.txt $T/oprog; mkdir -p $T/ow; echo "state=run" > $T/oprog
 (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$T/ow HMGDATA=$SH PROG=$T/oprog BOOT_ID=$T/bootid UPTIME=$T/suptime \
    WIFI_SEEN=$T/wifiseen SDIO=$T/nosdio SYSNET=$T/sysnet PROCNET=$T/procnet PROC=$T/sproc STATUS=$T/once.txt SRC=$T/softap.conf \
    HMGINST=$T/sinst HMGLOG=$T/shlog HOOKSTARTS=$T/shook/starts NX4_DMESG=$T/sdmesg NOCHIP=$T/snochip USBDEV=$T/susb \
    NX4_APLOG=$T/ow/ap.log sh $TP/bin/status.sh --once) > $T/once.out 2>&1
 /bin/sleep 0.3
-for _f in $T/ow/watch.pid $T/ow/wait.pid; do [ -s $_f ] && kill $(cut -d' ' -f1 $_f) 2>/dev/null; done
+[ -s $T/ow/wait.pid ] && kill $(cut -d' ' -f1 $T/ow/wait.pid) 2>/dev/null
 _once=$(ls $T/ow | tr '\n' ' ')
-# 같은 환경에서 인자 없이 돌리면 감시자 끝 시각을 쓴다(이 테스트가 늘 통과하는 것이 아님을 보임). 띄운 감시자·설치 대기는 끝낸다
+# 같은 환경에서 인자 없이 돌리면 설치 대기 pid를 남긴다(이 테스트가 늘 통과하는 것이 아님을 보임). 띄운 설치 대기는 끝낸다
 rm -rf $T/ow2; mkdir -p $T/ow2
 (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$T/ow2 HMGDATA=$SH PROG=$T/oprog BOOT_ID=$T/bootid UPTIME=$T/suptime \
    WIFI_SEEN=$T/wifiseen SDIO=$T/nosdio SYSNET=$T/sysnet PROCNET=$T/procnet PROC=$T/sproc STATUS=$T/once2.txt SRC=$T/softap.conf \
    HMGINST=$T/sinst HMGLOG=$T/shlog HOOKSTARTS=$T/shook/starts NX4_DMESG=$T/sdmesg NOCHIP=$T/snochip USBDEV=$T/susb \
    NX4_APLOG=$T/ow2/ap.log sh $TP/bin/status.sh) > $T/once2.out 2>&1
 /bin/sleep 0.5
-for _f in $T/ow2/watch.pid $T/ow2/wait.pid; do [ -s $_f ] && kill $(cut -d' ' -f1 $_f) 2>/dev/null; done
-check "  결과 앞의 상태 쓰기는 status.sh --once: 실제로 돌리면 상태 파일만 쓰고 감시자 끝 시각·감시자·설치 대기를 남기지 않음(인자 없이 돌리면 남김), dongle.sh가 그것을 부름(PR #113 리뷰 3·8)" \
-  'grep -q "^verdict=" $T/once.txt && [ ! -e $T/ow/watch.until ] && [ ! -e $T/ow/watch.pid ] && [ ! -e $T/ow/wait.pid ] && [ -s $T/ow2/watch.until ] && grep -q "APP=\$NX4_APP sh \$NX4_APP/bin/status.sh --once" $DA/svc/dongle.sh' || { cat $T/once.out; echo "ow: $_once"; ls $T/ow2; }
+[ -s $T/ow2/wait.pid ] && kill $(cut -d' ' -f1 $T/ow2/wait.pid) 2>/dev/null
+check "  결과 앞의 상태 쓰기는 status.sh --once: 실제로 돌리면 상태 파일만 쓰고 설치 대기를 남기지 않음(인자 없이 돌리면 남김), 감시자 파일은 어느 쪽도 쓰지 않음(#82), dongle.sh가 그것을 부름(PR #113 리뷰 3·8)" \
+  'grep -q "^verdict=" $T/once.txt && [ ! -e $T/ow/wait.pid ] && [ -s $T/ow2/wait.pid ] && ! ls $T/ow $T/ow2 | grep -q watch && grep -q "APP=\$NX4_APP sh \$NX4_APP/bin/status.sh --once" $DA/svc/dongle.sh' || { cat $T/once.out; echo "ow: $_once"; ls $T/ow2; }
 # 지켜보기는 셸 안에서만 USB 목록을 읽는다(글롭·read, 외부 명령 없음): 5초마다 프로세스를 띄우지 않게
 _usg=$(sed -n '/^usb_sig() {/,/^}/p' $DA/svc/dongle.sh)
 check "  지켜보기의 USB 목록 읽기(usb_sig)는 외부 명령 없이 셸 안에서만(글롭과 read), 기본 5초마다" \
@@ -2473,6 +2652,11 @@ _ub=$(LC_ALL=C grep -n '\$[A-Za-z_][A-Za-z0-9_]*[^ -~]' $_shf < /dev/null)
 _shn=$(echo "$_shf" | grep -c .)
 check "  셸 파일(git이 아는 것 모두, ${_shn}개)에 \$VAR 바로 뒤 한글이 없음(맥 sh가 UTF-8 로캘에서 이름으로 읽어 멈춤, #104)" \
   '[ -z "$_ub" ] && echo "$_shf" | grep -q "/usb/troubleShooter$" && echo "$_shf" | grep -q "/tests/qemu/nx4init$" && echo "$_shf" | grep -q "/drivers/lib.sh$"' || echo "$_ub"
+# 차의 셸(Android 4.4 mksh)에는 printf가 없다(mod/bin/status.sh 머리말). 차에서 도는 스크립트는 busybox의 printf(lib.sh의 $BB printf)만
+# 쓰고 맨 printf를 쓰지 않는다(PR #129 리뷰 7: diag.sh가 $(printf '\t')로 탭을 만들어 차에서 탭이 빠짐). 주석 줄과 awk의 sprintf는 뺀다
+_pf=$(LC_ALL=C grep -nE '(^|[^A-Za-z0-9_])printf([^A-Za-z0-9_]|$)' $B/mod/bin/*.sh $B/mod/scripts/*.sh $B/mod/svc/*.sh $B/usb/troubleShooter < /dev/null | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' | grep -vE '\$\{?(BB|_bb)\}? printf')
+check "  차에서 도는 셸 스크립트(mod/bin·scripts·svc, usb/troubleShooter)에 맨 printf가 없음(차의 셸에 없어 busybox printf만 씀, PR #129 리뷰 7)" \
+  '[ -z "$_pf" ] && grep -q "\$BB printf" $B/mod/svc/lib.sh' || echo "$_pf"
 # case의 [a-f] 같은 범위는 UTF-8 로캘에서 대문자까지 받으므로(맥 sh) VID:PID 확인은 글자를 늘어놓는다(#104)
 check "  QEMU 테스트의 VID:PID 확인은 로캘에 기대는 범위([0-9a-f]) 없이 글자를 늘어놓음" \
   '! grep -q "\[0-9a-f\]" $B/scripts/qemu-dongle-test.sh && grep -q "\[0123456789abcdef\]" $B/scripts/qemu-dongle-test.sh'
@@ -2554,8 +2738,8 @@ if [ -n "$HMGAPI_SRC" ]; then
   javac --release 8 -Xlint:-options -nowarn -cp $T/eh -d $T/eh $B/tests/tools/HookPlanCheck.java 2>/dev/null
   hpc() { java -cp $T/eh HookPlanCheck "$1" $B/tests/fixtures/wireless-carplay-aa-2.2.0-hooks.json $B/tests/fixtures/nx4-map-points.txt > $T/hp.out 2>&1; echo $? > $T/hp.rc; }
   hpc $PKG/mod.json
-  check "HMG-API 훅 계획: NX4 map에서 이 모드와 공식 무선 모드 2.2.0이 함께 올라옴(거부 없음, 순서 nx4-kor 다음 wireless-carplay-aa, 계기판 8곳 change와 replace 함께, Stop은 observe 둘)" \
-    '[ "$(cat $T/hp.rc)" = 0 ] && grep -qx "order \[nx4-kor, wireless-carplay-aa\]" $T/hp.out && [ "$(grep -c "^hooks    framework.navigation_cluster.update_[a-z0-9_]*: nx4-kor (change), wireless-carplay-aa (replace) share it$" $T/hp.out)" = 8 ] && grep -qx "hooks    dipo.iap2_proxy.stop_route_guidance: nx4-kor (observe), wireless-carplay-aa (observe) share it" $T/hp.out && ! grep -q "won.t load" $T/hp.out' || cat $T/hp.out
+  check "HMG-API 훅 계획: NX4 map에서 이 모드와 공식 무선 모드 2.2.0이 함께 올라옴(거부 없음, 순서 nx4-kor 다음 wireless-carplay-aa, 계기판 8곳 change와 replace 함께, Stop은 observe 둘, iAP2 서버 receive_connect·receive_disconnect는 이 모드만(#131))" \
+    '[ "$(cat $T/hp.rc)" = 0 ] && grep -qx "order \[nx4-kor, wireless-carplay-aa\]" $T/hp.out && [ "$(grep -c "^hooks    framework.navigation_cluster.update_[a-z0-9_]*: nx4-kor (change), wireless-carplay-aa (replace) share it$" $T/hp.out)" = 8 ] && grep -qx "hooks    dipo.iap2_proxy.stop_route_guidance: nx4-kor (observe), wireless-carplay-aa (observe) share it" $T/hp.out && ! grep -q "won.t load" $T/hp.out && ! grep -q "iap2.service.receive_" $T/hp.out && grep -qx "iap2.service.receive_connect" $B/tests/fixtures/nx4-map-points.txt && grep -qx "iap2.service.receive_disconnect" $B/tests/fixtures/nx4-map-points.txt' || cat $T/hp.out
   # 이 테스트가 막아야 할 것을 막는지: 우리가 계기판 한 곳을 replace로 걸면 공식 모드가 통째로 꺼진다
   python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); m["hooks"]["points"]["framework.navigation_cluster.update_tbt_info"]="replace"; json.dump(m, open(sys.argv[2],"w"))' $PKG/mod.json $T/mod-replace.json
   hpc $T/mod-replace.json
@@ -2564,7 +2748,7 @@ if [ -n "$HMGAPI_SRC" ]; then
   # 이 차의 map에 없는 지점을 걸면 우리 훅이 올라오지 않는다(map에 있는지는 위 393점으로 본다)
   python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); m["hooks"]["points"]["dipo.no_such_point"]="observe"; json.dump(m, open(sys.argv[2],"w"))' $PKG/mod.json $T/mod-nopoint.json
   hpc $T/mod-nopoint.json
-  check "  NX4 map에 없는 지점을 걸면 이 모드의 훅이 올라오지 않음(그래서 위 9점이 모두 map에 있어야 함)" \
+  check "  NX4 map에 없는 지점을 걸면 이 모드의 훅이 올라오지 않음(그래서 위 9점과 iAP2 서버 2점(#131)이 모두 map에 있어야 함)" \
     '[ "$(cat $T/hp.rc)" != 0 ] && grep -q "^hooks    nx4-kor won.t load: " $T/hp.out' || cat $T/hp.out
   # ClusterOut(#77)의 메서드마다 건너뛰기에 쓰는 지점 이름이 HMG-API Cluster가 그 메서드로 부르는 지점과 같은지(PR #78 리뷰 2)
   check "  ClusterOut의 메서드 8개가 HMG-API Cluster와 같은 지점 이름으로 건너뛰기를 봄" 'python3 - "$HS/core/runtime/java/hmgapi/hook/Cluster.java" "$B/hooks/src/io/github/jayparklab/nx4kor/hook/dipo/ClusterOut.java" <<PY
@@ -2586,8 +2770,8 @@ PY'
     DD=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -t/ -k1 -V | tail -n 1)dexdump
     if [ -x "$DD" ]; then
       "$DD" $T/hooks.jar 2>/dev/null | sed -n "s/^ *Class descriptor *: '\(.*\)'$/\1/p" > $T/hooks.classes
-      check "  hooks.jar 덱스에는 우리 클래스만(HMG-API 런타임·iAP2 스텁 없음), 진입 클래스와 DiPO 부분, 동글 서비스의 AP 도구(ApTool)가 있음" \
-        '[ -s $T/hooks.classes ] && ! grep -v "^Lio/github/jayparklab/nx4kor/hook/" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Nx4KorHooks;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/KorTbt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/ApTool;" $T/hooks.classes' || cat $T/hooks.classes
+      check "  hooks.jar 덱스에는 우리 클래스만(HMG-API 런타임·iAP2 스텁 없음), 진입 클래스와 DiPO 부분, 동글 서비스의 AP 도구(ApTool), 뒷좌석 벨트 조회 기록(RearBelt·BeltLog, #126), 넘기기 다시 부르기(Iap2Handover, #131)가 있음" \
+        '[ -s $T/hooks.classes ] && ! grep -v "^Lio/github/jayparklab/nx4kor/hook/" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Nx4KorHooks;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/KorTbt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/ApTool;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/RearBelt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/BeltLog;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Iap2Handover;" $T/hooks.classes' || cat $T/hooks.classes
     fi
     # KP 2.4.10에서 더해진 곧 회전 그림 판단(회전교차로 32, 각도 없는 진입 램프, 지하차도·고가)과 CpIcons를 PC에서 돌린다(PR #74 리뷰 6).
     # hooks/src를 build-hooks.sh와 같은 클래스 경로(android.jar, HMG-API 런타임·스텁, iAP2 스텁)로 컴파일한다
@@ -2641,7 +2825,7 @@ PY'
     'python3 -c "import tarfile,sys; t=tarfile.open(sys.argv[1]); m=t.getmembers(); assert [x.name for x in m]==[\"troubleShooter\"] and m[0].mode==0o755 and m[0].uid==0; assert t.extractfile(\"troubleShooter\").read()==open(sys.argv[2],\"rb\").read()" $T/ux/ota_package.tar $B/usb/troubleShooter && grep -q "HMG-API troubleShooter" $T/ux/NX4/hmgapi/troubleShooter && [ ! -f $T/ux/NEMESIS.data ] && [ -d $T/ux/HMGAPI/install/payload ] && grep -q "NX4 KOR $V" $T/ux/README.txt'
   P=$T/ux/NX4/install/payload
   check "USB 묶음: payload = 서명된 모드를 푼 것(mod.json, settings.json, 스크립트, 앱, hooks.jar, busybox, 서명), 훅 소스·한국 포크 무선 부분(레시피·패치)·핫스팟 서비스 없음" \
-    '[ -f $P/mod.json ] && cmp -s $P/settings.json $PKG/settings.json && [ -f $P/svc/launch.sh ] && [ -f $P/svc/diag.sh ] && [ -f $P/svc/lib.sh ] && [ -f $P/bin/status.sh ] && [ -f $P/bin/uninstall.sh ] && [ -f $P/scripts/preun.sh ] && [ -f $P/app/NX4KOR.apk ] && cmp -s $P/hooks.jar $T/hooks.jar && [ -f $P/bin/busybox ] && [ -d $P/META-HMGAPI ] && [ ! -e $P/src ] && [ ! -e $P/stubs ] && [ ! -e $P/recipes ] && [ ! -e $P/files ] && [ ! -e $P/patches.json ] && [ ! -e $P/svc/ap.sh ] && [ ! -e $P/svc/hotspot.sh ] && [ ! -d $P/hmgapi ] && [ ! -d $P/patches ]'
+    '[ -f $P/mod.json ] && cmp -s $P/settings.json $PKG/settings.json && [ -f $P/svc/launch.sh ] && [ -f $P/svc/req.sh ] && [ -f $P/svc/diag.sh ] && [ -f $P/svc/lib.sh ] && [ -f $P/bin/status.sh ] && [ -f $P/bin/uninstall.sh ] && [ -f $P/scripts/preun.sh ] && [ -f $P/app/NX4KOR.apk ] && cmp -s $P/hooks.jar $T/hooks.jar && [ -f $P/bin/busybox ] && [ -d $P/META-HMGAPI ] && [ ! -e $P/src ] && [ ! -e $P/stubs ] && [ ! -e $P/recipes ] && [ ! -e $P/files ] && [ ! -e $P/patches.json ] && [ ! -e $P/svc/ap.sh ] && [ ! -e $P/svc/hotspot.sh ] && [ ! -d $P/hmgapi ] && [ ! -d $P/patches ]'
   check "동글 드라이버(#48·#80): NX4_DRIVERS의 두 .ko·빌드 정보를 drivers/<드라이버>/에(644), 받는 USB ID 목록(alias에서, 소문자), GPL-2.0 전문(drivers/COPYING)과 대응 소스 안내(원본 커밋·우리 drivers/ 커밋·커널 소스)" \
     'cmp -s $P/drivers/rtl88x2bu/bcmdhd.ko $T/drv/rtl88x2bu/bcmdhd.ko && cmp -s $P/drivers/rtl8831bu/bcmdhd.ko.txt $T/drv/rtl8831bu/bcmdhd.ko.txt && [ "$(ls -l $P/drivers/rtl8831bu/bcmdhd.ko | cut -c1-10)" = "-rw-r--r--" ] && [ "$(sort $P/drivers/usb-ids.txt | tr "\n" " ")" = "0bda:b812 rtl88x2bu 0bda:b831 rtl8831bu 0bda:b851 rtl8831bu 2357:012d rtl88x2bu " ] && cmp -s $P/drivers/COPYING $B/drivers/COPYING && grep -q "https://github.com/cilynx/rtl88x2bu/tree/0123456789abcdef0123456789abcdef01234569" $P/drivers/SOURCE.txt && grep -q "https://github.com/hyeondg/rtl8831bu/tree/0123456789abcdef0123456789abcdef01234569" $P/drivers/SOURCE.txt && grep -q "hmgapi-nx4-kor/tree/[0-9a-f]\{40\}/drivers" $P/drivers/SOURCE.txt && grep -q "src-mobis-avnt5w-r9" $P/drivers/SOURCE.txt && grep -q "GPL-2.0" $P/drivers/SOURCE.txt && grep -q "동글 드라이버: rtl88x2bu rtl8831bu, USB ID 4개" $T/build.out' || { ls -R $P/drivers; cat $P/drivers/usb-ids.txt $P/drivers/SOURCE.txt; }
   check "라이선스: 모드에 LICENSE·NOTICE.md·bin/busybox-LICENSE.txt, USB 맨 위에 LICENSE·NOTICE.md·BUSYBOX-LICENSE.txt(저장소와 같은 내용)" \
@@ -2719,8 +2903,8 @@ PY'
     bad "HMG-API 엔진 설치 시험: HMGAPI_SRC의 HMG-API($HSV)가 이 모드의 최소 판($MV)보다 낮아 설치·계획을 볼 수 없음. HMGAPI_SRC를 v$MV 이상으로 올려 주세요"
   else
   # hmgapid는 상대 경로를 /data/hmgapi/mods/<모드>/ 아래로 푼다(svc_start): sh /data/hmgapi/mods/nx4-kor/svc/launch.sh
-  check "HMG-API 엔진($HSV): NX4.KOR 260902에 설치됨(서명 확인), 서비스는 launch(root, manual)·nochip(root, boot)·dongle(root, boot), 앱이 등록됨, hooks.jar·settings.json이 있음, 무선 파일 없음" \
-    '[ "$(cat $T/eng.rc)" = 0 ] && grep -q "installed nx4-kor $V (author key" $T/eng.out && [ "$(grep -c "^nx4-kor " $ER/data/hmgapi/state/services.txt)" = 4 ] && grep -q "^nx4-kor diag root manual " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor launch root manual " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor nochip root boot no " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor dongle root boot no " $ER/data/hmgapi/state/services.txt && ! grep -q "^hmgapi vehicle " $ER/data/hmgapi/state/services.txt && grep -qx "io.github.jayparklab.nx4kor nx4-kor" $ER/data/hmgapi/state/apps.txt && cmp -s $ER/data/hmgapi/mods/nx4-kor/hooks.jar $T/hooks.jar && [ -f $ER/data/hmgapi/mods/nx4-kor/settings.json ] && [ ! -e $ER/data/hmgapi/mods/nx4-kor/recipes ]' || { cat $T/eng.out; cat $ER/data/hmgapi/state/services.txt; }
+  check "HMG-API 엔진($HSV): NX4.KOR 260902에 설치됨(서명 확인), 서비스는 launch·req·diag(root, manual)·nochip·dongle(root, boot), 앱이 등록됨, hooks.jar·settings.json이 있음, 무선 파일 없음" \
+    '[ "$(cat $T/eng.rc)" = 0 ] && grep -q "installed nx4-kor $V (author key" $T/eng.out && [ "$(grep -c "^nx4-kor " $ER/data/hmgapi/state/services.txt)" = 5 ] && grep -q "^nx4-kor req root manual " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor diag root manual " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor launch root manual " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor nochip root boot no " $ER/data/hmgapi/state/services.txt && grep -q "^nx4-kor dongle root boot no " $ER/data/hmgapi/state/services.txt && ! grep -q "^hmgapi vehicle " $ER/data/hmgapi/state/services.txt && grep -qx "io.github.jayparklab.nx4kor nx4-kor" $ER/data/hmgapi/state/apps.txt && cmp -s $ER/data/hmgapi/mods/nx4-kor/hooks.jar $T/hooks.jar && [ -f $ER/data/hmgapi/mods/nx4-kor/settings.json ] && [ ! -e $ER/data/hmgapi/mods/nx4-kor/recipes ]' || { cat $T/eng.out; cat $ER/data/hmgapi/state/services.txt; }
   engp() { (HMGAPI_ROOT=$ER HMGAPI_HOST=1 HMGAPI_PRODUCT=NX4.KOR.0000.V039.001.260902 java -cp $T/eh hmgapi.engine.Engine $1) > $T/engp.out 2>&1; echo $? > $T/engp.rc; }
   # 참고: $1은 따옴표 없이 넘겨 "remove nx4-kor"처럼 두 낱말도 받는다
   # 계획에는 지금 켜진 것의 설명 줄(app·service, HMG-API 기본 network  no cellular [nx4-kor] 등)만 나오고, 적용하면 할 것이 없다
