@@ -32,7 +32,7 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
   - `change`: 인자(원래 메서드 전)나 결과(뒤)를 바꿉니다.
   - `replace`: 원래 메서드를 건너뛸 수 있습니다(돌기 전에 결과를 정함).
 - **NX4 map에는 `observe`로만 제한되는 지점이 없습니다.** 걸 수 있는 메서드·생성자에는 세 모드를 다 쓸 수 있습니다. HMG-API는 이 차에서만 찾아 HMG-API map의 빈자리를 메운 지점(`local-map.json`의 `points`)에 `observe`만 허락합니다(`CarMap.localOnly`, `HookPlan.pointProblem`). NX4 map은 통째로 차에서 만든 `whole`이라 그런 지점이 없습니다(Car Report `mapped_here` 0).
-- **map 밖의 메서드는 이름으로 겁니다**(`Hooks.findAndHookMethod`). 이 모드는 `NavigationCluster.updateTBTTrapInfo`, `updateTBTTrapInfoNew`를 이렇게 겁니다([#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96), `hooks/src/io/github/jayparklab/nx4kor/hook/TrapBar.java`). `HookPlan`이 보지 않으므로 다른 모드와 겹치는지는 직접 따져야 합니다.
+- **map 밖의 메서드는 이름으로 겁니다**(`Hooks.findAndHookMethod`). 이 모드는 `NavigationCluster.updateTBTTrapInfo`, `updateTBTTrapInfoNew`를 이렇게 겁니다([#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96), `hooks/src/io/github/jayparklab/nx4kor/hook/TrapBar.java`). zygote에서는 `ITM_HSCANService$Stub.onTransact`와 `$Stub$Proxy`의 뒷좌석 벨트·SBR 조회 메서드에 읽기만 하는 훅을 이렇게 겁니다([#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126), `hooks/src/io/github/jayparklab/nx4kor/hook/RearBelt.java`, [`docs/design.md`](design.md) "뒷좌석 벨트 조회 기록"). `HookPlan`이 보지 않으므로 다른 모드와 겹치는지는 직접 따져야 합니다.
 
 ## 한 메서드에 여러 훅이 걸릴 때
 
@@ -47,7 +47,7 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 ## 지금 걸린 지점
 
 - **공식 무선 모드 2.2.0: 41곳**(`replace` 21, `change` 6, `observe` 14). 39곳은 메서드이고, 2곳은 필드(`iap2.init_info.use_vehicle_information`, `iap2.init_info.use_vehicle_status`, `change`)입니다.
-- **이 모드: 9곳.** 공식 모드가 순정 내비에서 `replace`하는 길안내 8곳에 DiPO에서 `change`(`framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_turn_list_new`, `update_lane_info`, `update_tp_destination_name`, `update_tp_crossroad_name`, `update_tp_turn_list`), 그리고 `dipo.iap2_proxy.stop_route_guidance`에 `observe`(공식 모드도 `observe`)입니다. 그 밖에 map 밖의 이름 훅 2개가 있습니다(위).
+- **이 모드: 9곳.** 공식 모드가 순정 내비에서 `replace`하는 길안내 8곳에 DiPO에서 `change`(`framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_turn_list_new`, `update_lane_info`, `update_tp_destination_name`, `update_tp_crossroad_name`, `update_tp_turn_list`), 그리고 `dipo.iap2_proxy.stop_route_guidance`에 `observe`(공식 모드도 `observe`)입니다. 그 밖에 map 밖의 이름 훅이 순정 내비에 2개, zygote에서 HSCAN의 `$Stub.onTransact` 1개와 `$Stub$Proxy`의 뒷좌석 조회 메서드(찾은 수만큼, 읽기만, #126)가 있습니다(위).
 - **HMG-API 자체: 메서드 33곳**(1.1.0 소스의 `Points.hook` 호출에서 찾음). 앱 메뉴 타일, 스플릿 화면, 별(★) 키, 프로젝션 AP, 카플레이·안드로이드 오토 세션 등에 씁니다. 그중 5곳은 공식 모드도 `observe`로 겁니다.
 - 2026-11-30 차 기록에서 훅이 켜진 것을 볼 수 있습니다: `zygote: hooked ActivityThread.handleBindApplication`, `launcher: hooked menu list and entry resources`, `[nx4-kor] navigation (NX4 KOR): phone turn bar goes into the stock trap frame (2 hooks)`, `[wireless-carplay-aa] Phone Projection menu hook in com.android.btsettings`, `mods: 2 launcher entries, 1 star key actions, 2 with hooks`.
 
