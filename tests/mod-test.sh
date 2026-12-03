@@ -1455,7 +1455,7 @@ SH=$T/sh
 stsh() {
   (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$T/sw HMGDATA=$SH PROG=$T/sprog BOOT_ID=$T/bootid UPTIME=$T/suptime \
      WIFI_SEEN=$T/wifiseen SDIO=$T/nosdio SYSNET=$T/sysnet PROCNET=$T/procnet PROC=$T/sproc STATUS=$T/status.txt SRC=$T/softap.conf \
-     HMGINST=$T/sinst HMGLOG=$T/shlog HOOKSTARTS=$T/shook/starts NX4_DMESG=$T/sdmesg NOCHIP=$T/snochip USBDEV=$T/susb RPT_SYNC=1 "$@" sh $TP/bin/status.sh) > $T/st.out 2>&1
+     HMGINST=$T/sinst HMGLOG=$T/shlog HOOKSTARTS=$T/shook/starts NX4_DMESG=$T/sdmesg NOCHIP=$T/snochip USBDEV=$T/susb "$@" sh $TP/bin/status.sh) > $T/st.out 2>&1
 }
 sv() { sed -n "s/^$1=//p" $T/status.txt; }
 # 순정 AP 설정(softap.conf 형식 3: int, writeUTF 문자열 S1 일반 핫스팟 SSID, S2 카플레이 SSID, S3, S4 비밀번호)
@@ -1509,6 +1509,13 @@ echo "boot=$(cat $T/bootid)" > $T/sfeats; rm -f $T/calls; stsh NX4_FEATS=$T/sfea
 { cat $T/features; echo "boot=$(cat $T/bootid)"; } > $T/sfeats; stsh NX4_FEATS=$T/sfeats
 check "  관리 앱 목록이 지난 부팅 것이거나, 기능 줄이 없거나, 첫 줄이 boot=가 아니면 pm으로 봄" \
   '[ "$_fo" = pm ] && [ "$_fe" = pm ] && [ "$(sv feat_src)" = pm ] && grep -q "^pm list features" $T/calls && [ "$(sv verdict)" = ready ]' || cat $T/st.out
+# 400줄을 넘는 관리 앱 목록은 잘라 쓰지 않고 pm으로 본다(PR #135 리뷰 1). 진짜 기능 셋을 맨 뒤에 둔다: 400줄(boot 줄과 기능 399개)이면
+# 끝까지 읽어 쓰고, 401줄이면 잘린 쪽에 순정 핫스팟 기능이 들어 잘라 쓰면 feat_hotspot=no가 됨
+sfeat400() { echo "boot=$(cat $T/bootid)"; _i=0; while [ $_i -lt $1 ]; do echo "feature:test.fake.$_i"; _i=$((_i+1)); done; cat $T/features; }
+streset; sfeat400 396 > $T/sfeats; rm -f $T/calls; stsh NX4_FEATS=$T/sfeats; _f400=$(sv feat_src); _h400=$(sv feat_hotspot)
+sfeat400 397 > $T/sfeats; rm -f $T/calls; stsh NX4_FEATS=$T/sfeats
+check "  관리 앱 목록이 400줄이면 끝까지 읽어 씀(feat_src=app), 400줄을 넘으면 잘라 쓰지 않고 pm으로 봄(판정 그대로)" \
+  '[ "$_f400" = app ] && [ "$_h400" = yes ] && [ "$(sv feat_src)" = pm ] && grep -q "^pm list features" $T/calls && [ "$(sv feat_hotspot)" = yes ] && [ "$(sv verdict)" = ready ]' || cat $T/st.out $T/status.txt
 rm -f $T/sfeats $T/bbcalls
 # #71: 이 모드의 한국 카플레이 길안내(훅·설정). 판정은 바꾸지 않는다
 streset; stsh
@@ -1805,15 +1812,16 @@ rm -f $T/ps.out $T/features
 RW=$T/rw; rm -rf $RW; mkdir -p $RW/w $RW/bk $RW/proc
 printf '#!/bin/sh\necho reboot >> %s/rbcalls\nexit 1\n' $RW > $T/bin/fakereboot; chmod +x $T/bin/fakereboot
 echo "100.00 50.00" > $RW/uptime
-rtake() { (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$RW/w BK=$RW/bk PROG=$RW/prog NOTICE=$RW/notice BOOT_ID=$T/bootid UPTIME=$RW/uptime PROC=$RW/proc \
+rtake() { (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$RW/w BK=$RW/bk PROG=$RW/prog NOTICE=$RW/notice BOOT_ID=$T/bootid UPTIME=$RW/uptime PROC=$RW/proc STATUS=$RW/status.txt \
    NX4_RBREQ=$RW/reboot.req RBRES=$RW/rbres NX4_REBOOT=$T/bin/fakereboot NX4_SYNC=true NX4_RB_WAIT=1 NX4_APLOG=$RW/ap.log \
    HOOKSTARTS=$RW/hook/starts HMGINST=$RW/inst NX4_DMESG=$RW/dmesg NX4_DGREQ=$RW/dongle.req DGRES=$RW/dgres NX4_STATUS_CMD=true WIFI_SEEN=$RW/noseen SDIO=$RW/nosdio \
    sh $TP/bin/status.sh --take) >> $RW/take.out 2>&1; echo $? > $RW/take.rc; }
 rbreq() { echo "$1 $2 $3" > $RW/reboot.req.tmp; mv -f $RW/reboot.req.tmp $RW/reboot.req; rtake; }
-# 요청이 없으면 아무것도 하지 않고 바로 끝난다(상태 파일도 쓰지 않음: 화면을 열 때의 launch와 따로)
+# 요청이 없으면 아무것도 하지 않고 바로 끝난다(상태 파일도 쓰지 않음: 화면을 열 때의 launch와 따로). 판정까지 내려가면
+# STATUS에 상태 파일을 쓰고 한 줄 요약을 내므로 둘 다 없어야 한다(PR #135 리뷰 2)
 rtake
-check "status.sh --take: 요청이 없으면 바로 끝남(reboot 안 부름, 결과·상태 파일 안 씀)" \
-  '[ "$(cat $RW/take.rc)" = 0 ] && [ ! -e $RW/rbcalls ] && [ ! -e $RW/rbres ] && [ ! -e $RW/dgres ] && [ ! -e $RW/w/status.txt ]' || { cat $RW/take.out; ls $RW $RW/w; }
+check "status.sh --take: 요청이 없으면 바로 끝남(reboot 안 부름, 결과·상태 파일 안 씀, 한 줄 요약 없음)" \
+  '[ "$(cat $RW/take.rc)" = 0 ] && [ ! -e $RW/rbcalls ] && [ ! -e $RW/rbres ] && [ ! -e $RW/dgres ] && [ ! -e $RW/status.txt ] && [ ! -s $RW/take.out ]' || { cat $RW/take.out; ls $RW $RW/w; }
 rbreq 5001 test-boot-id 95
 check "status.sh --take: 이번 부팅의 새 요청(5초 전) → sync 뒤 reboot을 부름, 명령이 돌아오면 결과 code=cmd(앱은 RESET 안내), 요청 지움" \
   '[ "$(grep -c reboot $RW/rbcalls 2>/dev/null)" = 1 ] && grep -qx "id=5001" $RW/rbres && grep -qx "code=cmd" $RW/rbres && [ ! -f $RW/reboot.req ] && grep -q "관리 앱에서 재부팅 요청" $RW/ap.log'
@@ -1880,6 +1888,10 @@ dgreq 6002 other-boot 95
 check "  지난 부팅의 요청 → code=bad" 'grep -qx "id=6002" $RW/dgres && grep -qx "code=bad" $RW/dgres' || cat $RW/dgres
 dgreq 6003 test-boot-id 30
 check "  40초보다 오래된 요청 → code=old" 'grep -qx "id=6003" $RW/dgres && grep -qx "code=old" $RW/dgres' || cat $RW/dgres
+# 서비스 req를 다시 부르면 hmgapid가 돌던 것을 프로세스 그룹째 멈추므로 dongle.sh --now는 setsid로 따로 띄운다. PC의 가짜 setsid는
+# 그대로 돌리기만 해 결과로는 가를 수 없어 코드로 본다(PR #135 리뷰 2)
+check "  dongle.sh --now는 busybox setsid로 따로 띄움(서비스 req를 다시 불러도 멈추지 않음)" \
+  'grep -qF "\$BB setsid sh \$APP/svc/dongle.sh --now" $TP/bin/status.sh'
 rm -f $T/bin/setsid
 # 감시자는 없다(#82): status.sh에 --watch·끝 시각 파일이 남지 않고, 관리 앱은 요청 뒤 서비스 req를 부른다
 check "  감시자 없음: status.sh에 --watch 인자·끝 시각 파일이 없고 서비스 req(svc/req.sh)는 status.sh --take를 돌림, 관리 앱은 요청 파일을 쓴 뒤 서비스 req를 부르고 감시자 파일을 보지 않음" \
@@ -2045,7 +2057,7 @@ dgrun NX4_DONGLE_FTRIES=1000000 NX4_DONGLE_WATCH=0.2 NX4_DONGLE_WATCHN=3; wait $
 check "  1에서 못 본 SDIO 칩이 동글을 찾는 동안 보이면(표시 파일이 아직 없는 칩 차의 첫 부팅) 지켜보지 않고 끝남(PR #113 리뷰 1)" \
   '[ "$(cat $T/dg.rc)" = 0 ] && grep -q "우리 드라이버가 받는 동글이 없음(부팅 뒤 30초)" $T/dg.out && grep -q "Wi-Fi 칩이 보임: 다시 붙는 동글을 지켜보지 않음" $T/dg.out && ! grep -q "지켜봄(" $T/dg.out' || cat $T/dg.out
 # [동글 켜기] 결과 앞의 상태 쓰기는 status.sh --once: 상태 파일만 쓰고 설치 대기를 남기지 않음(PR #113 리뷰 3)
-# status.sh --once를 실제로 돌린다(RPT_SYNC 없이, 설치 진행 중 기록도 둠): 상태 파일은 쓰고, 설치 대기 pid는
+# status.sh --once를 실제로 돌린다(설치 진행 중 기록도 둠): 상태 파일은 쓰고, 설치 대기 pid는
 # 남기지 않음(PR #113 리뷰 8). 틀려서 설치 대기가 떴으면 테스트가 끝내 둔다(감시자는 #82에서 없앰)
 rm -rf $T/ow $T/once.txt $T/oprog; mkdir -p $T/ow; echo "state=run" > $T/oprog
 (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$T/ow HMGDATA=$SH PROG=$T/oprog BOOT_ID=$T/bootid UPTIME=$T/suptime \

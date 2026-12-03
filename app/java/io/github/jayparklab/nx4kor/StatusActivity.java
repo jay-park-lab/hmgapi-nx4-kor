@@ -170,8 +170,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     }
 
     /**
-     * 순정 기능 목록을 앱 개인 폴더의 features.txt에 이번 부팅 것으로 한 번 남긴다(#82). 이미 이번 부팅 것이면 파일 첫 줄만 보고
-     * 끝난다(순정 기능은 부팅 동안 바뀌지 않음). 앱은 이미 떠 있는 PackageManager에 묻고, root의 status.sh는 이것을 읽어
+     * 순정 기능 목록을 앱 개인 폴더의 features.txt에 이번 부팅 것으로 한 번 남긴다(#82). 이미 이번 부팅 것이면 파일(수 KB)을 한 번
+     * 읽어 첫 줄을 보고 끝난다(순정 기능은 부팅 동안 바뀌지 않음). 앱은 이미 떠 있는 PackageManager에 묻고, root의 status.sh는 이것을 읽어
      * pm list features(Dalvik VM을 새로 띄워 1초 남짓)를 부르지 않는다. 화면 스레드 밖에서 부른다
      */
     void writeFeatures(String bootId) {

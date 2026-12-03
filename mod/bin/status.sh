@@ -174,16 +174,18 @@ NOWIFI_MSG="이 차의 내비에는 Wi-Fi 부품이 없는 것으로 보여 무�
 # 순정 기능 목록(#82): 관리 앱이 PackageManager.getSystemAvailableFeatures()로 읽어(pm list features와 같은 출처) 앱 개인 폴더에
 # "boot=<부팅 id>" 줄과 "feature:<이름>" 줄들로 남긴다(StatusActivity.writeFeatures, Report.featText). 기능은 부팅 때 정해져 부팅 안에서는
 # 바뀌지 않으므로 이번 부팅 것이면 그대로 쓰고, 없거나 다른 부팅 것·기능 줄이 없으면 pm을 부른다(pm은 Dalvik VM을 새로 띄워 판정에서 가장 무겁다).
-# 다른 앱은 그 폴더에 쓸 수 없다. 값은 판정 문구에만 쓴다. 읽는 줄은 400줄까지
+# 다른 앱은 그 폴더에 쓸 수 없다. 값은 판정 문구에만 쓴다. 400줄을 넘으면 잘린 목록으로 판정하지 않게 앱 목록을 쓰지 않고 pm을 부른다
+# (기능 차례는 정해져 있지 않아 잘린 쪽에 무선 카플레이 기능이 들 수 있음, PR #135 리뷰 1)
 FEATF=${NX4_FEATS:-/data/data/io.github.jayparklab.nx4kor/files/features.txt}
 feats_app() {
   [ -n "$K_BOOT" ] && [ -r "$FEATF" ] || return 1
   _ff=; _fn=0
   while IFS= read -r _fl; do
+    [ $_fn -ge 400 ] && return 1
     if [ $_fn = 0 ]; then [ "$_fl" = "boot=$K_BOOT" ] || return 1
     else case "$_fl" in feature:?*) _ff="$_ff$_fl
 " ;; esac; fi
-    _fn=$((_fn + 1)); [ $_fn -ge 400 ] && break
+    _fn=$((_fn + 1))
   done < $FEATF
   [ -n "$_ff" ] || return 1
   K_FEATS=$_ff; K_FEATSRC=app
@@ -604,7 +606,7 @@ if [ -n "$TAKE" ]; then
   # 재부팅 요청을 본다. 재부팅이 되면 이 셸도 함께 끝난다. 명령이 돌아오면(실패) 기록하고 결과(cmd)를 남긴다
   if [ -f $RBREQ ] && take_rbreq; then
     aplog "관리 앱에서 재부팅 요청: 지금 재부팅함(sync 뒤 reboot)"
-    # NX4_SYNC는 PC 시험용(NX4_REBOOT처럼). 차에서는 sync
+    # NX4_SYNC는 PC 테스트용(NX4_REBOOT처럼). 차에서는 sync
     ${NX4_SYNC:-sync}
     # 검사와 재부팅 사이(특히 sync가 길 때) 시스템 영역을 바꾸는 작업이 새로 시작했으면 지금 거절한다
     if sys_writer_busy; then
@@ -613,7 +615,7 @@ if [ -n "$TAKE" ]; then
     else
     # reboot 명령이 돌아오지 않을 수 있다(4.4 toolbox reboot은 sys.powerctl 뒤 기다릴 수 있음). 뒤에서 띄우고
     # NX4_RB_WAIT초(기본 30)만 기다린다. 끝나는 조건: 명령이 끝남 또는 시간. 그 뒤 기록하고 결과를 남긴다.
-    # 끝났는지는 하위 셸이 남기는 reboot.rc(종료 코드)로 본다. kill -0은 끝난 자식(좀비)에도 성공해 쓸 수 없다(PC 시험에서 확인).
+    # 끝났는지는 하위 셸이 남기는 reboot.rc(종료 코드)로 본다. kill -0은 끝난 자식(좀비)에도 성공해 쓸 수 없다(PC 테스트에서 확인).
     rm -f $W/reboot.rc
     ( ${NX4_REBOOT:-/system/bin/reboot} </dev/null >/dev/null 2>&1; echo $? > $W/reboot.rc ) &
     _rw=0

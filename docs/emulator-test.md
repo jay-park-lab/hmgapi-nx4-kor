@@ -221,7 +221,7 @@ sh scripts/build-app.sh               # .env.local의 NX4_APP_KEYS(배포용 키
   - 에뮬레이터 맨 위의 Android 상태 줄(시각·배터리)이 차에서 어떻게 보일지는 이 시험이 보지 않습니다.
   - 줄 나누기: 에뮬레이터(Android 7)는 한글을 띄어쓰기뿐 아니라 글자 사이에서도 줄을 바꿉니다(예: "눌 / 러 주세요"). 차(Android 4.4로 추정)는 줄 나누기가 다를 수 있으므로, 띠 문구가 어디서 끊기는지는 차에서 확인합니다.
 - 순정 화면과 얼마나 같은지. 색·크기는 매뉴얼 그림에서 잰 근사값입니다([#28](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/28)).
-- 차의 실제 재부팅. 이 시험의 `watch.sh`는 root(`status.sh --take`)의 답만 흉내 냅니다.
+- 차의 실제 재부팅. 이 테스트의 `watch.sh`는 root(`status.sh --take`)의 답만 흉내 냅니다.
 - 실차 USB 마운트와 HMG-API 수동 서비스 실행.
 - 차 화면 맨 위 시스템 줄의 `<`가 앱에 뒤로 키로 가는지. 이 시험은 `keyevent 4`만 봅니다(차에서 확인, [`design.md`](design.md) "차에서 확인할 것", 결과는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)).
 
