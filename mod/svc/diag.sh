@@ -378,12 +378,17 @@ diag_logcat() {
 # 9자리 이상인 값은 빼고 그 줄 수만 적는다(PR #129 리뷰 8). 읽기만 하고 진단 버튼을 누를 때 한 번만 돌며, 줄마다 셸 case·변수 자르기라
 # 외부 명령이 없다. Android 4.4 dumpsys는 서비스의 dump()가 끝날 때까지 기다리므로(시간 제한 없음) 네 덤프를 한꺼번에 뒤에서 띄우고
 # DSYS_WAIT초(기본 10)만 기다린다. 그때까지 끝나지 않은 덤프는 죽이고 받은 데까지만 거른다(리뷰 9). 보통 1초 안팎, 길어야 10초.
+# dumpsys를 죽여도 서비스 안에서 dump()를 돌던 바인더 스레드는 풀리지 않으므로, 끝나지 않은 서비스는 부팅 id와 함께 DSYS_STUCK에
+# 적어 두고 같은 부팅의 다음 진단에서는 그 서비스만 덤프하지 않는다(누를 때마다 스레드가 하나씩 묶이지 않게, 리뷰 11). 다른 서비스와
+# 나머지 진단은 그대로 모으고, 재부팅하면(부팅 id가 바뀌면) 다시 덤프한다. 부팅 id를 못 읽으면 적지도 건너뛰지도 않는다.
 # 테스트는 NX4_DUMPSYS 폴더의 <서비스 이름> 파일로 주고, <서비스 이름>.sleep 파일이 있으면 그 파일을 낸 뒤 그 초만큼 멈춘다
 # (받은 데까지 거르는지, 멈춘 덤프를 죽이는지 보려고). $1 파일
-#   micom-dumpsys.txt   서비스마다 "== <이름>: 전체 N줄 중 숫자 줄 M"(서비스가 없거나 덤프가 비거나 시간 안에 끝나지 않으면
-#                       그렇다고, 긴 숫자 값을 뺐으면 그 줄 수)과 그 줄들
+#   micom-dumpsys.txt   서비스마다 "== <이름>: 전체 N줄 중 숫자 줄 M"(서비스가 없거나 덤프가 비거나 시간 안에 끝나지 않거나
+#                       이번 부팅에 전에 끝나지 않아 건너뛰면 그렇다고, 긴 숫자 값을 뺐으면 그 줄 수)과 그 줄들
 MICOM_SVCS="com.hkmc.micom.usm com.hkmc.micom.bcm com.hkmc.micom.datc com.hkmc.micom.hev"
 DSYS_WAIT=${NX4_DSYS_WAIT:-10}
+# 줄마다 "<부팅 id> <서비스 이름>": 이 부팅에 덤프가 끝나지 않은 서비스. 새로 적을 때 이번 부팅 줄만 남긴다
+DSYS_STUCK=$NX4_ROOT/diag-dumpsys-stuck
 # 서비스 $1의 덤프를 뒤에서 띄워 $2.txt에 받는다. 덤프 프로세스 번호는 $2.pid(시간 안에 끝나지 않으면 이것을 죽임), 끝나면 종료 코드를
 # $2.rc에 남긴다. 끝났는지는 rc로 본다(kill -0은 끝난 자식인 좀비에도 성공, mod/bin/status.sh의 reboot.rc와 같은 까닭). 뒤 셸은 진단의
 # EXIT 트랩(작업 폴더 지우기)을 물려받지 않게 먼저 풀고, 관리 앱이 읽는 표준 출력을 붙잡지 않게 입출력을 /dev/null로 둔다
@@ -437,8 +442,21 @@ numline() {
 diag_micom() {
   # 빈칸과 탭(소스에 탭 문자를 그대로 씀). 차의 셸에는 printf가 없어 $(printf '\t')로 만들면 탭이 빠진다(PR #129 리뷰 7)
   _sp=' 	'
+  # 이번 부팅에 전에 끝나지 않은 서비스(_skip)는 띄우지 않고 끝난 것으로 둔다(리뷰 11)
+  _skip=
+  if [ -n "$boot" ] && [ -f $DSYS_STUCK ]; then
+    while read -r _b _sv; do
+      if [ "$_b" = "$boot" ] && [ -n "$_sv" ]; then _skip="$_skip $_sv"; fi
+    done < $DSYS_STUCK
+  fi
   _i=0
-  for _s in $MICOM_SVCS; do _i=$((_i+1)); dsys_bg $_s $work/dsys$_i; done
+  for _s in $MICOM_SVCS; do
+    _i=$((_i+1))
+    case "$_skip " in
+      *" $_s "*) : > $work/dsys$_i.skip; echo skip > $work/dsys$_i.rc ;;
+      *) dsys_bg $_s $work/dsys$_i ;;
+    esac
+  done
   _w=0
   while :; do
     _left=0; _i=0
@@ -448,12 +466,17 @@ diag_micom() {
   done
   {
     echo "# dumpsys 순정 차량 서비스 4개: \"이름: 숫자\" 꼴의 줄만(Tilepad와 같은 규칙, #126). 10진 10자리·16진 9자리 이상인 값은 뺌"
-    _i=0
+    _i=0; _stuck=; _tn=0; _sn=0
     for _s in $MICOM_SVCS; do
       _i=$((_i+1)); _o=$work/dsys$_i
       _n=0; _k=0; _g=0; _nf=; _to=
+      if [ -f $_o.skip ]; then
+        _sn=$((_sn+1))
+        echo "== $_s: 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀(서비스 쪽 dump()가 아직 묶여 있을 수 있음, 재부팅 뒤 다시 모음)"
+        continue
+      fi
       if [ ! -s $_o.rc ]; then
-        _to=1; _p=
+        _to=1; _p=; _tn=$((_tn+1)); _stuck="$_stuck $_s"
         { read _p < $_o.pid; } 2>/dev/null
         case "$_p" in ''|*[!0-9]*) ;; *) kill $_p 2>/dev/null ;; esac
       fi
@@ -476,8 +499,14 @@ diag_micom() {
     done
   } > $1 2>&1
   rm -f $work/dsys*
+  # 새로 끝나지 않은 서비스가 있으면 이번 부팅 줄(전에 적은 것과 새것)만으로 다시 쓴다. 지난 부팅 줄은 이때 빠진다.
+  # 차의 toolbox mv는 옵션을 받지 못하므로 맨 mv로 바꾼다(#121)
+  if [ -n "$_stuck" ] && [ -n "$boot" ]; then
+    { for _sv in $_skip $_stuck; do echo "$boot $_sv"; done; } > $DSYS_STUCK.tmp 2>/dev/null && mv $DSYS_STUCK.tmp $DSYS_STUCK 2>/dev/null
+  fi
   log "진단 기록: 순정 차량 서비스 4개의 숫자 줄을 모음(micom-dumpsys.txt)"
-  [ $_left = 0 ] || log "진단 기록: 순정 차량 서비스 덤프 ${_left}개가 ${DSYS_WAIT}초 안에 끝나지 않아 기다리지 않음(micom-dumpsys.txt)"
+  [ $_tn = 0 ] || log "진단 기록: 순정 차량 서비스 덤프 ${_tn}개가 ${DSYS_WAIT}초 안에 끝나지 않아 기다리지 않음(이번 부팅의 다음 진단에서는 건너뜀, micom-dumpsys.txt)"
+  [ $_sn = 0 ] || log "진단 기록: 순정 차량 서비스 ${_sn}개는 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀(micom-dumpsys.txt)"
 }
 # 진단 기록의 순정 인터페이스 선언(#126 선택지 B, 2026-12-03): NX4에 뒷좌석 버클 조회 메서드(ITM_HSCANService)와 벨트 관련 계기판
 # 콜백(INavigationClusterListener$Stub 안의 TRANSACTION_*)이 있는지 PC에서 odex를 풀어 직접 가린다. HSCAN이 든

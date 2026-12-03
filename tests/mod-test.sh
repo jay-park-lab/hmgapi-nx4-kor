@@ -946,6 +946,17 @@ check "  init과 이름공간이 다른 프로세스 목록(링크를 못 읽으
 # 셸이 파일을 못 열 때의 문구(self·12345·1532·1600에는 attr/current가 없음)가 mount.txt에 섞이지 않음(PR #84 리뷰 5)
 check "  파일을 못 연 셸 문구(attr/current·comm·stat)가 mount.txt에 섞이지 않음(PR #84 리뷰 5)" \
   '! grep -qE "attr/current|/comm|/stat|line [0-9]+:|cannot open" $DG/mount.txt' || cat $DG/mount.txt
+# 같은 부팅의 다음 진단(PR #129 리뷰 11): 위 회에서 멈춘 datc는 덤프하지 않고 건너뛰었다고 적는다(dumpsys를 죽여도 서비스 쪽 dump()
+# 바인더 스레드는 남으므로 누를 때마다 하나씩 묶이지 않게). 다른 서비스와 나머지 진단은 그대로 모은다. 지난 부팅 줄(usm)은 보지 않고,
+# 이번에 새로 멈춘 hev를 적을 때 이번 부팅 줄만 남긴다. 끝나면 적어 둔 파일과 멈춤 픽스처를 지운다(뒤 회에 영향 없게)
+_st=$R/data/nx4-kor/diag-dumpsys-stuck; _st1=$(cat $_st 2>/dev/null)
+echo "old-boot-id com.hkmc.micom.usm" >> $_st; echo 38 > $T/ddumps/com.hkmc.micom.hev.sleep
+rm -rf $K/diag; _dt0=$(date +%s)
+TSX="NX4_DMESG=$T/ddmesg NX4_LOGCAT=$T/dlogcat NX4_DUMPSYS=$T/ddumps NX4_DSYS_WAIT=1"; collect_usb; TSX=
+_dt=$(( $(date +%s) - _dt0 ))
+check "관리 앱 진단 수집(#126 A, PR #129 리뷰 11): 끝나지 않은 서비스는 부팅 id와 함께 적어 두고, 같은 부팅의 다음 진단에서는 그 서비스만 덤프하지 않음(건너뛰었다고 적음), 다른 서비스와 나머지 진단(iap2·framework)은 그대로 모음, 지난 부팅 줄은 보지 않고 새로 적을 때 뺌" \
+  'MD=$(dg)/micom-dumpsys.txt; [ "$_st1" = "test-boot-id com.hkmc.micom.datc" ] && [ "$(cat $T/ts.rc)" = 0 ] && [ $_dt -lt 30 ] && grep -qx "== com.hkmc.micom.datc: 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀(서비스 쪽 dump()가 아직 묶여 있을 수 있음, 재부팅 뒤 다시 모음)" $MD && ! grep -qx "TEMP: 22" $MD && grep -qx "== com.hkmc.micom.usm: 전체 13줄 중 숫자 줄 6, 긴 숫자 값 3줄은 뺌" $MD && grep -qx "== com.hkmc.micom.hev: 1초 안에 끝나지 않아 기다리지 않음. 받은 2줄 중 숫자 줄 1" $MD && [ "$(wc -l < $_st)" -eq 2 ] && grep -qx "test-boot-id com.hkmc.micom.datc" $_st && grep -qx "test-boot-id com.hkmc.micom.hev" $_st && ! grep -q old-boot-id $_st && grep -q "순정 차량 서비스 1개는 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀" $T/diag.log && [ -f $(dg)/framework/found.txt ] && [ -f $(dg)/iap2/logcat-iap2.txt ] && ! ps -A -o args= 2>/dev/null | grep -qx -e "sleep 37" -e "sleep 38"' || { echo "걸린 시간 ${_dt}초, 처음 적힌 줄: $_st1"; cat $(dg)/micom-dumpsys.txt; cat $_st; }
+rm -f $_st $T/ddumps/com.hkmc.micom.datc.sleep $T/ddumps/com.hkmc.micom.hev.sleep
 # 차의 툴박스 ls처럼 링크 대상을 못 읽으면 아무것도 찍지 않는 경우(거절, PR #84 리뷰 3): 999의 이름공간 링크만 그렇게 흉내 낸다
 printf '#!/bin/sh\nfor a; do case "$a" in */proc/999/ns/mnt) exit 1 ;; esac; done\nexec /bin/ls "$@"\n' > $T/bin/ls; chmod +x $T/bin/ls
 rm -rf $K/diag; TSX="NX4_DMESG=$T/ddmesg"; collect_usb; TSX=; rm -f $T/bin/ls; DG=$(dg)/dongle
