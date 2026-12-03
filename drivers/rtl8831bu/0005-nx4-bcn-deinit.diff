@@ -1,0 +1,70 @@
+nx4-bcn: 비콘 목록의 잠금 규칙을 맞춘다(이 저장소, GPL-2.0, #117).
+대상: hyeondg/rtl8831bu fed914c8에 0001~0004를 넣은 것. drivers/README.md "RTL8831BU 분리 경고 (#117)".
+  1. hal_bcn_deinit: 남은 항목을 잠금(spin_lock_bh) 안에서 따로 모으고 수(bcn_num)를 0으로 맞춘 뒤, 잠금을 풀고 해제한다.
+     원본은 잠금 안에서 _os_mem_free(vfree)를 불러, 동글을 뽑아 AP 멈춤이 돌지 못하고 항목이 남으면 in_atomic 검사가
+     dump_stack을 찍었다(차 기록의 hal_bcn_deinit+0x98, 2026-11-30·12-03)
+  2. hal_free_bcn_entry(일반 비콘 삭제): 목록에서 빼기와 수 줄이기를 잠금 안으로 옮기고, 해제만 잠금 밖에서 한다. 원본은 찾기만
+     잠금 안에서 하고 빼기·수 줄이기는 잠금 밖에서 해, 같은 잠금으로 목록을 도는 C2H 비콘 보고(hal_mac_process_bcn_stats)·
+     hal_bcn_deinit과 겹칠 수 있었다
+
+--- a/phl/hal_g6/hal_init.c
++++ b/phl/hal_g6/hal_init.c
+@@ -749,18 +749,30 @@
+ 	void *drv_priv = hal_to_drvpriv(hal_info);
+ 	struct bcn_entry_pool *bcn_pool = &hal_info->hal_com->bcn_pool;
+ 	struct rtw_bcn_entry *tmp_entry, *type = NULL;
++	_os_list stale;
+ 
++	/* nx4-bcn: 남은 비콘 항목(AP 멈춤이 돌지 못함. 예: 동글을 뽑음)을 잠금 안에서 따로 모으고 수를 0으로 맞춘 뒤,
++	 * 잠금을 풀고 해제한다. _os_mem_free는 vfree라 잠금 안(atomic)에서 부르면 스택을 찍는다(#117) */
++	INIT_LIST_HEAD(&stale);
+ 	_os_spinlock(drv_priv, &bcn_pool->bcn_lock, _bh, NULL);
+ 
+ 	phl_list_for_loop_safe(tmp_entry, type,
+ 		struct rtw_bcn_entry, &bcn_pool->bcn_list, list)
+ 	{
+ 		list_del(&tmp_entry->list);
+-		_os_mem_free(drv_priv, tmp_entry, sizeof(struct rtw_bcn_entry));
++		list_add_tail(&tmp_entry->list, &stale);
+ 	}
++	bcn_pool->bcn_num = 0;
+ 
+ 	_os_spinunlock(drv_priv, &bcn_pool->bcn_lock, _bh, NULL);
+ 
++	phl_list_for_loop_safe(tmp_entry, type,
++		struct rtw_bcn_entry, &stale, list)
++	{
++		list_del(&tmp_entry->list);
++		_os_mem_free(drv_priv, tmp_entry, sizeof(struct rtw_bcn_entry));
++	}
++
+ 	return RTW_HAL_STATUS_SUCCESS;
+ }
+ 
+@@ -794,12 +806,16 @@
+ 	struct rtw_bcn_entry *tmp_entry, *type = NULL;
+ 	u8 is_found = 0;
+ 
++	/* nx4-bcn: 목록에서 빼기와 수 줄이기를 목록을 지키는 잠금 안에서 한다(원본은 잠금을 푼 뒤에 해서 C2H 비콘 보고의
++	 * 목록 돌기·hal_bcn_deinit과 겹칠 수 있었음). 해제는 잠금을 푼 뒤에 한다(#117) */
+ 	_os_spinlock(drv_priv, &bcn_pool->bcn_lock, _bh, NULL);
+ 
+ 	phl_list_for_loop_safe(tmp_entry, type,
+ 		struct rtw_bcn_entry, &bcn_pool->bcn_list, list)
+ 	{
+ 		if(tmp_entry->bcn_cmn->bcn_id == bcn_id){
++			list_del(&tmp_entry->list);
++			bcn_pool->bcn_num --;
+ 			is_found = 1;
+ 			break;
+ 		}
+@@ -808,9 +824,7 @@
+ 	_os_spinunlock(drv_priv, &bcn_pool->bcn_lock, _bh, NULL);
+ 
+ 	if(is_found){
+-		list_del(&tmp_entry->list);
+ 		_os_mem_free(drv_priv, tmp_entry, sizeof(struct rtw_bcn_entry));
+-		bcn_pool->bcn_num --;
+ 		return RTW_HAL_STATUS_SUCCESS;
+ 	}
+ 	else

@@ -1,5 +1,6 @@
 NX4 RTL8831BU (#117): report the original failed role-stop status and teardown state
 before the PHL converts it to a generic failure. Diagnostic only. GPL-2.0.
+nx4_log_role_stop also writes the "stage=skipped phl=-1" line of 0006 (role stop not submitted).
 
 --- a/phl/phl_cmd_dispatch.h
 +++ b/phl/phl_cmd_dispatch.h
@@ -8,21 +9,23 @@ before the PHL converts it to a generic failure. Diagnostic only. GPL-2.0.
  enum rtw_phl_status dispr_start(void *dispr);
  bool is_dispr_started(void *dispr);
 +#if defined(CONFIG_USB_HCI) && defined(PLATFORM_LINUX) && defined(MODULE)
-+void nx4_log_role_stop_failure(struct phl_info_t *phl, u8 band, u8 role,
-+			       enum rtw_phl_status status);
++void nx4_log_role_stop(struct phl_info_t *phl, u8 band, u8 role,
++		       const char *stage, int status);
 +#endif
  enum rtw_phl_status dispr_stop(void *dispr);
  enum rtw_phl_status dispr_register_module(void *dispr,
  					  enum phl_module_id id,
 --- a/phl/phl_cmd_dispatcher.c
 +++ b/phl/phl_cmd_dispatcher.c
-@@ -1569,6 +1569,26 @@
+@@ -1569,6 +1569,28 @@
  	return RTW_PHL_STATUS_SUCCESS;
  }
  
 +#if defined(CONFIG_USB_HCI) && defined(PLATFORM_LINUX) && defined(MODULE)
-+void nx4_log_role_stop_failure(struct phl_info_t *phl, u8 band, u8 role,
-+			       enum rtw_phl_status status)
++/* stage: 역할 정지가 실패했으면 "submit"(제출까지) 또는 "completion"(완료 대기)이고 status는 PHL의 원래 값.
++ * PHL이 장치 제거를 이미 알아 0006이 명령을 내지 않았으면 "skipped"이고 status는 -1 */
++void nx4_log_role_stop(struct phl_info_t *phl, u8 band, u8 role,
++		       const char *stage, int status)
 +{
 +	struct dvobj_priv *dvobj = phl_to_drvpriv(phl);
 +	struct usb_device *udev = dvobj_to_usb(dvobj)->pusbdev;
@@ -33,7 +36,7 @@ before the PHL converts it to a generic failure. Diagnostic only. GPL-2.0.
 +		dispr = eng->dispatcher[band];
 +	printk(KERN_WARNING "rtl8831bu: role-stop role=%u stage=%s phl=%d "
 +	       "usb=%d removing=%d surprise=%d unloading=%d disp=%d\n",
-+	       role, is_cmd_failure(status) ? "completion" : "submit", status,
++	       role, stage, status,
 +	       udev ? (int)udev->state : -1, dvobj->processing_dev_remove,
 +	       dev_is_surprise_removed(dvobj), THIS_MODULE->state == MODULE_STATE_GOING,
 +	       dispr ? (int)dispr->status : -1);
@@ -45,13 +48,14 @@ before the PHL converts it to a generic failure. Diagnostic only. GPL-2.0.
  	struct cmd_dispatcher *obj = (struct cmd_dispatcher *)dispr;
 --- a/phl/phl_role.c
 +++ b/phl/phl_role.c
-@@ -1828,6 +1828,11 @@
+@@ -1828,6 +1828,12 @@
  	                       PHL_CMD_WAIT,
  	                       0);
  
 +#if defined(CONFIG_USB_HCI) && defined(PLATFORM_LINUX) && defined(MODULE)
 +	if (psts != RTW_PHL_STATUS_SUCCESS)
-+		nx4_log_role_stop_failure(phl_info, HW_BAND_0, wrole->id, psts);
++		nx4_log_role_stop(phl_info, HW_BAND_0, wrole->id,
++				  is_cmd_failure(psts) ? "completion" : "submit", psts);
 +#endif
 +
  	if (is_cmd_failure(psts)) {

@@ -453,6 +453,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   - 순정이 포트 전원을 껐다 켠 뒤(꽂은 채 부팅 약 40초): `dongle.log`의 "동글이 다시 붙음(… 장치 번호 a → b)"과 그 뒤 줄. AP가 스스로 다시 서면 "AP 떠 있음", 아니면 "AP를 껐다 켬"과 그 결과(지기가 아직 띄우지 못했어도 껐다 켬, #107). 폰의 무선 카플레이가 다시 붙는지와 걸린 시간
   - 동글을 꽂은 채 시동을 켰을 때 [동글 켜기] 없이 무선 카플레이가 붙는지(#107 증상 1). 새 부팅인지 QuickBoot에서 깨어난 것인지(`dongle/kernel.txt`의 `boot_id`, `dongle.log`에 그 부팅의 줄이 있는지, HMG-API `wifi.log`의 `back from a suspend`)
   - 부팅 뒤 동글을 뺐다 다시 꽂았을 때 버튼 없이 다시 붙는지(#107 증상 2): `dongle.log`의 "동글 …가 새로 붙음(…): 켬", "[다시 붙음] 켜기 시작"과 그 뒤 줄. 유선 카플레이로 폰을 꽂았다 뺀 뒤 동글을 다시 꽂아도 같은지
+  - RTL8831BU 분리 경고([#117](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/117), `drivers/README.md` "RTL8831BU 분리 경고 (#117)"): 동글 뽑기·다시 꽂기, 순정의 포트 전원 끄고 켜기, 꽂은 채 모듈 내리기에서 `dongle/dmesg-usb-wifi.txt`에 `rtw_phl_wifi_role_free`의 `WARNING`과 `hal_bcn_deinit`의 `dump_stack`이 다시 나는지, `rtl8831bu: role-stop` 줄. 뽑았을 때는 `stage=skipped phl=-1 usb=0`이 한 줄 남고 경고·스택이 없어야 합니다. 모듈 내리기에서 경고가 나면 그 줄의 `stage`·`phl`·`unloading`을 적습니다. 그 뒤 AP와 무선 카플레이가 돌아오는지. 결과는 #117에 적습니다
   - `dongle.log`에 "먼저 올라 있던 bcmdhd(stock)를 내림(부팅 뒤 N초)"이 순정이 포기한 뒤(약 18초) 남고, 그 뒤 HAL이 우리 드라이버를 올리는지(순정 HAL이 실패한 뒤 스스로 내렸으면 "이미 내려감")
   - 동글 없이 시동을 켰을 때(아무것도 걸지 않고 지켜보기만), 칩이 있는 차에서 아무것도 하지 않는지(지켜보지도 않음)
   - 관리 앱 [동글 켜기]: 부팅 뒤 동글을 꽂고 눌렀을 때 안내가 "동글(…)을 켰습니다"인지, 그 뒤 판정 띠가 `dongleoff`에서 바뀌고 안내가 버튼 위에 남는지(리뷰 6), 그동안 `ap.log`의 줄(순정 내리기, 포트 끄고 켜기 기다림, AP 껐다 켜기)과 진단 기록의 `dongle-before.txt`·`dongle-after.txt`. 가드 없이 꽂아도 동글이 먹통이 되지 않는지(#60 차 확인 4)
