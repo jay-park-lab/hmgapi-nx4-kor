@@ -31,25 +31,28 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
   - `observe`: 인자와 결과를 읽기만 합니다.
   - `change`: 인자(원래 메서드 전)나 결과(뒤)를 바꿉니다.
   - `replace`: 원래 메서드를 건너뛸 수 있습니다(돌기 전에 결과를 정함).
-- **NX4 map에서는 393점 모두에 세 모드를 다 걸 수 있습니다.** HMG-API는 이 차에서만 찾아 HMG-API map의 빈자리를 메운 지점(`local-map.json`의 `points`)에 `observe`만 허락합니다(`CarMap.localOnly`, `HookPlan.pointProblem`). NX4 map은 통째로 차에서 만든 `whole`이라 그런 지점이 없습니다(Car Report `mapped_here` 0).
+- **NX4 map에는 `observe`로만 제한되는 지점이 없습니다.** 걸 수 있는 메서드·생성자에는 세 모드를 다 쓸 수 있습니다. HMG-API는 이 차에서만 찾아 HMG-API map의 빈자리를 메운 지점(`local-map.json`의 `points`)에 `observe`만 허락합니다(`CarMap.localOnly`, `HookPlan.pointProblem`). NX4 map은 통째로 차에서 만든 `whole`이라 그런 지점이 없습니다(Car Report `mapped_here` 0).
 - **map 밖의 메서드는 이름으로 겁니다**(`Hooks.findAndHookMethod`). 이 모드는 `NavigationCluster.updateTBTTrapInfo`, `updateTBTTrapInfoNew`를 이렇게 겁니다([#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96), `hooks/src/io/github/jayparklab/nx4kor/hook/TrapBar.java`). `HookPlan`이 보지 않으므로 다른 모드와 겹치는지는 직접 따져야 합니다.
 
 ## 한 메서드에 여러 훅이 걸릴 때
 
-- **같은 메서드에서는 `observe`·`change` 훅이 모두 `replace` 훅보다 먼저 돕니다**(`HookPlan` 머리 주석, `Bridge.hookMethod`, `MethodHook` priority: HMG-API와 `observe`·`change` 0, `replace` 1). `replace`가 다른 모드의 훅을 가리지 않게 하려는 규칙입니다.
-  - 이 모드가 공식 모드와 같은 길안내 지점에 `change`로 거는 까닭입니다. 우리가 먼저 값을 바꾸고, 공식 모드의 `replace`가 바뀐 값으로 계기판에 보냅니다([`docs/design.md`](design.md) "한국 카플레이 길안내").
-- 모드를 올리는 차례는 `requires`로 가리킨 모드가 먼저, 그 밖에는 id 차례입니다. **두 모드가 같은 지점에 `replace`를 걸면 뒤의 모드는 올라오지 않습니다**([#17](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/17)).
+- **같은 메서드에서는 원래 메서드 앞(before)에서 `observe`·`change` 훅이 모두 `replace` 훅보다 먼저 돕니다**(`HookPlan` 머리 주석, `Bridge.hookMethod`, `MethodHook` priority: HMG-API와 `observe`·`change` 0, `replace` 1). `replace`가 다른 모드의 훅을 가리지 않게 하려는 규칙입니다.
+  - 원래 메서드 뒤(after)는 거꾸로 돕니다: `replace` 훅이 먼저, `observe`·`change` 훅이 나중입니다(`Bridge.handleHookedMethod`). `replace`가 before에서 결과를 정해 원래 메서드를 건너뛰어도, 앞서 before가 돈 `observe`·`change` 훅의 after는 돌고 그 결과를 봅니다. 그래서 after에서 결과를 바꾸는 `change` 훅의 값이 마지막에 남습니다.
+- 모드를 올리는 차례는 `requires`로 가리킨 모드가 먼저, 그 밖에는 id 차례입니다. **두 모드가 같은 지점에 `replace`를 걸면 뒤의 모드는 올라오지 않습니다**([#17](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/17)). 이 판단은 `mod.json`의 선언으로 하므로, 두 모드가 다른 프로세스에서 걸어도 같습니다(`HookPlan`).
+  - 이 모드가 공식 모드와 같은 길안내 지점 8곳에 `change`로 거는 까닭입니다. 두 훅은 다른 프로세스에 걸려 같은 호출에서 만나지 않습니다([`docs/design.md`](design.md) "한국 카플레이 길안내").
+    - 공식 모드의 `replace`: 순정 내비 프로세스(`com.mnsoft.navi`)에서 폰이 길안내하는 동안 순정 내비의 계기판 호출을 건너뛰어, 순정 내비가 계기판에 끼어드는 것을 막습니다(공식 모드 `Wireless.navigation`).
+    - 이 모드의 `change`: DiPO 프로세스(`com.daudio.app.dipo`)에서 공식 모드의 스레드가 부르는 계기판 호출의 인자를 이 모드의 값으로 바꿉니다. DiPO에는 공식 모드의 `replace`가 없습니다.
 
 ## 지금 걸린 지점
 
 - **공식 무선 모드 2.2.0: 41곳**(`replace` 21, `change` 6, `observe` 14). 39곳은 메서드이고, 2곳은 필드(`iap2.init_info.use_vehicle_information`, `iap2.init_info.use_vehicle_status`, `change`)입니다.
-- **이 모드: 9곳.** 공식 모드가 `replace`하는 길안내 8곳에 `change`(`framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_turn_list_new`, `update_lane_info`, `update_tp_destination_name`, `update_tp_crossroad_name`, `update_tp_turn_list`), 그리고 `dipo.iap2_proxy.stop_route_guidance`에 `observe`(공식 모드도 `observe`)입니다. 그 밖에 map 밖의 이름 훅 2개가 있습니다(위).
+- **이 모드: 9곳.** 공식 모드가 순정 내비에서 `replace`하는 길안내 8곳에 DiPO에서 `change`(`framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_turn_list_new`, `update_lane_info`, `update_tp_destination_name`, `update_tp_crossroad_name`, `update_tp_turn_list`), 그리고 `dipo.iap2_proxy.stop_route_guidance`에 `observe`(공식 모드도 `observe`)입니다. 그 밖에 map 밖의 이름 훅 2개가 있습니다(위).
 - **HMG-API 자체: 메서드 33곳**(1.1.0 소스의 `Points.hook` 호출에서 찾음). 앱 메뉴 타일, 스플릿 화면, 별(★) 키, 프로젝션 AP, 카플레이·안드로이드 오토 세션 등에 씁니다. 그중 5곳은 공식 모드도 `observe`로 겁니다.
 - 2026-11-30 차 기록에서 훅이 켜진 것을 볼 수 있습니다: `zygote: hooked ActivityThread.handleBindApplication`, `launcher: hooked menu list and entry resources`, `[nx4-kor] navigation (NX4 KOR): phone turn bar goes into the stock trap frame (2 hooks)`, `[wireless-carplay-aa] Phone Projection menu hook in com.android.btsettings`, `mods: 2 launcher entries, 1 star key actions, 2 with hooks`.
 
 ## 직접 훅 대상
 
-메서드 201곳과 생성자 10곳(211곳)을 2026-12-02 Codex 조사와 같은 방식으로 나눴습니다. **근거가 있는 곳만 직접 훅 대상으로 셉니다.** 근거는 다음과 같습니다.
+메서드 201곳과 생성자 10곳(211곳)을 근거에 따라 나눴습니다. **근거가 있는 곳만 직접 훅 대상으로 셉니다.** 근거는 다음과 같습니다.
 
 - **실차 기록:** 이 펌웨어에서 그 훅이 실제로 불린 기록입니다([#67 차 확인, 2026-11-26](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67#issuecomment-7187536306)).
 - **공개 소스:** 공개된 코드가 그 지점에 훅을 겁니다. HMG-API 1.1.0 코어, 공식 무선 모드 v2.2.0([Open-HMG/hmgapi-wireless-cp-aa](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/tree/v2.2.0)), 이 저장소의 코드입니다. 셋 다 이 차에 깔려 훅을 켠 채 돌고 있습니다(위 "지금 걸린 지점"). 다만 조건에 따라 거는 훅도 있어, 지점마다 이 차에서 불린 기록이 있는 것은 아닙니다.
@@ -71,10 +74,6 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
   - 라는 Car Report가 추상인지 적지 않으므로, 걸어 보기 전에는 거절될지도 모릅니다.
 - 마는 13개 인터페이스의 메서드입니다: `IBCMService`, `IClusterService`, `IDATCService`, `IHEVService`, `IMicomDataService`, `IMicomFactoryService`, `IMicomPowerService`, `IPgsService`, `IRegulationManager`, `ISystemService`, `ITM_HSCANService`, `IUSMService`, `IVRService`. 모두 이름이 `I`로 시작하고, 같은 이름의 `$Stub` 클래스 지점이 함께 있습니다.
 - 메서드 칸은 `주인 클래스.이름(인자)`입니다. 주인 클래스 이름이 난독화돼 카탈로그가 이름으로 찾지 않는 곳은 그 클래스의 지점 id를 괄호로 적었습니다(예: `(dipo.iap2)`).
-- **Codex의 73곳과 다른 점:** Codex는 메서드 63곳과 생성자 10곳을 골랐습니다. 같은 방식으로 다시 세면 메서드는 67곳입니다.
-  - 차이 4곳은 HMG-API가 문자열을 이어 붙여 거는 별(★) 키 지점으로 보입니다: `buttonsettings.head_screen`과 `buttonsettings.wheel_screen`의 `init_list`, `init_custom_key`([`StarKey.java`](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/StarKey.java#L118)).
-  - Codex의 "추가 확인 84곳"에서 이 4곳을 빼면 이 문서의 80곳과 수가 같습니다.
-  - Codex의 엑셀이 저장소에 없어 지점마다 대조하지는 못했습니다.
 
 ### 가. 직접 훅 대상: 공개 소스나 실차 기록이 훅을 거는 메서드 (67)
 
