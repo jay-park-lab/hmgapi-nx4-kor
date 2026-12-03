@@ -41,7 +41,8 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 - 모드를 올리는 차례는 `requires`로 가리킨 모드가 먼저, 그 밖에는 id 차례입니다. **두 모드가 같은 지점에 `replace`를 걸면 뒤의 모드는 올라오지 않습니다**([#17](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/17)). 이 판단은 `mod.json`의 선언으로 하므로, 두 모드가 다른 프로세스에서 걸어도 같습니다(`HookPlan`).
   - 이 모드가 공식 모드와 같은 길안내 지점 8곳에 `change`로 거는 까닭입니다. 두 훅은 다른 프로세스에 걸려 같은 호출에서 만나지 않습니다([`docs/design.md`](design.md) "한국 카플레이 길안내").
     - 공식 모드의 `replace`: 순정 내비 프로세스(`com.mnsoft.navi`)에서 폰이 길안내하는 동안 순정 내비의 계기판 호출을 건너뛰어, 순정 내비가 계기판에 끼어드는 것을 막습니다(공식 모드 `Wireless.navigation`).
-    - 이 모드의 `change`: DiPO 프로세스(`com.daudio.app.dipo`)에서 공식 모드의 스레드가 부르는 계기판 호출의 인자를 이 모드의 값으로 바꿉니다. DiPO에는 공식 모드의 `replace`가 없습니다.
+    - 이 모드의 `change`: DiPO 프로세스(`com.daudio.app.dipo`)에서 공식 모드의 스레드가 부르는 계기판 호출의 인자를 이 모드의 값으로 바꿉니다. DiPO에서는 이 8곳에 공식 모드의 `replace`가 걸리지 않습니다(공식 모드는 `framework.navigation_cluster.*`를 순정 내비에서만 겁니다).
+  - 공식 모드는 DiPO의 다른 지점 6곳(`dipo.iap2_listener.connected`·`disconnected`·`notify`, `dipo.carplay.disable_bluetooth`, `dipo.utils.is_support_wireless_carplay`, `dipo.bt.set_carplay_bt_address`)은 `replace`로 겁니다. 이 지점들도 이 모드는 `replace`로 걸 수 없습니다.
 
 ## 지금 걸린 지점
 
