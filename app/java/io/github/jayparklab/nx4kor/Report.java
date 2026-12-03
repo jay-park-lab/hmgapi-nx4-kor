@@ -213,8 +213,8 @@ final class Report {
     }
 
     // --- [동글 켜기] (#60, 2.2.0) ---
-    // [지금 재부팅]과 같은 길: 앱 폴더에 dongle.req를 쓰면 root 감시자(status.sh --watch)가 받아 svc/dongle.sh --now를 돌리고,
-    // 결과(id·boot·code·usb·drv)를 DGRES 파일에 남긴다. 상태 파일의 dongle_btn=yes(묶음에 동글 드라이버가 있고 칩이 없는 내비)일 때만 보인다
+    // [지금 재부팅]과 같은 길: 앱 폴더에 dongle.req를 쓰고 HMG-API 서비스 req를 부르면 root(status.sh --take, #82)가 받아
+    // svc/dongle.sh --now를 띄우고, 그것이 결과(id·boot·code·usb·drv)를 DGRES 파일에 남긴다. 상태 파일의 dongle_btn=yes(묶음에 동글 드라이버가 있고 칩이 없는 내비)일 때만 보인다
     static final String DG_CONFIRM = "USB Wi-Fi 동글을 꽂은 뒤 누르세요. 동글 드라이버를 걸고 무선 연결용 Wi-Fi를 다시 켭니다. 1~2분 걸리고, 그동안 무선 카플레이가 끊길 수 있습니다.";
     static final String DG_SENT = "동글을 켜는 중입니다…(1~2분)";
     static final String DG_WRITE_FAILED = "동글 켜기 요청을 저장하지 못했습니다. 다시 눌러 주세요.";
@@ -272,17 +272,16 @@ final class Report {
     }
 
     // --- [지금 재부팅] ---
-    // 앱은 일반 앱 권한이라 직접 재부팅하지 못한다. 앱 폴더에 reboot.req만 쓰고, root 감시자(status.sh --watch, 화면을 연 뒤
-    // 10분 동안 돎)가 받아 재부팅한다. 받지 않으면 이유(code)를 RBRES 파일에 남긴다.
+    // 앱은 일반 앱 권한이라 직접 재부팅하지 못한다. 앱 폴더에 reboot.req를 쓰고 HMG-API 서비스 req를 부르면 root(status.sh --take,
+    // 한 번 돌고 끝남, #82)가 받아 재부팅한다. 받지 않으면 이유(code)를 RBRES 파일에 남긴다. #82 전에는 화면을 연 뒤 10분 동안
+    // 도는 감시자(status.sh --watch)가 받았다.
     static final String RB_CONFIRM = "차를 세운 상태에서만 누르세요. 화면이 1~2분 꺼졌다 켜집니다.";
     static final String RB_SENT = "재부팅합니다…";
     static final String RB_FAILED = "재부팅하지 못했습니다. RESET 버튼으로 재부팅해 주세요.";
     /** 설치 중·설치 마무리 중·바깥 /system 작업 중(root가 일부러 막음) */
     static final String RB_FINISHING = "설정을 마무리하는 중입니다. 잠시 뒤 다시 눌러 주세요.";
-    /** 요청이 늦게 닿았거나 이번 부팅의 새 요청으로 받지 못함(감시자는 있음) */
+    /** 요청이 늦게 닿았거나 이번 부팅의 새 요청으로 받지 못함(root는 요청을 봄) */
     static final String RB_RETRY = "재부팅 요청을 받지 못했습니다. 다시 눌러 주세요.";
-    /** 요청을 받을 감시자(화면을 연 뒤 10분)가 이미 끝났을 때. 요청을 보내지 않고 바로 보인다(화면을 다시 열면 감시자가 다시 뜬다) */
-    static final String RB_NOWATCH = "관리 앱을 닫았다가 다시 연 뒤 눌러 주세요.";
     /** 앱 폴더에 요청 파일을 쓰지 못했을 때 */
     static final String RB_WRITE_FAILED = "재부팅 요청을 저장하지 못했습니다. RESET 버튼으로 재부팅해 주세요.";
 
@@ -309,20 +308,32 @@ final class Report {
     }
 
     /**
-     * 감시자가 끝났는가. text: root가 쓰는 감시자 파일(boot=…, until=부팅 뒤 초), upSec: 지금 부팅 뒤 초
-     * (SystemClock.elapsedRealtime, 요청 파일과 같은 기준). 이번 부팅 것이 아니거나 읽지 못하면 끝난 것으로 본다(보내도 받을 쪽이 없음).
-     * 끝나기 3초 전부터도 끝난 것으로 본다(요청을 받는 데 1초쯤 걸림)
+     * 관리 앱이 root에 넘기는 순정 기능 목록(앱 개인 폴더의 features.txt, #82): 첫 줄 "boot=<boot_id>", 다음 줄마다
+     * "feature:<이름>"(pm list features와 같은 꼴). status.sh는 이번 부팅 것이면 이것을 쓰고 pm list features(Dalvik VM을 새로
+     * 띄움)를 부르지 않는다. 이름 없는 항목(GL 판)·줄바꿈이 든 이름은 뺀다. 부팅 id가 없거나 이름이 하나도 없으면 null(쓰지 않음,
+     * root는 pm으로 봄)
      */
-    static boolean watchGone(String text, String boot, long upSec) {
-        Report w = parse(text);
-        if (boot == null || boot.trim().isEmpty() || !boot.trim().equals(w.get("boot").trim())) return true;
-        long until;
-        try { until = Long.parseLong(w.get("until").trim()); } catch (NumberFormatException e) { return true; }
-        return upSec + 3 >= until;
+    static String featText(String boot, String[] names) {
+        if (boot == null || boot.trim().isEmpty() || names == null) return null;
+        StringBuilder sb = new StringBuilder("boot=").append(boot.trim()).append('\n');
+        int n = 0;
+        for (String s : names) {
+            if (s == null || s.isEmpty() || s.indexOf('\n') >= 0 || s.indexOf('\r') >= 0) continue;
+            sb.append("feature:").append(s).append('\n');
+            n++;
+        }
+        return n == 0 ? null : sb.toString();
+    }
+
+    /** features.txt(text)가 이번 부팅(boot) 것인가: 첫 줄이 "boot=<boot>". 그러면 다시 쓰지 않는다(순정 기능은 부팅 동안 바뀌지 않음) */
+    static boolean featFresh(String text, String boot) {
+        if (text == null || boot == null || boot.trim().isEmpty()) return false;
+        int i = text.indexOf('\n');
+        return (i < 0 ? text : text.substring(0, i)).equals("boot=" + boot.trim());
     }
 
     /**
-     * root 감시자가 남긴 재부팅 결과(res: id·boot·code)에서 내 요청(reqId)에 대한 안내. 이번 부팅의 내 요청이 아니거나 아직 답이
+     * root(status.sh --take)가 남긴 재부팅 결과(res: id·boot·code)에서 내 요청(reqId)에 대한 안내. 이번 부팅의 내 요청이 아니거나 아직 답이
      * 없으면 null(계속 기다림). install·fix·sysw → RB_FINISHING, old·bad → RB_RETRY, guard(HMG-API 부팅 보호) → RB_GUARD,
      * cmd(재부팅 명령이 돌아옴)와 모르는 값 → RB_FAILED.
      */

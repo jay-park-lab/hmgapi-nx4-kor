@@ -67,7 +67,7 @@
 | HMG-API 모드 id | `nx4-kor` (HMG-API 앱 목록 이름 "NX4 KOR: Tucson NX4 (Korea)") |
 | 관리 앱 | "NX4 KOR", 패키지 `io.github.jayparklab.nx4kor` |
 | USB 폴더 | `NX4/` |
-| 차 안 기록 | `/data/nx4-kor` (관리 앱 감시자 기록 `logs/ap.log`) |
+| 차 안 기록 | `/data/nx4-kor` (관리 앱의 [지금 재부팅]·[동글 켜기] 기록 `logs/ap.log`) |
 | 차 안 작업 폴더·상태 파일 | `/data/local/tmp/nx4-kor`, `/data/local/tmp/nx4-kor-*.txt` |
 
 설계와 차에서 확인할 것은 [`docs/design.md`](docs/design.md)에 있습니다.
@@ -183,7 +183,7 @@ NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 셋입니다.
 > ⚠️ HMG-API까지 지우려면 먼저 아래 "[HMG-API를 지울 때](#hmg-api를-지울-때)"를 보세요. NEMESIS 1.17이 깔린 차에서 HMG-API를 1.1.0-rc.10보다 낮은 판으로 지우면 Android가 뜨지 않을 수 있습니다.
 
 설치 USB의 `NX4` 폴더에 빈 파일 `UNINSTALL`을 만들고 Engineering Mode → USB Copy → DSP → Update OTA를 누릅니다. NX4 KOR(`nx4-kor`)를 지운 뒤 재부팅합니다. **HMG-API, 공식 무선 모드, 이 차의 map(`state/local-map.json`)은 남깁니다.**
-- 관리 앱의 감시자를 멈추고 관리 앱의 작업 파일(`/data/local/tmp/nx4-kor*`)을 지웁니다. USB 설치기 자신의 기록(`/data/local/tmp/nx4-kor-usb.log`, 차에서는 `nx4-kor-ota-finish.sh`도)은 남깁니다.
+- 관리 앱이 띄운 설치 대기(옛 판은 감시자도)를 멈추고 관리 앱의 작업 파일(`/data/local/tmp/nx4-kor*`)을 지웁니다. USB 설치기 자신의 기록(`/data/local/tmp/nx4-kor-usb.log`, 차에서는 `nx4-kor-ota-finish.sh`도)은 남깁니다.
 - HMG-API에서 이 모드를 지웁니다(`engine remove`). HMG-API가 관리 앱과 서비스를 내립니다. 2.1.0의 이 모드는 시스템 파일·Wi-Fi 설정을 바꾸지 않아 적용할 것이 없습니다.
 - 기록 폴더(`/data/nx4-kor`)를 지웁니다.
 - 2.0.x를 쓰던 차는 2.0.x가 바꾼 것(그 판이 켠 핫스팟과 DHCP, 잠갔던 Wi-Fi 설정 파일의 소유자·권한, 순정 핫스팟 저장값, 무선 권한 파일)도 되돌립니다. 설치기가 HMG-API에서 그 판을 빼고 되돌리기만 적용한 뒤 그 판 자신의 삭제(`bin/uninstall.sh`)를 사본으로 돌립니다. 설치 전에 Wi-Fi가 꺼져 있던 차는 다시 끕니다. 계획에 다른 모드의 변경이 섞여 있으면 적용하지 않고 HMG-API 앱에서 적용하라고 안내합니다.

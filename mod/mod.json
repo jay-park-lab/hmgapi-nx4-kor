@@ -51,6 +51,13 @@
       "restart": false
     },
     {
+      "name": "req",
+      "script": "svc/req.sh",
+      "user": "root",
+      "start": "manual",
+      "restart": false
+    },
+    {
       "name": "diag",
       "script": "svc/diag.sh",
       "user": "root",
