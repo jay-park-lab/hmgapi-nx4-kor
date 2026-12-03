@@ -10,17 +10,27 @@ import java.lang.reflect.Method;
 import fakehscan.FrontOnly;
 import fakehscan.ITM_HSCANService;
 import hmgapi.hook.Hooks;
+import hmgapi.hook.LoadedApp;
 import hmgapi.hook.ModContext;
 import hmgapi.hook.Points;
 
 /**
  * tests/mod-test.sh (#126): RearBelt on the PC, with the TrapBar test's HMG-API and Android stubs and a fake AIDL HSCAN
- * service (tests/tools/rearbelt/fakehscan). Boots through Nx4KorHooks.zygoteInit as the zygote would, then calls the
- * service side (Stub.onTransact) and the caller side (Stub$Proxy) the way the hooked stock calls would run.
+ * service (tests/tools/rearbelt/fakehscan). Boots through Nx4KorHooks.zygoteInit as the zygote would and starts apps
+ * through Nx4KorHooks.appLoaded, then calls the service side (Stub.onTransact) and the caller side (Stub$Proxy) the way
+ * the hooked stock calls would run. On NX4 HSCAN is a shared library outside the boot class path (PR #129 review 1): the
+ * fake Points gives its class only to the class loader that has it (Points.ONLY).
  */
 public final class RearBeltTest {
     static int fail;
     static ModContext mod;
+    /** the class loader of an app that uses the HSCAN library, and of one that doesn't */
+    static final ClassLoader HCAN = new ClassLoader(RearBeltTest.class.getClassLoader()) {
+    };
+    static final ClassLoader OTHER = new ClassLoader(RearBeltTest.class.getClassLoader()) {
+    };
+    /** RearBelt.tried in the zygote: what each forked app process starts with */
+    static boolean zygoteTried;
 
     static void check(String what, boolean ok) {
         System.out.println((ok ? "ok " : "FAIL ") + what + (ok ? "" : "\n  logs " + mod.logs));
@@ -30,10 +40,21 @@ public final class RearBeltTest {
     /** the HSCAN service's values */
     static final class Service extends ITM_HSCANService.Stub {
         byte lfg = 1, ctr, rt, lmat = 1, rmat, drv = 1;
+        /** test: the left buckle query calls the service's speed query on the same binder thread first */
+        boolean nest;
 
         public float getCarSpeed(byte unit) { return 42.5f; }
 
-        public byte getRrLfgStBltSwSta() { return lfg; }
+        public byte getRrLfgStBltSwSta() {
+            if (nest) {
+                try {
+                    serve(this, 1);
+                } catch (Throwable t) {
+                    throw new RuntimeException(t);
+                }
+            }
+            return lfg;
+        }
 
         public byte getRrCtrStBltSwSta() { return ctr; }
 
@@ -59,33 +80,70 @@ public final class RearBeltTest {
         return mod.logs.isEmpty() ? "" : mod.logs.get(mod.logs.size() - 1);
     }
 
-    static void boot(Class<?> hscan) {
+    /** a new zygote: HSCAN's class (null: not in the map) seen only by the class loader `loader` (null: the boot class path) */
+    static void boot(Class<?> hscan, ClassLoader loader) {
         Hooks.HOOKED.clear();
         Points.CLASSES.clear();
-        if (hscan != null) Points.CLASSES.put("framework.hscan_service", hscan);
+        Points.ONLY.clear();
+        if (hscan != null) {
+            Points.CLASSES.put(RearBelt.POINT, hscan);
+            Points.ONLY.put(RearBelt.POINT, loader);
+        }
+        RearBelt.tried = false;
+        RearBelt.self = null;
         mod = new ModContext();
         new Nx4KorHooks().zygoteInit(mod);
+        zygoteTried = RearBelt.tried;
     }
+
+    /** an app process forked from that zygote starts */
+    static void app(String pkg, ClassLoader cl) {
+        RearBelt.tried = zygoteTried;
+        RearBelt.self = null;
+        new Nx4KorHooks().appLoaded(mod, new LoadedApp(pkg, cl, null));
+    }
+
+    static final String RANGE = "getRrCtrStBltSwSta:byte, getRrLfgStBltSwSta:byte, getRrLftSBRMATSwSta:byte, getRrRhtSBRMATSwSta:byte, getRrRtStBltSwSta:byte";
 
     public static void main(String[] args) throws Throwable {
         onTransact = ITM_HSCANService.Stub.class.getDeclaredMethod("onTransact", int.class, Parcel.class, Parcel.class, int.class);
 
-        boot(null);
-        check("no HSCAN in the map: one line, no hook",
-                mod.logs.size() == 1 && last().equals(RearBelt.LOG + "no ITM_HSCANService (IllegalArgumentException)") && Hooks.HOOKED.isEmpty());
+        boot(null, null);
+        app("com.example.telematics", HCAN);
+        check("no HSCAN point in the map: the zygote's one line says so, no app looks it up with success, no hook (" + last() + ")",
+                mod.logs.size() == 1 && last().equals(RearBelt.LOG + "ITM_HSCANService not found with the boot class loader (IllegalArgumentException: no hook point "
+                        + "framework.hscan_service in this car's map): looking it up in each app's class loader") && Hooks.HOOKED.isEmpty());
 
-        boot(FrontOnly.class);
-        check("a firmware without rear buckle or mat queries: one line with the belt-like names it has, no hook",
-                mod.logs.size() == 1 && last().equals(RearBelt.LOG + "no rear belt or SBR query in ITM_HSCANService (2 methods; other belt-like: getDrvStBltSwSta)")
-                        && Hooks.HOOKED.isEmpty());
-
-        boot(ITM_HSCANService.class);
-        check("the zygote: hooks onTransact and the 5 rear queries of the proxy (not speed, not the front buckle), one line saying so",
-                mod.logs.size() == 1 && last().equals(RearBelt.LOG + "logging queries of getRrCtrStBltSwSta:byte, getRrLfgStBltSwSta:byte, getRrLftSBRMATSwSta:byte, "
-                        + "getRrRhtSBRMATSwSta:byte, getRrRtStBltSwSta:byte (service side 5/5, caller side 5/5; other belt-like: getDrvStBltSwSta)")
+        boot(ITM_HSCANService.class, HCAN);
+        check("NX4: HSCAN only in the apps that use its library, not on the boot class path: the zygote leaves one line with the reason, no hook",
+                mod.logs.size() == 1 && last().equals(RearBelt.LOG + "ITM_HSCANService not found with the boot class loader (IllegalArgumentException: class not found: "
+                        + "fakehscan.ITM_HSCANService): looking it up in each app's class loader") && Hooks.HOOKED.isEmpty());
+        app("com.example.music", OTHER);
+        check("an app without the HSCAN library: no line, no hook", mod.logs.size() == 1 && Hooks.HOOKED.isEmpty());
+        app("com.example.telematics", HCAN);
+        check("an app with it: hooks onTransact and the 5 rear queries of its proxy (not speed, not the front buckle), one line naming the process",
+                mod.logs.size() == 2 && last().equals(RearBelt.LOG + "logging queries of " + RANGE
+                        + " (in com.example.telematics; service side 5/5, caller side 5/5; other belt-like: getDrvStBltSwSta)")
                         && Hooks.HOOKED.size() == 6 && Hooks.hooked("onTransact") != null && Hooks.hooked("getCarSpeed") == null
                         && Hooks.hooked("getDrvStBltSwSta") == null && Hooks.hooked("getRrRhtSBRMATSwSta") != null);
+        new Nx4KorHooks().appLoaded(mod, new LoadedApp("com.example.telematics", HCAN, null));
+        check("appLoaded again in the same process (a live start): no second hook, no line", mod.logs.size() == 2 && Hooks.HOOKED.size() == 6);
 
+        boot(FrontOnly.class, HCAN);
+        app("com.example.telematics", HCAN);
+        check("a firmware without rear buckle or mat queries: one line in the app with the belt-like names it has, no hook",
+                mod.logs.size() == 2 && last().equals(RearBelt.LOG + "no rear belt or SBR query in ITM_HSCANService (in com.example.telematics; 2 methods; "
+                        + "other belt-like: getDrvStBltSwSta)") && Hooks.HOOKED.isEmpty());
+
+        boot(ITM_HSCANService.class, null);
+        check("a firmware with HSCAN on the boot class path: the zygote hooks it once for every app",
+                mod.logs.size() == 1 && last().startsWith(RearBelt.LOG + "logging queries of " + RANGE + " (in zygote; service side 5/5, caller side 5/5;")
+                        && Hooks.HOOKED.size() == 6);
+        app("com.example.telematics", HCAN);
+        check("  and an app forked from it doesn't look again: no second line", mod.logs.size() == 1 && Hooks.HOOKED.size() == 6);
+
+        boot(ITM_HSCANService.class, HCAN);
+        app("com.example.telematics", HCAN);
         Service s = new Service();
         Binder.callingPid = 1234;
         Binder.callingUid = 1000;
@@ -93,8 +151,8 @@ public final class RearBeltTest {
         int n = mod.logs.size();
         Parcel r = serve(s, 2);
         String l = last();
-        check("service side, left buckle asked by pid 1234: a line with the value, the caller's pid and uid (" + l + ")",
-                mod.logs.size() == n + 1 && l.startsWith(RearBelt.LOG + "getRrLfgStBltSwSta = 1 (served in ") && l.contains(" to pid 1234 ")
+        check("service side, left buckle asked by pid 1234: a line with the value, the serving process, the caller's pid and uid (" + l + ")",
+                mod.logs.size() == n + 1 && l.startsWith(RearBelt.LOG + "getRrLfgStBltSwSta = 1 (served in com.example.telematics to pid 1234 ")
                         && l.endsWith(" uid 1000; first query)"));
         boolean same = r.dataPosition() == 8 && r.dataSize() == 8;
         r.setDataPosition(0);
@@ -118,6 +176,16 @@ public final class RearBeltTest {
         Binder.callingPid = 2222;
         serve(s, 2);
         check("another caller: its own first line", last().contains(" to pid 2222 ") && last().endsWith("; first query)"));
+
+        s.nest = true;
+        s.lfg = 1;
+        n = mod.logs.size();
+        Parcel nr = serve(s, 2);
+        s.nest = false;
+        check("a speed query nested on the same binder thread inside a rear query: the rear query's own line and value, the reply as written ("
+                        + last() + ", PR #129 review 5)",
+                mod.logs.size() == n + 1 && last().startsWith(RearBelt.LOG + "getRrLfgStBltSwSta = 1 (") && last().endsWith("; changed from 0, 1 queries since the last line)")
+                        && nr.dataPosition() == 8);
 
         s.throwing = true;
         Parcel ex = serve(s, 4);

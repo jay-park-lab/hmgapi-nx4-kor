@@ -205,18 +205,19 @@ if command -v javac >/dev/null 2>&1; then
   check "BeltLog(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/belt.out)개: Tilepad의 뒷좌석 버클 3개·SBR 매트 2개 조회와 rear·belt가 든 get/is 이름만 훅(앞좌석·문·set·콜백은 아님), 줄은 처음 조회·값이 바뀔 때·같으면 1분에 한 번(그사이 조회 수), 프로세스마다 200줄·메서드-호출자 64쌍까지" \
     'tail -n 1 $T/belt.out | grep -qx ok && ! grep -q "^FAIL" $T/belt.out' || cat $T/belt.err $T/belt.out
   # RearBelt를 TrapBar 테스트 틀(HMG-API·안드로이드 가짜, Binder·Parcel·Process 더함)과 AIDL 모양의 가짜 HSCAN(tests/tools/rearbelt/fakehscan)으로
-  # 돌린다. Nx4KorHooks.zygoteInit로 들어가 서비스 쪽(Stub.onTransact)과 부르는 쪽(Stub$Proxy) 호출을 훅이 걸린 순정처럼 부른다
+  # 돌린다. Nx4KorHooks.zygoteInit·appLoaded로 들어가(NX4의 HSCAN은 boot classpath 밖 공유 라이브러리라 가짜 Points가 그 앱의 클래스로더에만
+  # 클래스를 줌, PR #129 리뷰 1) 서비스 쪽(Stub.onTransact)과 부르는 쪽(Stub$Proxy) 호출을 훅이 걸린 순정처럼 부른다
   mkdir -p $T/rearbelt
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/rearbelt $(find $B/tests/tools/trapbar/stubs $B/tests/tools/rearbelt -name '*.java') \
     $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java > $T/rearbelt.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/rearbelt io.github.jayparklab.nx4kor.hook.RearBeltTest > $T/rearbelt.out 2>&1
-  check "RearBelt(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/rearbelt.out)개: zygote에서 HSCAN이 없거나 뒷좌석 조회가 없으면 한 줄만(있는 벨트 이름), 있으면 onTransact와 Proxy의 뒷좌석 5개에만 훅, 서비스 쪽은 부른 pid·uid와 응답에서 읽은 값(응답 위치·내용 그대로, 예외 머리면 null), 부르는 쪽은 순정 결과 그대로 숫자로, 같은 값 1분에 한 줄, HMG-API 앱에서 모드를 끄면 기록 없음" \
+  check "RearBelt(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/rearbelt.out)개: zygote의 boot 클래스로더로 못 찾으면 까닭을 적은 한 줄(지점 없음·클래스 없음), HSCAN 라이브러리가 있는 앱에서만 프로세스마다 한 번 찾아 걸고(없는 앱은 줄 없음, boot에 있으면 zygote에서 한 번), 뒷좌석 조회가 없으면 한 줄만(있는 벨트 이름), 있으면 onTransact와 Proxy의 뒷좌석 5개에만 훅, 같은 바인더 스레드의 중첩 호출은 바깥 조회를 건드리지 않음, 서비스 쪽은 부른 pid·uid와 응답에서 읽은 값(응답 위치·내용 그대로, 예외 머리면 null), 부르는 쪽은 순정 결과 그대로 숫자로, 같은 값 1분에 한 줄, HMG-API 앱에서 모드를 끄면 기록 없음" \
     'tail -n 1 $T/rearbelt.out | grep -qx ok && ! grep -q "^FAIL" $T/rearbelt.out' || cat $T/rearbelt.err $T/rearbelt.out
 else
   echo "skip BeltLog·RearBelt 테스트(javac 없음)"
 fi
-check "hooks 소스(#126): 진입 클래스가 zygoteInit에서 RearBelt를 검(못 걸면 한 줄), RearBelt는 읽기만(setResult·setThrowable·인자 대입 없음, 응답 위치를 되돌림), 순정 HSCAN(framework.hscan_service)의 Stub.onTransact와 Stub.Proxy에 이름으로 검" \
-  'grep -q "public void zygoteInit(ModContext mod)" $HK/Nx4KorHooks.java && grep -q "RearBelt.install(mod);" $HK/Nx4KorHooks.java && ! grep -qE "setResult|setThrowable|args\[[0-9]+\] *=[^=]" $HK/RearBelt.java && grep -q "r.setDataPosition(end);" $HK/RearBelt.java && grep -q "\"onTransact\", int.class, Parcel.class, Parcel.class, int.class, serverHook()" $HK/RearBelt.java && grep -q "Stub.Proxy\", false, cl)" $HK/RearBelt.java && grep -q "Points.cls(null, \"framework.hscan_service\")" $HK/RearBelt.java'
+check "hooks 소스(#126): 진입 클래스가 zygoteInit와 appLoaded(kor_tbt와 상관없이 맨 앞)에서 RearBelt를 검(못 걸면 한 줄), RearBelt는 읽기만(setResult·setThrowable·인자 대입 없음, 응답 위치를 되돌림), 순정 HSCAN(framework.hscan_service)을 boot 클래스로더와 앱 클래스로더로 찾아 Stub.onTransact와 Stub.Proxy에 이름으로 검" \
+  'grep -q "public void zygoteInit(ModContext mod)" $HK/Nx4KorHooks.java && grep -q "RearBelt.zygote(mod);" $HK/Nx4KorHooks.java && grep -A2 "public void appLoaded(ModContext mod, LoadedApp app)" $HK/Nx4KorHooks.java | grep -q "RearBelt.app(mod, app);" && ! grep -qE "setResult|setThrowable|args\[[0-9]+\] *=[^=]" $HK/RearBelt.java && grep -q "r.setDataPosition(end);" $HK/RearBelt.java && grep -q "\"onTransact\", int.class, Parcel.class, Parcel.class, int.class, serverHook()" $HK/RearBelt.java && grep -q "Stub.Proxy\", false, cl)" $HK/RearBelt.java && grep -q "POINT = \"framework.hscan_service\"" $HK/RearBelt.java && grep -q "Points.cls(null, POINT)" $HK/RearBelt.java && grep -q "Points.cls(app.classLoader, POINT)" $HK/RearBelt.java'
 check "lib.sh: 모드 id·HMG-API 최소 판이 mod.json과 같음, 공식 무선 모드 최소 판, env.sh의 NX4_MOD_ID도 같음, 앱 Report의 최소 판도 같음" \
   'grep -q "^MOD_ID=\${NX4_MOD_ID:-nx4-kor}$" $PKG/svc/lib.sh && grep -q "^HMG_MIN=1.1.0$" $PKG/svc/lib.sh && grep -q "^WM_ID=wireless-carplay-aa$" $PKG/svc/lib.sh && grep -q "^WM_MIN=2.2.0$" $PKG/svc/lib.sh && grep -q "^NX4_MOD_ID=nx4-kor$" $PKG/svc/env.sh && grep -q "MIN_HMGAPI = \"1.1.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java && grep -q "MIN_WIRELESS = \"2.2.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java'
 check "launch 서비스 이름 = 앱이 부르는 이름" 'grep -q "\"service-start\", \"launch\"" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java'

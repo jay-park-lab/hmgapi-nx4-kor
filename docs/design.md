@@ -24,7 +24,7 @@
 
 ## 2.1.0 모드 구성 (`mod/`)
 
-`nx4-kor`는 관리 앱과 그 앱이 부르는 서비스, 한국 카플레이 길안내 훅(아래 "[한국 카플레이 길안내](#한국-카플레이-길안내-hooks-67)", [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67))을 담은 HMG-API 모드입니다(2.1.0 할 일 #45 "지금 `nx4-kor` 모드에서 빼기"로 줄인 뒤 #67에서 길안내 훅을 더함). 무선 카플레이·안드로이드 오토는 HMG-API와 공식 무선 모드가 맡습니다. 이 모드의 훅은 DiPO(카플레이 앱) 안과, 곧 회전 게이지 막대 칸을 바꾸려고 순정 내비(`com.mnsoft.navi`) 안의 단속 정보 프레임 두 메서드에만 겁니다([#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96), 아래 "곧 회전 게이지"). 그 밖에 zygote에서 순정 HSCAN 서비스의 뒷좌석 벨트 버클·SBR 매트 조회에 읽기만 하는 훅을 겁니다([#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126), 아래 "[뒷좌석 벨트 조회 기록](#뒷좌석-벨트-조회-기록-hooks-126)"). 시스템 파일·Wi-Fi 설정은 바꾸지 않습니다.
+`nx4-kor`는 관리 앱과 그 앱이 부르는 서비스, 한국 카플레이 길안내 훅(아래 "[한국 카플레이 길안내](#한국-카플레이-길안내-hooks-67)", [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67))을 담은 HMG-API 모드입니다(2.1.0 할 일 #45 "지금 `nx4-kor` 모드에서 빼기"로 줄인 뒤 #67에서 길안내 훅을 더함). 무선 카플레이·안드로이드 오토는 HMG-API와 공식 무선 모드가 맡습니다. 이 모드의 훅은 DiPO(카플레이 앱) 안과, 곧 회전 게이지 막대 칸을 바꾸려고 순정 내비(`com.mnsoft.navi`) 안의 단속 정보 프레임 두 메서드에만 겁니다([#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96), 아래 "곧 회전 게이지"). 그 밖에 순정 HSCAN 서비스를 쓰는 앱 프로세스마다 그 서비스의 뒷좌석 벨트 버클·SBR 매트 조회에 읽기만 하는 훅을 겁니다([#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126), 아래 "[뒷좌석 벨트 조회 기록](#뒷좌석-벨트-조회-기록-hooks-126)"). 시스템 파일·Wi-Fi 설정은 바꾸지 않습니다.
 
 > 2.1.0 구성은 2026-11-25 차(NX4HEV 260902, 2.1.0-beta.3)에서 무선을 빼고 확인했습니다: USB 설치, map 확인, 적용, 관리 앱과 [지금 재부팅], 재부팅 뒤 훅 켜짐([#23 기록](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23#issuecomment-7157758896)). 이 차는 Wi-Fi 부품이 없어 무선은 동글로 확인합니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). PC 테스트의 HMG-API 엔진은 2.1.1부터 1.1.0-rc.10입니다.
 
@@ -34,7 +34,7 @@
 | `hmgapi` | `>=1.1.0`(2.2.0부터, 2026-11-30 사용자 결정: HMG-API 1.1.0과 공식 무선 모드 2.2.0 정식판이 나와 USB 묶음과 최소 판을 정식판으로 바꿈. 공식 무선 모드 2.2.0이 `>=1.1.0`을 요구하고, 1.1.0은 rc.10과 같은 코드입니다. 2.1.1~2.1.2는 `>=1.1.0-rc.10`(2026-11-25·26 사용자 결정), 2.1.0은 공식 무선 모드 2.2.0-rc.9가 요구하는 rc.8이었음). `mod.json`의 `>=1.1.0`은 HMG-API 엔진이 꼬리를 떼고 보므로(rc.10도 채움) 엔진 쪽 거절은 아니고, 최소 판은 USB 설치기(`hmg_ok`)·`status.sh`·관리 앱이 지킵니다(adb·HMG-API 앱으로 직접 넣는 길은 엔진의 규칙만 따름). 아래는 rc.10을 정했던 까닭입니다. rc.8 이하는 NEMESIS 1.17(LivePatch)을 몰라, 그 위에서 지우면 재부팅 한두 번 뒤 Android가 뜨지 않고, 업데이트도 zygote 래퍼를 실제로 바꾸지 못하며, NEMESIS 1.17이 먼저 깔린 차에는 설치를 거절합니다(rc.9 `install/common/lib.sh` `nemesis_livepatch`가 고침). rc.9는 그 거절을 `FORCE`로 넘겨 설치한 차를 올리면 마지막 순정 파일을 덮어써 Android가 뜨지 않습니다(rc.10이 고침, HMG-API 1.1.0-rc.10 릴리스 노트). 근거는 [Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397). 처음에 rc.9로 정했다가, 리뷰 중 rc.10이 나오며 rc.9 릴리스가 지워져 rc.10으로 올렸습니다(PR #70). 최소 판을 올려 두면 USB 설치기가 rc.8~rc.10 차의 HMG-API를 스틱의 1.1.0으로 먼저 올립니다(업데이트는 안전). 2.1.2부터 NEMESIS가 깔린 차에서는 설치기가 HMG-API도 올리지 않고 멈추므로, 그런 차는 HMG-API 릴리스의 USB·update zip으로 올립니다([#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75)). `svc/lib.sh` `HMG_MIN`, 관리 앱 `Report.MIN_HMGAPI`, 설치기 `HMG_MIN`도 같은 판 |
 | `services` | `launch`(`svc/launch.sh`, root, 앱이 부를 때만), `nochip`(`svc/nochip.sh`, root, 부팅 때 한 번, 2.1.2-beta.4부터. 아래 "[Wi-Fi 칩이 없는 차](#wi-fi-칩이-없는-차의-hmg-api-다시-시도-멈추기-svcnochipsh)"), `dongle`(`svc/dongle.sh`, root, 부팅 때 한 번 하고 다시 붙는 동글을 지켜봄(2.2.0-beta.3부터), 2.2.0부터. 아래 "[USB Wi-Fi 동글](#usb-wi-fi-동글-드라이버-걸기-svcdonglesh-4880)"). `car_events`는 쓰지 않습니다(쓰면 HMG-API 차량 서비스가 새로 뜸) |
 | `apps`, `provides.launcher` | 관리 앱(`app/NX4KOR.apk`)과 앱 메뉴 타일. 타일 그림은 `icons/`의 순정 꼴 넷(낮·밤, 모드를 껐을 때의 회색 낮·밤)이고, 저장소의 `art/tile.svg`를 HMG-API `tools/mkicon.sh`로 만든 것입니다([#47](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/47)) |
-| `hooks` | 한국 카플레이 길안내(#67): `hooks.jar`(저장소의 `hooks/src`를 `scripts/build-hooks.sh`로 만듦), 진입 클래스 `io.github.jayparklab.nx4kor.hook.Nx4KorHooks`, 훅 지점 9곳. DiPO 안 계기판 호출 `framework.navigation_cluster.*` 8곳은 `change`, DiPO의 길안내 멈춤 `dipo.iap2_proxy.stop_route_guidance`는 `observe`. `replace`는 쓰지 않습니다. 이 밖에 순정 내비 안 `NavigationCluster.updateTBTTrapInfo`·`updateTBTTrapInfoNew`에 이름으로 훅을 겁니다(map에 없는 메서드라 `points`에 없음, 단속 정보 프레임의 막대 칸만 바꿈, #96). zygote에서는 순정 HSCAN의 뒷좌석 벨트·SBR 조회(`ITM_HSCANService$Stub.onTransact`, `$Stub$Proxy`의 그 메서드들)에 이름으로 읽기만 하는 훅을 겁니다(map에 없음, 값을 바꾸지 않음, #126) |
+| `hooks` | 한국 카플레이 길안내(#67): `hooks.jar`(저장소의 `hooks/src`를 `scripts/build-hooks.sh`로 만듦), 진입 클래스 `io.github.jayparklab.nx4kor.hook.Nx4KorHooks`, 훅 지점 9곳. DiPO 안 계기판 호출 `framework.navigation_cluster.*` 8곳은 `change`, DiPO의 길안내 멈춤 `dipo.iap2_proxy.stop_route_guidance`는 `observe`. `replace`는 쓰지 않습니다. 이 밖에 순정 내비 안 `NavigationCluster.updateTBTTrapInfo`·`updateTBTTrapInfoNew`에 이름으로 훅을 겁니다(map에 없는 메서드라 `points`에 없음, 단속 정보 프레임의 막대 칸만 바꿈, #96). HSCAN을 쓰는 앱 프로세스마다 순정 HSCAN의 뒷좌석 벨트·SBR 조회(`ITM_HSCANService$Stub.onTransact`, `$Stub$Proxy`의 그 메서드들)에 이름으로 읽기만 하는 훅을 겁니다(map에 없음, 값을 바꾸지 않음, #126) |
 | `settings.json` | `kor_tbt`(한국 카플레이 길안내, 기본 켬), `kor_tbt_far_big`(먼 회전도 큰 그림, 기본 켬, [#89](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/89)), `kor_tbt_log`(그 진단 줄, 2.1.2-beta.2부터 기본 끔, [#77](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/77)). 모두 HMG-API 앱에서 바꾸고 다시 시작하면 적용됩니다 |
 
 - **빠진 것:** 한국 포크 무선 모드 2.4.5(`parts`·`feature_flags`, 그 `hooks.jar`·`settings.json`, 레시피 5개, `files/libleafiaaac.so`, `patches.json`, 저장소의 `wireless/`), `"wifi": {"hotspot": true}`, `conflicts: ["wireless-carplay-aa"]`, 서비스 `ap`(`svc/ap.sh` → `svc/hotspot.sh`의 순정 `hostapd`·`dnsmasq` 핫스팟, Wi-Fi 설정 잠금, 칩 깨우기, 자동 설정 `setup_hmgapi`)와 `scripts/post.sh`. 공식 모드와 `replace`로 겹치는 훅이 없습니다([#17](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/17)).
@@ -186,14 +186,22 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
 - **대상 메서드:** 순정 HSCAN 서비스 `ITM_HSCANService`(map `framework.hscan_service`)의 메서드 중 이름에 벨트(`Blt`·`belt`)나 `SBR`가 들고, `getRr`로 시작하거나 get·is로 시작하며 `rear`가 든 것입니다(`BeltLog.rear`).
   - 다른 Gen5W 차의 Tilepad 리포트에 나온 이름은 `getRrLfgStBltSwSta`·`getRrCtrStBltSwSta`·`getRrRtStBltSwSta`(좌·중·우 버클)와 `getRrLftSBRMATSwSta`·`getRrRhtSBRMATSwSta`(좌·우 매트)입니다.
   - NX4 map 393점에는 이 메서드가 없어 이름으로 겁니다(`points`에 없음).
-- **거는 곳:** zygote에서 한 번 겁니다(`Nx4KorHooks.zygoteInit` → `RearBelt`).
-  - **서비스 쪽:** `ITM_HSCANService$Stub.onTransact`. 위 메서드의 `TRANSACTION_*` 번호일 때만 기록하고, 다른 HSCAN 호출은 번호 비교만 하고 지나갑니다. 부른 쪽은 Binder의 pid·uid라 네이티브 호출도 잡힙니다. 값은 응답(Parcel)에서 다시 읽고 응답의 위치를 되돌립니다.
-  - **부르는 쪽:** `ITM_HSCANService$Stub$Proxy`의 그 메서드들. zygote가 띄운 모든 프로세스의 자바 호출이 잡힙니다.
+- **거는 곳:** HSCAN을 쓰는 앱 프로세스마다, 그 앱의 클래스로더로 찾아 한 번 겁니다(`Nx4KorHooks.appLoaded` → `RearBelt.app`).
+  - **까닭(PR #129 리뷰 1):** `ITM_HSCANService`는 `/system/framework/com.hkmc.ext.hcan.jar`에 있습니다. 이 jar는 boot classpath가 아니라 공유 라이브러리(`uses-library`)라, 쓰는 앱마다 자기 클래스로더에 따로 읽습니다.
+    - 근거: 차의 `/system/etc/permissions/com.hkmc.ext.hcan.xml`(진단 기록 `permissions-ls.txt`), HMG-API `MapCheck`("the framework jars the map lists that aren't on it (com.hkmc.ext.hcan …)"), HSCAN을 부를 때 이 jar로 `PathClassLoader`를 따로 만드는 HMG-API `Hub`.
+    - 그래서 zygote의 boot 클래스로더(`Points.cls(null, …)`)로는 찾지 못합니다. zygote에서 jar를 따로 읽어 걸어도, 앱이 다시 읽은 다른 클래스에는 훅이 걸리지 않습니다.
+  - **zygote:** boot 클래스로더로 한 번 찾아 봅니다(`Nx4KorHooks.zygoteInit` → `RearBelt.zygote`). boot classpath에 HSCAN이 있는 펌웨어면 여기서 모든 앱에 한 번에 걸고, 앱에서는 다시 찾지 않습니다.
+  - **앱:** HSCAN 라이브러리가 없는 앱(대부분)은 클래스를 못 찾고 줄 없이 지나갑니다. 프로세스마다 한 번만 찾습니다.
+  - **서비스 쪽:** `ITM_HSCANService$Stub.onTransact`. 위 메서드의 `TRANSACTION_*` 번호일 때만 기록하고, 다른 HSCAN 호출은 번호를 비교하고 지나갑니다. 부른 쪽은 Binder의 pid·uid라 네이티브 호출도 잡힙니다. 값은 응답(Parcel)에서 다시 읽고 응답의 위치를 되돌립니다. 같은 바인더 스레드에서 다른 호출이 안에 끼어도(서비스가 밖을 불렀다가 되불림) 응답이 같은 호출만 기록합니다(리뷰 5).
+  - **부르는 쪽:** `ITM_HSCANService$Stub$Proxy`의 그 메서드들. HSCAN을 쓰는 앱 프로세스의 자바 호출이 잡힙니다.
   - **읽기만 합니다.** 인자와 결과를 바꾸지 않고, HMG-API 앱에서 모드를 끄면 기록하지 않습니다. `kor_tbt`와는 상관없습니다.
 - **기록:** HMG-API 기록에 `[nx4-kor] rear belt (NX4 KOR, #126): …`로 남고, 진단 기록에서는 `logs/hmgapi-log.log`에 있습니다.
-  - **시작:** 부팅마다 zygote에서 한 줄 남깁니다.
-    - 대상이 있으면 `logging queries of <이름:형>, … (service side 5/5, caller side 5/5; other belt-like: …)`입니다. `other belt-like`는 앞좌석처럼 뒷좌석이 아닌 벨트 이름입니다.
-    - 뒷좌석 조회가 없는 펌웨어면 `no rear belt or SBR query in ITM_HSCANService (N methods; other belt-like: …)`입니다. NX4에 어떤 벨트 이름이 있는지 이 줄로 압니다.
+  - **zygote 줄:** 부팅마다 한 줄입니다.
+    - boot classpath에 없으면 `ITM_HSCANService not found with the boot class loader (<까닭>): looking it up in each app's class loader`입니다. NX4에서는 이 줄이 맞습니다.
+    - `<까닭>`이 `class not found: …`이면 boot classpath에 없는 것이고, `no hook point framework.hscan_service in this car's map`이면 map에 지점이 없는 것입니다. 지점이 없으면 앱에서도 걸리지 않습니다.
+  - **앱 줄:** HSCAN을 쓰는 앱 프로세스마다 한 줄입니다(boot classpath에 있는 펌웨어면 zygote에서 한 줄, `in zygote`).
+    - 대상이 있으면 `logging queries of <이름:형>, … (in <프로세스>; service side 5/5, caller side 5/5; other belt-like: …)`입니다. `other belt-like`는 앞좌석처럼 뒷좌석이 아닌 벨트 이름입니다.
+    - 뒷좌석 조회가 없는 펌웨어면 `no rear belt or SBR query in ITM_HSCANService (in <프로세스>; N methods; other belt-like: …)`입니다. NX4에 어떤 벨트 이름이 있는지 이 줄로 압니다.
   - **조회:** 서비스 쪽은 `getRrLfgStBltSwSta = 1 (served in <서비스 프로세스> to pid P <부른 프로세스> uid U; first query)`입니다. 부르는 쪽은 `(asked in <프로세스>; …)`입니다. 값을 읽지 못하면(예외 응답) `null`입니다.
   - **줄을 남기는 때**(`BeltLog.note`):
     - 메서드와 부른 쪽마다 처음 조회할 때
@@ -201,14 +209,19 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
     - 같은 값이면 1분에 한 줄. 그사이 조회 수를 남깁니다.
     - 프로세스마다 200줄, 메서드-부른 쪽 64쌍까지입니다.
 - **성능:**
-  - 다른 HSCAN 호출은 번호 비교 다섯 번만 더해집니다.
+  - 앱이 뜰 때 한 번, 그 앱의 클래스로더로 HSCAN 클래스를 찾습니다. 없는 앱(대부분)은 찾지 못한 예외 하나로 끝납니다.
+  - `onTransact`에 훅이 걸리면, 서비스 프로세스의 다른 HSCAN 호출도 HMG-API 훅 디스패치를 지납니다. 인자 배열·박싱·`Param` 같은 작은 할당 몇 개와 번호 비교 다섯 번이 더해집니다(리뷰 6).
   - 뒷좌석 조회는 해시 찾기 한 번이고, 문자열은 줄을 쓸 때만 만듭니다. 0.1초마다 묻는 쪽이 있어도 1분에 한 줄입니다.
   - 프로세스 이름(`/proc/<pid>/cmdline`)도 줄을 쓸 때만 읽습니다.
 - **테스트:**
   - `tests/tools/BeltLogTest`: 대상 이름 고르기와 줄을 남기는 때.
-  - `tests/tools/rearbelt/RearBeltTest`: TrapBar 테스트 틀의 가짜 HMG-API·안드로이드에 Binder·Parcel·Process를 더하고, AIDL 모양의 가짜 HSCAN으로 돌립니다. zygote 시작, 서비스 쪽(응답 위치·내용 그대로), 부르는 쪽(순정 결과 그대로), 모드 끔을 봅니다.
+  - `tests/tools/rearbelt/RearBeltTest`: TrapBar 테스트 틀의 가짜 HMG-API·안드로이드에 Binder·Parcel·Process를 더하고, AIDL 모양의 가짜 HSCAN으로 돌립니다.
+    - 가짜 `Points`는 HSCAN 클래스를 정한 클래스로더에만 줍니다(`Points.ONLY`). 그래서 NX4처럼 boot에 없는 경우와 boot에 있는 경우를 나눠 봅니다.
+    - zygote 줄(지점 없음·클래스 없음), 라이브러리가 없는 앱과 있는 앱, 같은 프로세스에서 다시 불릴 때를 봅니다.
+    - 서비스 쪽(응답 위치·내용 그대로, 중첩 호출), 부르는 쪽(순정 결과 그대로), 모드 끔을 봅니다.
 - **한계:**
-  - HSCAN 서비스가 zygote가 띄운 프로세스가 아니면(네이티브 서비스) 서비스 쪽은 잡히지 않고, 자바로 부르는 쪽만 남습니다.
+  - HMG-API는 `appLoaded`를 앱의 `Application.onCreate` 뒤에 부릅니다. 그래서 그 전의 조회는 잡히지 않습니다.
+  - HSCAN 서비스가 앱 프로세스가 아니면(system_server나 네이티브 서비스) `appLoaded`가 오지 않아 서비스 쪽은 잡히지 않습니다. 자바로 부르는 앱 쪽만 남습니다.
   - 서비스 프로세스 안에서 구현을 바로 부르면 바인더를 거치지 않아 잡히지 않습니다.
   - 계기판이 CAN으로 직접 받는 경고는 이 기록에 나오지 않습니다. 줄이 없으면 "HSCAN으로 묻는 쪽이 없음"이지 "경고가 없음"은 아닙니다.
 
@@ -435,7 +448,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
 이 모드의 훅은 한국 카플레이 길안내와 읽기만 하는 뒷좌석 벨트 조회 기록뿐이고(위 "[한국 카플레이 길안내](#한국-카플레이-길안내-hooks-67)", "[뒷좌석 벨트 조회 기록](#뒷좌석-벨트-조회-기록-hooks-126)"), Wi-Fi를 직접 쓰지 않습니다. 부딪히는 것은 공식 무선 모드와 HMG-API 프로젝션 AP 쪽이고, 이 모드는 관리 앱으로 알리기만 합니다.
 - DiPO 안 계기판 호출 8곳(`change`)과 길안내 멈춤(`observe`). `mod.json` `hooks.points`에 선언해 HMG-API 계획(충돌 검사)에 보입니다.
 - 순정 내비 안 단속 정보 프레임 두 메서드(`NavigationCluster.updateTBTTrapInfo`·`updateTBTTrapInfoNew`). map에 없는 메서드라 이름으로 걸고 선언하지 않아, **HMG-API 계획에 보이지 않습니다**(#96). 막대 칸(`barGraphLevel`)만 바꿉니다. 같은 메서드를 바꾸는 다른 모드(Korea Projection의 `TrapBar` 등)가 있으면 그 칸이 겹칩니다. 공식 무선 모드는 이 프레임을 건드리지 않습니다.
-- zygote에서 순정 HSCAN의 `ITM_HSCANService$Stub.onTransact`와 `$Stub$Proxy`의 뒷좌석 벨트·SBR 조회(#126). 이것도 이름으로 걸어 **HMG-API 계획에 보이지 않습니다**. 읽기만 하므로 같은 메서드에 거는 다른 모드의 값을 바꾸지 않습니다.
+- HSCAN을 쓰는 앱 프로세스마다 순정 HSCAN의 `ITM_HSCANService$Stub.onTransact`와 `$Stub$Proxy`의 뒷좌석 벨트·SBR 조회(#126). 이것도 이름으로 걸어 **HMG-API 계획에 보이지 않습니다**. 읽기만 하므로 같은 메서드에 거는 다른 모드의 값을 바꾸지 않습니다.
 
 | 함께 있는 것 | 일어나는 일 | 관리 앱 판정 |
 |---|---|---|
@@ -461,10 +474,11 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   - `iap2/logcat-iap2.txt`에 순정 iAP2·길안내 줄이 있는지, 머리의 버퍼 크기와 첫 줄 시각으로 카플레이를 연결한 때가 버퍼 안에 드는지. 연결하고 길안내를 시작한 뒤 바로 모아야 그 줄이 남습니다. 결과는 #90에 적습니다.
 - **카플레이 차선 안내가 계기판에 나오는지**([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)). `kor_tbt_log`를 켜고 차선 안내가 있는 경로에서 USB 진단을 모읍니다. `CarPlay lane 122:`의 세션 요약은 수신 횟수, 빈 본문·그룹·목록, 하나 이상의 차선으로 출력을 요청한 횟수와 마지막 인덱스·차선 수를 남깁니다. 이 요약은 회전 상세 로그 300줄 한도와 독립적입니다. 회전 링크(item 12)는 타입 1·5를 모두 읽습니다.
 - **뒷좌석 벨트·SBR을 누가 언제 묻는지**([#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126), 위 "[뒷좌석 벨트 조회 기록](#뒷좌석-벨트-조회-기록-hooks-126)"). 재부팅 뒤 USB 진단의 `logs/hmgapi-log.log`에서 `rear belt (NX4 KOR, #126)` 줄을 봅니다.
-  - **시작 줄:** `logging queries of …`이면 NX4에도 뒷좌석 조회가 있는 것입니다. `no rear belt or SBR query …`이면 없고, 그 줄의 `other belt-like`가 NX4의 벨트 이름입니다.
+  - **zygote 줄:** `ITM_HSCANService not found with the boot class loader (IllegalArgumentException: class not found: …)`이면 예상대로입니다(boot classpath 밖). 까닭이 `no hook point …`이면 map에 지점이 없어 아무 데도 걸리지 않으니 #126에 적습니다.
+  - **앱 줄:** `logging queries of … (in <프로세스>; …)`가 HSCAN을 쓰는 앱마다 있는지, 어느 프로세스인지 봅니다. `no rear belt or SBR query …`이면 뒷좌석 조회가 없고, 그 줄의 `other belt-like`가 NX4의 벨트 이름입니다. `service side`가 `no (…)`인 줄만 있으면 HSCAN 서비스는 앱 프로세스가 아닌 것입니다(위 "한계").
   - **조회 줄:** 정차 중 좌·중·우 버클을 하나씩 채우고 풀며 값이 바뀌는지 봅니다. 부른 프로세스 이름도 봅니다.
   - **경고음과 맞춰 보기:** 경고음이 난 시각을 적어 두고 조회 줄의 시각과 견줍니다.
-  - 결과는 #126에 적습니다. 조회 줄이 하나도 없으면 HSCAN으로 묻는 쪽이 없다는 뜻이고, 계기판은 CAN으로 받는 것으로 봅니다.
+  - 결과는 #126에 적습니다. 앱 줄이 있는데 조회 줄이 하나도 없으면 HSCAN으로 묻는 쪽이 없다는 뜻이고, 계기판은 CAN으로 받는 것으로 봅니다. 앱 줄이 하나도 없으면 훅이 걸리지 않은 것이니 이렇게 판단하지 않습니다.
 - **DSP OTA 뒤 재부팅하지 않고 끝내도 되는지.** OTA 화면이 이상하게 남으면 관리 앱의 [지금 재부팅]이나 RESET을 쓰세요. 2026-11-25에 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **DSP OTA 화면 위로 관리 앱이 열리는지**(`am start`). 안 열리면 재부팅 뒤 같은 USB로 Update OTA를 다시 누릅니다. 2026-11-25에 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **HMG-API 설치기가 NX4의 `app_process`를 아는지.**

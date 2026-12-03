@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import hmgapi.hook.Hooks;
+import hmgapi.hook.LoadedApp;
 import hmgapi.hook.MethodHook;
 import hmgapi.hook.ModContext;
 import hmgapi.hook.Points;
@@ -25,37 +26,72 @@ import hmgapi.hook.Points;
  *   - service side: ITM_HSCANService$Stub.onTransact, only for those methods' transaction codes, in whichever process
  *     serves HSCAN. The caller is Binder's calling pid and uid (native callers too); the value is read back from the
  *     reply and the reply's position put back.
- *   - caller side: ITM_HSCANService$Stub$Proxy.<method> in every process the zygote forks (Java callers).
- * Hooked once in the zygote (Nx4KorHooks.zygoteInit). Which methods: BeltLog.rear (the NX4 map has none of them, so by
- * name). When a line: BeltLog.note (first query, each change, otherwise one a minute; 200 lines a process). A firmware
- * without them leaves one line with the belt-like names it has. Lines go to the HMG-API log (hmgapi-log.log in diag).
+ *   - caller side: ITM_HSCANService$Stub$Proxy.<method> in each process that has HSCAN (Java callers).
+ * Where: ITM_HSCANService is in /system/framework/com.hkmc.ext.hcan.jar, a shared library (uses-library) that each app
+ * using it loads in its own class loader, not on the boot class path (HMG-API MapCheck, Hub; PR #129 review 1). So the
+ * zygote (Nx4KorHooks.zygoteInit) hooks it only where the boot class path has it, and otherwise each app process
+ * (Nx4KorHooks.appLoaded) looks it up once in its own class loader and hooks it there; most apps don't have it and leave
+ * no line. Which methods: BeltLog.rear (the NX4 map has none of them, so by name). When a line: BeltLog.note (first
+ * query, each change, otherwise one a minute; 200 lines a process). A firmware without them leaves one line with the
+ * belt-like names it has. Lines go to the HMG-API log (hmgapi-log.log in diag).
  */
 final class RearBelt {
     static final String LOG = "rear belt (NX4 KOR, #126): ";
+    static final String POINT = "framework.hscan_service";
 
     private static ModContext mod;
+    /** this process looked for HSCAN already (an app forked after the zygote hooked the boot class path's: true) */
+    static boolean tried;
     /** the hooked methods, by name; codes[i] is names[i]'s transaction code (-1: not found) */
     private static String[] names;
     private static Class<?>[] rets;
     private static int[] codes;
     /** set in the zygote while empty: each forked process gets its own (RearBelt never logs a query in the zygote) */
     private static final BeltLog belt = new BeltLog();
-    /** onTransact before → after on one thread: {method index or -1, reply position} */
-    private static final ThreadLocal<int[]> pending = new ThreadLocal<int[]>();
-    private static String self;
+    /** onTransact before → after on one thread (one holder a binder thread) */
+    private static final ThreadLocal<Pending> pending = new ThreadLocal<Pending>();
+    static String self;
+
+    /** A rear query being served: which method, its reply and where the reply stood before the service wrote it */
+    private static final class Pending {
+        int index = -1;
+        int from;
+        Parcel reply;
+    }
 
     private RearBelt() {
     }
 
-    static void install(ModContext m) {
+    /** The zygote: hooks once for every app when the boot class path has ITM_HSCANService, else leaves it to each app */
+    static void zygote(ModContext m) {
         mod = m;
         Class<?> itf;
         try {
-            itf = Points.cls(null, "framework.hscan_service");
+            itf = Points.cls(null, POINT);
         } catch (Throwable t) {
-            m.log(LOG + "no ITM_HSCANService (" + t.getClass().getSimpleName() + ")");
+            m.log(LOG + "ITM_HSCANService not found with the boot class loader (" + why(t) + "): looking it up in each app's class loader");
             return;
         }
+        tried = true;
+        hook(m, itf, "zygote");
+    }
+
+    /** Each app process, once: with the app's class loader, which has the com.hkmc.ext.hcan library if the app uses it */
+    static void app(ModContext m, LoadedApp app) {
+        if (tried) return;
+        tried = true;
+        mod = m;
+        Class<?> itf;
+        try {
+            itf = Points.cls(app.classLoader, POINT);
+        } catch (Throwable t) {
+            return;   // an app without HSCAN (most of them): nothing to log
+        }
+        if (app.processName != null) self = app.processName;
+        hook(m, itf, self());
+    }
+
+    private static void hook(ModContext m, Class<?> itf, String where) {
         Method[] all = itf.getDeclaredMethods();
         List<String> like = new ArrayList<String>();
         List<Method> rear = new ArrayList<Method>();
@@ -73,7 +109,7 @@ final class RearBelt {
         });
         String others = like.isEmpty() ? "none" : join(like);
         if (rear.isEmpty()) {
-            m.log(LOG + "no rear belt or SBR query in ITM_HSCANService (" + all.length + " methods; other belt-like: " + others + ")");
+            m.log(LOG + "no rear belt or SBR query in ITM_HSCANService (in " + where + "; " + all.length + " methods; other belt-like: " + others + ")");
             return;
         }
         int n = rear.size();
@@ -130,7 +166,7 @@ final class RearBelt {
         } catch (Throwable t) {
             clientWhy = " (" + t.getClass().getSimpleName() + ")";
         }
-        m.log(LOG + "logging queries of " + join(listed) + " (service side " + server + ", caller side " + client + "/" + n
+        m.log(LOG + "logging queries of " + join(listed) + " (in " + where + "; service side " + server + ", caller side " + client + "/" + n
                 + clientWhy + "; other belt-like: " + others + ")");
     }
 
@@ -140,25 +176,31 @@ final class RearBelt {
             protected void beforeHookedMethod(Param p) {
                 int i = index(((Integer) p.args[0]).intValue());
                 if (i < 0) return;   // any other HSCAN query: nothing more
-                int[] s = pending.get();
+                Parcel reply = (Parcel) p.args[2];
+                if (reply == null) return;   // nothing to read back
+                Pending s = pending.get();
                 if (s == null) {
-                    s = new int[2];
+                    s = new Pending();
                     pending.set(s);
                 }
-                Parcel reply = (Parcel) p.args[2];
-                s[0] = i;
-                s[1] = reply == null ? -1 : reply.dataPosition();
+                s.index = i;
+                s.reply = reply;
+                s.from = reply.dataPosition();
             }
 
             @Override
             protected void afterHookedMethod(Param p) {
-                int[] s = pending.get();
-                if (s == null || s[0] < 0) return;
-                int i = s[0];
-                s[0] = -1;
+                Pending s = pending.get();
+                // only the call whose before was ours: a call nested on this binder thread (the service calling out and
+                // being called back) has another reply and leaves the outer call's state alone (PR #129 review 5)
+                if (s == null || s.index < 0 || s.reply != p.args[2]) return;
+                int i = s.index;
+                Parcel reply = s.reply;
+                s.index = -1;
+                s.reply = null;   // Parcels are pooled: don't hold one
                 if (!mod.enabled() || p.hasThrowable()) return;
                 try {
-                    Object v = s[1] < 0 ? null : readBack((Parcel) p.args[2], s[1], rets[i]);
+                    Object v = readBack(reply, s.from, rets[i]);
                     int pid = Binder.getCallingPid();
                     String what = belt.note(i * 2, pid, v, SystemClock.elapsedRealtime());
                     if (what == null) return;
@@ -240,6 +282,12 @@ final class RearBelt {
                 }
             }
         }
+    }
+
+    /** an exception as the start line shows it: class and message (a missing map point and a missing class differ only there) */
+    private static String why(Throwable t) {
+        String s = t.getMessage();
+        return s == null ? t.getClass().getSimpleName() : t.getClass().getSimpleName() + ": " + s;
     }
 
     private static String join(List<String> l) {
