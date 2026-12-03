@@ -380,11 +380,14 @@ ko_umount() {
 }
 # bcmdhd 모듈이 올라 있는가
 bcmdhd_loaded() { $BB grep -q '^bcmdhd ' "$PROCMOD" 2>/dev/null; }
+# 우리 동글 드라이버(둘 다 모듈 이름 bcmdhd)가 올라 있는가: 우리 HAL 패치의 매개변수 rtw_country_code가 있는가(순정 bcmdhd에는 없음).
+# /sys/module/bcmdhd는 그 모듈이 올라 있는 동안(올리는 중 coming 포함)만 있다. 셸의 test 하나라 외부 명령을 띄우지 않는다
+ours_loaded() { [ -e "$SYSMOD/bcmdhd/parameters/rtw_country_code" ]; }
 # 올라 있는 bcmdhd가 무엇인가: none(없음), stock(순정: 우리 HAL 패치의 rtw_country_code 매개변수가 없음), rtl88x2bu·rtl8831bu
 # (드라이버의 proc 폴더 /proc/net/<DRV_NAME>: rtl88x2bu, rtl8851bu), ours(우리 것인데 어느 쪽인지 모름)
 bcmdhd_drv() {
   bcmdhd_loaded || { echo none; return 0; }
-  [ -e "$SYSMOD/bcmdhd/parameters/rtw_country_code" ] || { echo stock; return 0; }
+  ours_loaded || { echo stock; return 0; }
   if [ -d "$PROCNET/rtl88x2bu" ]; then echo rtl88x2bu
   elif [ -d "$PROCNET/rtl8851bu" ]; then echo rtl8831bu
   else echo ours; fi
