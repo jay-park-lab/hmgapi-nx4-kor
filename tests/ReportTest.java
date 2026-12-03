@@ -335,12 +335,17 @@ public class ReportTest {
             && "RTL88x2BU (2357:012d), 드라이버 안 걸림".equals(Report.parse("dongle=2357:012d rtl88x2bu\ndongle_on=none\n").dongleCell())
             && "안 꽂힘".equals(Report.parse("dongle=none\n").dongleCell()) && "안 꽂힘".equals(Report.parse("").dongleCell())
             && !Report.parse("dongle_btn=no\n").dongleButton() && !Report.parse("support=nobb\ndongle_btn=yes\n").dongleButton());
-        String wf = "boot=boot-A\nuntil=700\n";
-        check("감시자 끝 시각 전이면 보냄, 끝났거나(3초 여유) 다른 부팅·파일 없음·깨진 값이면 '끝남'",
-            !Report.watchGone(wf, "boot-A", 600) && Report.watchGone(wf, "boot-A", 697) && Report.watchGone(wf, "boot-A", 800)
-            && Report.watchGone(wf, "boot-B", 600) && Report.watchGone(null, "boot-A", 600) && Report.watchGone("boot=boot-A\nuntil=x\n", "boot-A", 600)
-            && Report.watchGone(wf, null, 600));
-        check("  감시자가 끝났을 때 안내: 화면을 다시 열면 감시자가 다시 뜸", Report.RB_NOWATCH.equals("관리 앱을 닫았다가 다시 연 뒤 눌러 주세요."));
+        // --- 관리 앱이 root에 넘기는 순정 기능 목록(features.txt, #82) ---
+        String ft = Report.featText(" boot-A\n", new String[] { "com.hkmc.software.wifihotspot", null, "", "bad\nname", "android.hardware.wifi" });
+        check("기능 목록: 첫 줄 boot=<이번 부팅>, 이름마다 feature:<이름>(pm list features 꼴), 이름 없음·빈 이름·줄바꿈 든 이름은 뺌",
+            "boot=boot-A\nfeature:com.hkmc.software.wifihotspot\nfeature:android.hardware.wifi\n".equals(ft));
+        check("  부팅 id가 없거나 남길 이름이 없으면 null(쓰지 않음)",
+            Report.featText(null, new String[] { "a" }) == null && Report.featText(" ", new String[] { "a" }) == null
+            && Report.featText("boot-A", new String[] { null, "" }) == null && Report.featText("boot-A", null) == null);
+        check("  이번 부팅 것이면 다시 쓰지 않음(첫 줄만 봄), 다른 부팅·없음·깨진 꼴이면 다시 씀",
+            Report.featFresh(ft, "boot-A") && Report.featFresh("boot=boot-A", "boot-A\n") && !Report.featFresh(ft, "boot-B")
+            && !Report.featFresh(null, "boot-A") && !Report.featFresh(ft, null) && !Report.featFresh("feature:x\nboot=boot-A\n", "boot-A")
+            && !Report.featFresh("boot=boot-AB\n", "boot-A"));
 
         // --- 보이는 문구에 없어진 이름·기능이 남지 않음 ---
         String bad = null;

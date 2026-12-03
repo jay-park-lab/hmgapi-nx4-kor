@@ -180,15 +180,17 @@ sequenceDiagram
   participant F as 상태 파일
 
   U->>App: 앱 메뉴 타일(또는 USB 설치기가 엶)
+  App->>App: 앱 개인 폴더에 순정 기능 목록 features.txt<br/>(부팅마다 한 번, #82)
   App->>H: service-start launch
   H->>S: svc/launch.sh → bin/status.sh
   S->>F: /data/local/tmp/nx4-kor-status.txt<br/>(판정 verdict, 자세히 표)
-  S->>S: --watch 감시자 10분 띄움
+  Note over S: 한 번 돌고 끝남(감시자 없음, #82)
   F-->>App: 새로 쓰이면 다시 그림
   opt [지금 재부팅]
     U->>App: 누름 → 확인
     App->>App: 앱 개인 폴더에 reboot.req
-    S->>S: 감시자가 받음
+    App->>H: service-start req
+    H->>S: svc/req.sh → bin/status.sh --take(받고 끝남)
     alt 설치 중·/system 쓰는 중·부팅 보호에 걸림
       S-->>App: 거절(이유 코드) → 버튼 위에 안내
     else 받음
@@ -204,7 +206,9 @@ sequenceDiagram
   opt [동글 켜기](칩 없는 내비, 동글 드라이버가 든 묶음, #60)
     U->>App: 동글을 꽂고 누름 → 확인
     App->>App: 앱 개인 폴더에 dongle.req(기다림은 dongle.wait)
-    S->>S: 감시자가 받아 svc/dongle.sh --now를 뒤에서 띄움
+    App->>H: service-start req
+    H->>S: svc/req.sh → bin/status.sh --take
+    S->>S: svc/dongle.sh --now를 따로(setsid) 띄우고 끝남
     Note over S: 드라이버를 순정 자리에 걺 → 순정 bcmdhd 내림 →<br/>(막 꽂았으면) 포트 끄고 켜기 기다림 → AP 껐다 켬
     S-->>App: 결과 파일(code) → 버튼 위에 안내
   end
@@ -238,7 +242,7 @@ flowchart TD
   WHAT -->|"옛 2.0.x nx4-kor,<br/>또는 2.0.x 기록(backup)만"| OLDR["old_revert: (모드가 있으면) engine remove →<br/>되돌리기만 적용 →<br/>옛 판 uninstall.sh 사본(또는 스틱의 legacy-2.0)"]
   WHAT -->|"nx4-kor 없음 +<br/>UNINSTALL-ALL이고 공식 무선 모드만 있음"| WR["공식 무선 모드 engine remove<br/>→ 계획이 되돌리기뿐이면 apply"]
   WHAT -->|"아무것도 없음"| NONE["멈춤: 설치되어 있지 않습니다<br/>(아무것도 바꾸지 않음)"]
-  U1 --> PR["preun.sh: 감시자 멈춤, 관리 앱 작업 파일 지움<br/>→ engine remove nx4-kor(적용할 것 없음)"]
+  U1 --> PR["preun.sh: 설치 대기(옛 판은 감시자도) 멈춤, 관리 앱 작업 파일 지움<br/>→ engine remove nx4-kor(적용할 것 없음)"]
   PR --> RM["기록 폴더 /data/nx4-kor 지움<br/>(2.0.x backup이 있으면 스틱의 legacy-2.0으로 마저 되돌림)"]
   RM --> ALL{"UNINSTALL-ALL이고<br/>공식 무선 모드가 있나?"}
   OLDR --> ALL

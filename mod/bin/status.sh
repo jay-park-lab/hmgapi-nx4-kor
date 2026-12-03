@@ -1,10 +1,12 @@
 #!/system/bin/sh
 # NX4 KOR 상태: 관리 앱(io.github.jayparklab.nx4kor)이 읽는 상태 파일을 쓴다.
 # 앱이 열릴 때 hmgapid service-start launch → svc/launch.sh가 이 스크립트를 root로 부른다.
-#   (인자 없음) 상태 파일을 쓰고, 재부팅 요청을 받는 감시자(--watch)를 10분 동안 띄운다.
+#   (인자 없음) 상태 파일을 쓴다. 설치가 진행 중이면 끝난 뒤 한 번 더 쓰도록 --wait를 뒤에 남긴다.
 #   --wait      설치가 진행 중이면 끝날 때까지(최대 15분) 기다렸다가 상태 파일을 다시 쓴다.
-#   --watch     관리 앱의 [지금 재부팅]·[동글 켜기] 요청을 받는다([동글 켜기]는 svc/dongle.sh --now가 동글 드라이버를 건다).
-#   --once      상태 파일만 새로 쓴다(감시자를 늘리거나 띄우지 않고, 설치 대기도 남기지 않음). svc/dongle.sh --now가 결과 앞에 부른다(#111).
+#   --take      관리 앱의 [지금 재부팅]·[동글 켜기] 요청을 한 번 받고 끝난다([동글 켜기]는 svc/dongle.sh --now가 동글 드라이버를 건다).
+#               앱이 요청 파일을 쓴 뒤 HMG-API 서비스 "req"(svc/req.sh)로 부른다(#82. 그 전에는 화면을 연 뒤 10분 동안 1초마다
+#               깨는 감시자 --watch가 받았다. 이제 버튼을 누르지 않으면 아무것도 돌지 않는다).
+#   --once      상태 파일만 새로 쓴다(설치 대기를 남기지 않음). svc/dongle.sh --now가 결과 앞에 부른다(#111).
 # 2.1.0의 판정은 "HMG-API + 공식 무선 모드(wireless-carplay-aa) + 이 모드" 구조를 본다: HMG-API 판, 공식 모드가 깔리고 켜졌는지와
 # 그 판·훅, HMG-API 훅(map), HMG-API가 띄우는 프로젝션 AP, Wi-Fi 부품, USB Wi-Fi 동글. 상태 파일을 쓸 때는 읽기만 하고 아무것도 바꾸지 않는다.
 # 상태 파일에는 이름, 버전, 예/아니요, 개수만 넣는다(SSID, 비밀번호, 휴대폰 이름, MAC, IP 없음).
@@ -18,6 +20,7 @@ bbx mkdir -p $W 2>/dev/null
 # 상태 파일을 다시 쓴다. 관리 앱은 진행 막대를 보여 주다가 상태 파일이 새로 쓰이면 결과 화면으로 바뀐다.
 WAITED=0
 ONCE=; [ "$1" = --once ] && ONCE=1
+TAKE=; [ "$1" = --take ] && TAKE=1
 if [ "$1" = --wait ]; then
   _i=0
   while $BB grep -q '^state=run$' $PROG 2>/dev/null && [ $_i -lt 180 ]; do sleep 5; _i=$((_i+1)); done
@@ -25,13 +28,15 @@ if [ "$1" = --wait ]; then
   WAITED=1
 fi
 
-# 이 스크립트의 기록(감시자·재부팅 요청 줄). 여기서는 그대로 다시 정한다(PC 테스트가 이 줄의 경로를 바꾼다)
+# 이 스크립트의 기록(재부팅·동글 켜기 요청 줄). 여기서는 그대로 다시 정한다(PC 테스트가 이 줄의 경로를 바꾼다)
 APLOG=/data/nx4-kor/logs/ap.log
 # 서비스 래퍼(svc/env.sh)가 정한 위치
 [ -n "$NX4_APLOG" ] && APLOG=$NX4_APLOG
 # busybox가 없으면(모드에 함께 넣은 것까지 없음) 판정을 못 한다. 앱이 "지원하지 않는 내비" 화면을 보이게 짧은 상태 파일만 쓴다.
 # 이 셸에는 printf가 없어 echo만 쓴다. .tmp에 쓴 뒤 바꾼다(열려 있는 화면이 반쯤 쓴 파일을 읽지 않게).
+# 요청 받기(--take)는 상태 파일을 건드리지 않고 끝난다(이 화면에는 버튼이 없다)
 if ! has_bb; then
+  [ -n "$TAKE" ] && exit 0
   _st=${STATUS:-/data/local/tmp/nx4-kor-status.txt}
   ( umask 022
     { echo "support=nobb"
@@ -71,11 +76,14 @@ kor_log_state() { if $BB grep -q '"kor_tbt_log" *: *true' $KSET 2>/dev/null; the
 #   부팅마다 그 부팅의 "hook map:" 줄이 "mods:" 줄보다 먼저 온다(HmgApi.zygoteInit). 훅이 꺼진 부팅은 "mods:" 줄을 남기지
 #   않으므로, "hook map:" 줄에서 두 모드의 값을 비운다. 그래야 지난 부팅의 "loaded"가 남지 않는다(PR #83 리뷰 3).
 # _MH·_KH: "on", "off <이유>"(200자까지) 또는 빈 값(기록 없음). _HK: "on|off <상태>" 또는 빈 값. 로그는 한 번만 읽는다.
+# 두 파일(합쳐 최대 512KB)을 grep으로 먼저 걸러 awk에는 "mods: "·"hook map: " 줄만 넘긴다(#82: awk가 줄마다 식 아홉 개를 보지 않게).
+# grep -E는 내비의 busybox(1.8.1)에서도 쓴다(아래 K_HMG). 파일을 둘 주면 줄 앞에 "<파일>:"이 붙지만, awk는 줄 안의 글귀(index)와
+# 그 뒤만 보므로 상관없다(-h는 1.8.1에 있는지 확인하지 않아 쓰지 않음)
 HMGLOG=${HMGLOG:-$HMGDATA/logs/hmgapi}
 hmg_hooks_load() {
   [ "$HK_LOADED" = 1 ] && return 0
   HK_LOADED=1
-  _hh=$($BB cat $HMGLOG/log.log.1 $HMGLOG/log.log 2>/dev/null | $BB awk -v id="$WM_ID" -v kid="$MOD_ID" '
+  _hh=$($BB grep -E 'mods: |hook map: ' $HMGLOG/log.log.1 $HMGLOG/log.log 2>/dev/null | $BB awk -v id="$WM_ID" -v kid="$MOD_ID" '
     index($0, "mods: loaded " id " ") > 0 { s = "on"; w = "" }
     index($0, "mods: " id " not loaded") > 0 { s = "off"; w = $0; if (index(w, "not loaded: ") > 0 || index(w, "not loaded live: ") > 0) sub(/.*not loaded( live)?: */, "", w); else w = "(예외, 자세한 이유는 HMG-API 로그)" }
     index($0, "mods: loaded " kid " ") > 0 { k = "on"; kw = "" }
@@ -163,13 +171,50 @@ NOWIFI_MSG="이 차의 내비에는 Wi-Fi 부품이 없는 것으로 보여 무�
 # 공식 무선 모드(설치·켜짐·판) → HMG-API 훅(map) → 공식 모드의 훅 → 무선 카플레이 설정 → 무선 기능 → 프로젝션 AP 요청 →
 # 연결됨 → 다른 Wi-Fi 패키지 → AP 켜짐(준비됨·일반 핫스팟) → Wi-Fi 클라이언트 → USB Wi-Fi 동글 꽂힘(켜기 전) → 이번 부팅 칩 없음(Wi-Fi 부품 없음) →
 # AP 꺼짐 → 켜는 중(부팅 뒤 5분 전) → Wi-Fi 부품 없음(5분 뒤) → 못 켬.
+# 순정 기능 목록(#82): 관리 앱이 PackageManager.getSystemAvailableFeatures()로 읽어(pm list features와 같은 출처) 앱 개인 폴더에
+# "boot=<부팅 id>" 줄과 "feature:<이름>" 줄들로 남긴다(StatusActivity.writeFeatures, Report.featText). 기능은 부팅 때 정해져 부팅 안에서는
+# 바뀌지 않으므로 이번 부팅 것이면 그대로 쓰고, 없거나 다른 부팅 것·기능 줄이 없으면 pm을 부른다(pm은 Dalvik VM을 새로 띄워 판정에서 가장 무겁다).
+# 다른 앱은 그 폴더에 쓸 수 없다. 값은 판정 문구에만 쓴다. 400줄을 넘으면 잘린 목록으로 판정하지 않게 앱 목록을 쓰지 않고 pm을 부른다
+# (기능 차례는 정해져 있지 않아 잘린 쪽에 무선 카플레이 기능이 들 수 있음, PR #135 리뷰 1)
+FEATF=${NX4_FEATS:-/data/data/io.github.jayparklab.nx4kor/files/features.txt}
+feats_app() {
+  [ -n "$K_BOOT" ] && [ -r "$FEATF" ] || return 1
+  _ff=; _fn=0
+  while IFS= read -r _fl; do
+    [ $_fn -ge 400 ] && return 1
+    if [ $_fn = 0 ]; then [ "$_fl" = "boot=$K_BOOT" ] || return 1
+    else case "$_fl" in feature:?*) _ff="$_ff$_fl
+" ;; esac; fi
+    _fn=$((_fn + 1))
+  done < $FEATF
+  [ -n "$_ff" ] || return 1
+  K_FEATS=$_ff; K_FEATSRC=app
+}
+# 설치 진행 기록(PROG, 열 줄 남짓)을 셸 안에서 한 번 읽는다(awk를 네 번 부르지 않게, #82): boot·state는 첫 줄의 "=" 다음부터
+# 다음 "=" 앞까지(awk -F= '{print $2}'와 같음), stage는 첫 줄의 "stage=" 뒤 전부. 없으면 빈 값
+prog_read() {
+  P_BOOT=; P_STATE=; P_STAGE=; _pn=0
+  [ -r $PROG ] || return 0
+  while IFS= read -r _pl || [ -n "$_pl" ]; do
+    case "$_pl" in
+      boot=*) [ -n "$P_BOOT" ] || { _pv=${_pl#boot=}; P_BOOT=${_pv%%=*}; } ;;
+      state=*) [ -n "$P_STATE" ] || { _pv=${_pl#state=}; P_STATE=${_pv%%=*}; } ;;
+      stage=*) [ -n "$P_STAGE" ] || P_STAGE=${_pl#stage=} ;;
+    esac
+    _pn=$((_pn + 1)); [ $_pn -ge 64 ] && break
+  done < $PROG
+  return 0
+}
 st_collect() {
   [ "$SC_DONE" = 1 ] && return 0
   SC_DONE=1
   K_PROD=$(getprop ro.build.product)
-  K_FEATS="$(pm list features 2>/dev/null)
-"
   K_BOOT=$(boot_id)
+  K_FEATSRC=pm
+  feats_app || K_FEATS="$(pm list features 2>/dev/null)
+"
+  # 프로세스 목록은 한 번만(lib.sh ps_snap): 아래 AP·다른 hostapd·Wi-Fi 클라이언트가 같은 사본을 본다
+  ps_snap
   parse_conf $SRC
   K_HMG=$(echo $($BB grep -E '^(version|build) ' ${HMGINST:-$HMGDATA/installed.txt} 2>/dev/null))
   _kv=${K_HMG#*version }; [ "$_kv" = "$K_HMG" ] && _kv=; K_HMGV=${_kv%% *}
@@ -204,11 +249,8 @@ st_collect() {
     esac
   fi
   # 이번 부팅의 설치 진행 기록(USB 설치기가 씀. 지난 부팅 것은 빈 값)
-  K_PST=; K_PSTAGE=
-  if [ "$($BB awk -F= '$1 == "boot" { print $2 }' $PROG 2>/dev/null)" = "$K_BOOT" ]; then
-    K_PST=$($BB awk -F= '$1 == "state" { print $2 }' $PROG 2>/dev/null)
-    K_PSTAGE=$($BB awk -F= '$1 == "stage" { sub(/^stage=/, ""); print; exit }' $PROG 2>/dev/null)
-  fi
+  K_PST=; K_PSTAGE=; prog_read
+  if [ "$P_BOOT" = "$K_BOOT" ]; then K_PST=$P_STATE; K_PSTAGE=$P_STAGE; fi
 }
 k_feat() { case "$K_FEATS" in *"feature:$1
 "*) return 0 ;; esac; return 1; }
@@ -356,6 +398,8 @@ status_kv() {
   # 칩 전원이 달린 순정 핫스팟 기능(HMG-API가 공식 모드의 요청으로 켬)
   echo "feat_hotspot=$(yesno k_feat com.hkmc.software.wifihotspot)"
   echo "feat_wifi=$(yesno k_feat android.hardware.wifi)"
+  # 순정 기능 목록을 어디서 얻었나(app: 관리 앱이 넘긴 이번 부팅 목록, pm: pm list features, #82)
+  echo "feat_src=$K_FEATSRC"
   echo "chip=$K_CHIP"
   echo "wlan0=$K_WLAN"
   # USB Wi-Fi 동글: 묶음의 드라이버(yes/no), 꽂힌 동글("<vid:pid> <드라이버>" 또는 none), 순정 자리에 건 것(드라이버·other·none), [동글 켜기]
@@ -376,7 +420,7 @@ status_kv() {
   echo "wpa=$K_WPA"
   echo "cp_conn=$K_CP"
   # 설치 진행 상태(run·done·reboot·fail, 없으면 none)
-  _ps=$($BB awk -F= '$1 == "state" { print $2 }' $PROG 2>/dev/null); echo "state=${_ps:-none}"
+  echo "state=${P_STATE:-none}"
   echo "made=$(date '+%Y-%m-%d %H:%M')"
   # 판정 결과(앱이 그대로 보인다)
   echo "verdict=$V_CODE"
@@ -387,15 +431,15 @@ status_kv() {
   echo "s2=$V_S2"
   echo "s3=$V_S3"
 }
-# ap.log에 한 줄. 감시자에서 쓴다. 시계가 맞기 전이면 시각 대신 "부팅 직후"(lib.sh log_ts)
+# ap.log에 한 줄. 요청 받기(--take)에서 쓴다. 시계가 맞기 전이면 시각 대신 "부팅 직후"(lib.sh log_ts)
 aplog() { log_ts; echo "$_LT $*" 2>/dev/null >> $APLOG; }
 # [지금 재부팅] 요청($RBREQ, lib.sh)을 하나 받는다. 재부팅해도 되면 0. 받으면 바로 지운다.
 # 하지 않는 경우(모두 ap.log에 이유 한 줄): 이전 부팅·이미 받은 요청(reboot.last)·깨진 값, 40초(NX4_RB_MAX)보다 오래됨·나이를 모름,
 # 이번 부팅 설치 진행 기록이 설치 중(state=run, USB 설치기가 씀), HMG-API 부팅 보호에 걸릴 때, /system을 바꾸는 작업
-# (HMG-API 적용·remount 등)이 돌고 있음. 감시자만 부른다.
+# (HMG-API 적용·remount 등)이 돌고 있음. 요청 받기(--take)만 부른다.
 # 받지 않은 재부팅 요청·돌아온 재부팅 명령의 결과를 앱이 읽게 남긴다(644, 비밀값 없음, 요청 id를 읽었을 때만).
 # 앱은 RB_WAIT(80초)를 다 기다리지 않고 이유에 맞는 문구를 보인다. RESET 안내는 명령이 돌아왔을 때(cmd)·모르는 코드·아무도 답하지
-# 않을 때(감시자 없음), 그리고 설치 중·바깥 작업(install·sysw) 거절이 RB_STUCK_MAX(3)번 넘게 이어질 때(앱이 셈).
+# 않을 때(서비스 req가 돌지 않음), 그리고 설치 중·바깥 작업(install·sysw) 거절이 RB_STUCK_MAX(3)번 넘게 이어질 때(앱이 셈).
 # 버튼은 늘 보이므로 "재부팅 필요"(state=reboot)일 때만 받지 않는다. /system이 rw인지는 보지 않는다(설치 직후 rw로 남을 수 있음).
 # 설치기의 쓰기는 설치 중(run)과 /system 작업 확인(sysw)으로 막는다.
 # code: install 설치 중 · sysw 바깥 /system 작업 · guard HMG-API 부팅 보호(2분 전) ·
@@ -414,7 +458,7 @@ take_rbreq() {
   if ! req_peek $RBREQ $W/reboot.last; then
     # req_peek이 읽은 내용만 다룬다(그 뒤 막 들어온 새 요청을 지우지 않게, req_drop). 못 읽었으면(파일 없음) 할 일 없음.
     if [ -n "$RQ_RAW" ]; then
-      # 지우지 못해 같은 파일이 남아도 1초마다 줄을 쌓지 않게, 같은 내용은 한 번만 기록한다
+      # 지우지 못해 같은 파일이 남아도 누를 때마다 줄을 쌓지 않게, 같은 내용은 한 번만 기록한다
       if [ "$RQ_RAW" != "$(cat $W/reboot.bad 2>/dev/null)" ]; then
         echo "$RQ_RAW" > $W/reboot.bad
         aplog "재부팅 요청 거절: 이번 부팅의 새 요청이 아님(이전 부팅·이미 받은 요청·깨진 값)"
@@ -552,104 +596,44 @@ take_dgreq() {
   if [ $_ra -lt 0 ] || [ $_ra -gt ${NX4_RB_MAX:-40} ]; then aplog "동글 켜기 요청 거절: 오래된 요청(${_ra}초)"; dg_result old; return 1; fi
   return 0
 }
-# 감시자: 관리 앱이 열릴 때(launch) 띄운다. 1초마다 재부팅 요청과 [동글 켜기] 요청을 본다.
-# 끝나는 조건: watch.until(부팅 뒤 초, launch가 "지금+WATCH_SECS"로 씀)이 지남. 화면을 다시 열면 늘어난다.
-# 그 값을 읽지 못하거나 숫자가 아니면 바로 끝난다.
-# 한 번에 하나만: watch.lock 폴더(mkdir은 한 번에 하나만 성공)와 watch.pid "<pid> <boot_id>". 잠금이 있는데 1초 뒤에도
-# 살아 있는 감시자가 없으면(지난 부팅·죽은 감시자) 지우고 다시 잡는다. 상태 파일·앱 설치보다 먼저 돈다(시작이 늦지 않게).
-# 감시자가 끝나는 시각(부팅 뒤 초)을 앱이 읽는 파일로 남긴다(644, 부팅 id·초뿐). 버튼은 늘 보이지만 감시자는
-# 화면을 연 뒤 10분만 산다: 그 뒤 누르면 앱이 요청을 보내지 않고 "화면을 다시 연 뒤"라고 바로 알린다. 감시자가 끝날 때도 그 시각으로 씀
-WATCHF=${WATCHF:-/data/local/tmp/nx4-kor-watch.txt}
-watch_pub() {
-  ( umask 022
-    { echo "boot=$(cat ${BOOT_ID:-/proc/sys/kernel/random/boot_id} 2>/dev/null)"; echo "until=$1"; } > $WATCHF.tmp \
-      && $BB chmod 644 $WATCHF.tmp && $BB mv -f $WATCHF.tmp $WATCHF ) 2>/dev/null
-  return 0
-}
-if [ "$1" = --watch ]; then
-  if ! $BB mkdir $W/watch.lock 2>/dev/null; then
-    sleep 1
-    st_alive $W/watch.pid --watch && exit 0
-    rm -rf $W/watch.lock
-    $BB mkdir $W/watch.lock 2>/dev/null || exit 0
+# 요청 받기(--take, #82): 관리 앱이 [지금 재부팅]·[동글 켜기]를 누르면 앱 개인 폴더에 요청 파일을 쓰고 HMG-API 서비스 "req"
+# (svc/req.sh, start=manual)를 부른다. hmgapid는 이 모드의 앱일 때만 받고 1초 안에 이 스크립트를 root로 띄운다. 있는 요청을 한 번씩
+# 받고 끝난다. 버튼을 누르지 않으면 아무것도 돌지 않는다(#82 전의 감시자 --watch는 화면을 열 때마다 10분 동안 1초마다 깼다).
+# 서비스를 다시 부르면 hmgapid는 아직 도는 이전 것을 그 프로세스 그룹째 멈추고 다시 띄운다. 그래서 1~2분 걸리는 [동글 켜기]
+# (svc/dongle.sh --now)는 setsid로 따로 띄운다(서비스가 끝나거나 다시 불려도 계속 돈다. 둘이 겹치지 않게 하는 것은 dongle.sh의
+# dongle.pid: 두 번째는 busy로 답함). 재부팅은 그 자리에서 한다(명령 기다림은 최대 NX4_RB_WAIT초).
+if [ -n "$TAKE" ]; then
+  # 재부팅 요청을 본다. 재부팅이 되면 이 셸도 함께 끝난다. 명령이 돌아오면(실패) 기록하고 결과(cmd)를 남긴다
+  if [ -f $RBREQ ] && take_rbreq; then
+    aplog "관리 앱에서 재부팅 요청: 지금 재부팅함(sync 뒤 reboot)"
+    # NX4_SYNC는 PC 테스트용(NX4_REBOOT처럼). 차에서는 sync
+    ${NX4_SYNC:-sync}
+    # 검사와 재부팅 사이(특히 sync가 길 때) 시스템 영역을 바꾸는 작업이 새로 시작했으면 지금 거절한다
+    if sys_writer_busy; then
+      aplog "재부팅 요청 거절: sync 뒤 다시 보니 시스템 영역을 바꾸는 작업이 시작됨($SYSW)"
+      rb_result sysw
+    else
+    # reboot 명령이 돌아오지 않을 수 있다(4.4 toolbox reboot은 sys.powerctl 뒤 기다릴 수 있음). 뒤에서 띄우고
+    # NX4_RB_WAIT초(기본 30)만 기다린다. 끝나는 조건: 명령이 끝남 또는 시간. 그 뒤 기록하고 결과를 남긴다.
+    # 끝났는지는 하위 셸이 남기는 reboot.rc(종료 코드)로 본다. kill -0은 끝난 자식(좀비)에도 성공해 쓸 수 없다(PC 테스트에서 확인).
+    rm -f $W/reboot.rc
+    ( ${NX4_REBOOT:-/system/bin/reboot} </dev/null >/dev/null 2>&1; echo $? > $W/reboot.rc ) &
+    _rw=0
+    while [ ! -s $W/reboot.rc ] && [ $_rw -lt ${NX4_RB_WAIT:-30} ]; do sleep 1; _rw=$((_rw+1)); done
+    if [ -s $W/reboot.rc ]; then
+      aplog "재부팅 명령이 끝났지만 재부팅되지 않음(종료 코드 $(cat $W/reboot.rc 2>/dev/null))"
+    else
+      aplog "재부팅 명령이 ${NX4_RB_WAIT:-30}초 안에 끝나지 않음(아직 재부팅되지 않음)"
+    fi
+    rb_result cmd
+    fi
   fi
-  # 1초 반복에서 하위 셸을 줄인다. 끝 시각·부팅 뒤 초는 read로 읽고(up_s의 awk와 같은 정수 초), 요청 파일은
-  # 있을 때만 본다(없으면 받는 함수가 할 일이 없다). 부팅 id는 요청을 받을 때마다 그대로 읽는다(못 읽으면 거절, 재리뷰)
-  _me="$$ $(cat ${BOOT_ID:-/proc/sys/kernel/random/boot_id} 2>/dev/null)"
-  echo "$_me" > $W/watch.pid
-  # 새 감시자는 시작할 때 지금 끝 시각을 다시 쓴다(옛 감시자가 끝나며 덮었더라도 바로 맞게)
-  _wu=; { read _wu < $W/watch.until; } 2>/dev/null; case "$_wu" in ''|*[!0-9]*) : ;; *) watch_pub $_wu ;; esac
-  while :; do
-    _wu=; _wn=
-    { read _wu < $W/watch.until; } 2>/dev/null
-    { read _wn _wx < $UPTIME; } 2>/dev/null; _wn=${_wn%%.*}
-    case "$_wu" in ''|*[!0-9]*) break ;; esac
-    case "$_wn" in ''|*[!0-9]*) break ;; esac
-    if [ "$_wn" -ge "$_wu" ]; then
-      # 끝내기 전에 1초 뒤 한 번 더 읽는다. 관리 앱이 막 늘렸으면(이 감시자가 살아 있다고 보고 새로 띄우지 않음) 계속
-      sleep 1
-      _wu=; { read _wu < $W/watch.until; } 2>/dev/null; { read _wn _wx < $UPTIME; } 2>/dev/null; _wn=${_wn%%.*}
-      case "$_wu" in ''|*[!0-9]*) break ;; esac
-      case "$_wn" in ''|*[!0-9]*) break ;; esac
-      [ "$_wn" -lt "$_wu" ] || break
-    fi
-    # 재부팅 요청을 본다. 재부팅이 되면 이 셸도 함께 끝난다.
-    # 남는 잠금(watch.lock)은 다음 부팅의 감시자가 "지난 부팅 것"으로 보고 지운다. 명령이 돌아오면(실패) 기록하고 계속 감시한다.
-    if [ -f $RBREQ ] && take_rbreq; then
-      aplog "관리 앱에서 재부팅 요청: 지금 재부팅함(sync 뒤 reboot)"
-      # NX4_SYNC는 PC 시험용(NX4_REBOOT처럼). 차에서는 sync
-      ${NX4_SYNC:-sync}
-      # 검사와 재부팅 사이(특히 sync가 길 때) 시스템 영역을 바꾸는 작업이 새로 시작했으면 지금 거절한다
-      if sys_writer_busy; then
-        aplog "재부팅 요청 거절: sync 뒤 다시 보니 시스템 영역을 바꾸는 작업이 시작됨($SYSW)"
-        rb_result sysw
-      else
-      # reboot 명령이 돌아오지 않을 수 있다(4.4 toolbox reboot은 sys.powerctl 뒤 기다릴 수 있음). 뒤에서 띄우고
-      # NX4_RB_WAIT초(기본 30)만 기다린다. 끝나는 조건: 명령이 끝남 또는 시간. 그 뒤 기록하고 감시를 계속한다.
-      # 끝났는지는 하위 셸이 남기는 reboot.rc(종료 코드)로 본다. kill -0은 끝난 자식(좀비)에도 성공해 쓸 수 없다(PC 시험에서 확인).
-      rm -f $W/reboot.rc
-      ( ${NX4_REBOOT:-/system/bin/reboot} </dev/null >/dev/null 2>&1; echo $? > $W/reboot.rc ) &
-      _rw=0
-      while [ ! -s $W/reboot.rc ] && [ $_rw -lt ${NX4_RB_WAIT:-30} ]; do sleep 1; _rw=$((_rw+1)); done
-      if [ -s $W/reboot.rc ]; then
-        aplog "재부팅 명령이 끝났지만 재부팅되지 않음(종료 코드 $(cat $W/reboot.rc 2>/dev/null))"
-      else
-        aplog "재부팅 명령이 ${NX4_RB_WAIT:-30}초 안에 끝나지 않음(아직 재부팅되지 않음)"
-      fi
-      rb_result cmd
-      fi
-    fi
-    # [동글 켜기](#60): 받으면 svc/dongle.sh --now를 뒤에서 띄운다(1~2분 걸림. 그동안에도 감시자는 재부팅 요청을 받는다, PR #100 리뷰 2).
-    # 둘이 겹치지 않게 하는 것은 dongle.sh의 dongle.pid(두 번째는 busy로 답함). 감시자가 먼저 끝나도 계속 돈다. 줄은 ap.log에
-    if [ -f $DGREQ ] && take_dgreq; then
-      aplog "관리 앱에서 동글 켜기 요청: 동글 드라이버를 걸고 무선 연결용 Wi-Fi를 다시 켬"
-      ( NX4_APP=$APP sh $APP/svc/dongle.sh --now $RQ_ID </dev/null >> $APLOG 2>&1 ) &
-    fi
-    sleep 1
-  done
-  # 끝내기로 정한 뒤 관리 앱이 끝 시각을 늘렸으면, 그 갱신은 이 감시자가 살아 있다고 보고 새로 띄우지
-  # 않았다. 그래서 끝 시각을 watch.pid를 지우기 전과 잠금을 푼 뒤 두 번 보고, 어느 쪽이든 늘어났으면 새 감시자를 **한 번만** 띄운다
-  # (띄우는 곳은 아래 한 줄뿐). 부팅 뒤 초를 못 읽으면 띄우지 않는다(못 읽어 0으로 보면 끝 시각이 늘 커 보여 끝없이 띄우게 됨).
-  # 새 감시자는 그 끝 시각에 끝나고, 그때 다시 볼 때는 늘어나지 않았으므로 또 띄우지 않는다
-  _again=0
-  watch_more() {
-    _wu2=; _wn2=
-    { read _wu2 < $W/watch.until; } 2>/dev/null
-    { read _wn2 _wx < $UPTIME; } 2>/dev/null; _wn2=${_wn2%%.*}
-    case "$_wu2" in ''|*[!0-9]*) return 1 ;; esac
-    case "$_wn2" in ''|*[!0-9]*) return 1 ;; esac
-    [ "$_wu2" -gt "$_wn2" ]
-  }
-  watch_more && _again=1
-  [ "$(cat $W/watch.pid 2>/dev/null)" = "$_me" ] && rm -f $W/watch.pid
-  rm -rf $W/watch.lock
-  # 앱이 "감시자 끝남"을 알게 지금 시각으로 쓴다(못 읽으면 0). 그 사이 관리 앱이 새 끝 시각을 썼으면(이 감시자가 본 마지막
-  # 값과 다름: 새 감시자가 뜸) 덮지 않는다
-  _wn=; { read _wn _wx < $UPTIME; } 2>/dev/null; _wn=${_wn%%.*}; case "$_wn" in ''|*[!0-9]*) _wn=0 ;; esac
-  _wf=; [ -f $WATCHF ] && _wf=$($BB awk -F= '$1 == "until" { print $2 }' $WATCHF 2>/dev/null)
-  [ -z "$_wf" ] || [ "$_wf" = "$_wu" ] && watch_pub $_wn
-  [ $_again = 1 ] || { watch_more && _again=1; }
-  [ $_again = 1 ] && { BB=$BB $BB setsid sh $APP/bin/status.sh --watch </dev/null >/dev/null 2>&1 & }
+  # [동글 켜기](#60): 받으면 svc/dongle.sh --now를 따로(setsid) 띄우고 끝난다(1~2분 걸림. 그동안에도 [지금 재부팅]은 서비스를 다시 불러 받는다,
+  # PR #100 리뷰 2). 줄은 ap.log에
+  if [ -f $DGREQ ] && take_dgreq; then
+    aplog "관리 앱에서 동글 켜기 요청: 동글 드라이버를 걸고 무선 연결용 Wi-Fi를 다시 켬"
+    NX4_APP=$APP $BB setsid sh $APP/svc/dongle.sh --now $RQ_ID </dev/null >> $APLOG 2>&1 &
+  fi
   exit 0
 fi
 
@@ -660,23 +644,9 @@ umask 022
 status_kv 2>/dev/null > $STATUS.tmp && $BB chmod 644 $STATUS.tmp && $BB mv -f $STATUS.tmp $STATUS
 umask 077
 
-# 감시자를 띄운다. 이미 살아 있으면 끝나는 시각만 늘린다. 설치 대기(--wait)가 끝났을 때도 지금부터 10분 동안 띄운다
-# ([지금 재부팅]이 늘 보이므로, 설치 중 화면을 연 뒤 10분이 지나 버튼이 안 듣는 일이 없게).
-# RPT_SYNC=1(PC 테스트)이면 띄우지 않는다(테스트가 --watch를 직접 부른다).
-if [ "${RPT_SYNC:-0}" != 1 ] && [ -z "$ONCE" ]; then
-  _wn=$(up_s)
-  case "$_wn" in
-    ''|*[!0-9]*) : ;;
-    # 임시 파일에 쓴 뒤 이름을 바꾼다: 감시자가 1초마다 읽으므로 ">"로 바로 쓰면 비운 순간을 읽고 "값 없음"으로 끝날 수 있다
-    # (PC 시험에서 화면을 다시 열 때 재현, 2026-11-10)
-    *) echo $((_wn + ${WATCH_SECS:-600})) > $W/watch.until.tmp && $BB mv -f $W/watch.until.tmp $W/watch.until
-       watch_pub $((_wn + ${WATCH_SECS:-600}))
-       st_alive $W/watch.pid --watch || BB=$BB $BB setsid sh $APP/bin/status.sh --watch </dev/null >/dev/null 2>&1 & ;;
-  esac
-fi
-
-# 설치가 아직 진행 중이면 끝난 뒤에 한 번 더 돌도록 뒤에 남긴다(한 번에 하나만, 이번 부팅의 것만)
-if [ $WAITED = 0 ] && [ -z "$ONCE" ] && $BB grep -q '^state=run$' $PROG 2>/dev/null; then
+# 설치가 아직 진행 중이면 끝난 뒤에 한 번 더 돌도록 뒤에 남긴다(한 번에 하나만, 이번 부팅의 것만). 진행 기록은 st_collect가
+# 읽어 둔 값(prog_read)을 쓴다
+if [ $WAITED = 0 ] && [ -z "$ONCE" ] && [ "$P_STATE" = run ]; then
   # wait.pid도 "<pid> <boot_id>"로 쓰고 st_alive로 본다(지난 부팅의 같은 pid를 살아 있는 것으로 보지 않게)
   if ! st_alive $W/wait.pid --wait; then
     BB=$BB $BB setsid sh $APP/bin/status.sh --wait </dev/null >/dev/null 2>&1 &

@@ -27,7 +27,7 @@ USB로 설치하다 멈추거나, 설치 뒤 관리 앱이 빨강·노랑일 때
 | USB `HMGAPI/install.log` | HMG-API 설치기가 한 일 | 아니오 |
 | USB `NX4/diag/<시각>/` | USB를 꽂고 관리 앱에서 [USB 진단 기록 모으기]를 눌러 저장한 기록. 아래 adb 줄의 기록(`logs/`), HMG-API Car Report와 상태, `/system/lib` 파일의 이름·md5, 내비 판, 동글 준비 정보(커널 설정·USB 장치, `dongle/`), 순정 iAP2 라이브러리·앱 사본과 관련 파일 목록, 안드로이드 기록 중 순정 iAP2·길안내 줄(`iap2/`, `logcat-iap2.txt`, 차선 안내 원인 [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)), 뒷좌석 벨트 경고를 살필 순정 차량 서비스의 숫자 값(`micom-dumpsys.txt`)과 순정 framework 파일 사본(`framework/`, [#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126)) 등입니다. 담는 것은 [`design.md`](design.md) "진단 기록". 기록을 이슈에 올릴 때 `iap2/`·`framework/`는 순정 바이너리이므로 빼 주세요 | 아니오 |
 | 관리 앱 화면 | 오른쪽 칸의 판정·안내와 왼쪽 칸의 요약·상태표. 사진으로 남겨 두면 좋습니다. 앱 메뉴의 NX4 KOR 타일로 엽니다. 타일이 없으면(HMG-API 훅이 꺼졌거나, HMG-API가 이 모드의 훅을 거절함) 같은 USB로 Update OTA를 다시 누릅니다(다시 설치하지 않고 관리 앱만 엶) | 아니오 |
-| `/data/nx4-kor/logs/ap.log` | 관리 앱 감시자([지금 재부팅] 요청)의 기록 | 예 |
+| `/data/nx4-kor/logs/ap.log` | 관리 앱의 [지금 재부팅]·[동글 켜기] 요청(서비스 req)의 기록 | 예 |
 | `/data/hmgapi/logs/hmgapi/wifi.log` | HMG-API가 무선 연결용 Wi-Fi(프로젝션 AP)를 띄운 기록(`projection AP: …` 줄). 2.1.2-beta.4부터 USB 진단 기록의 `logs/hmgapi-wifi.log` | 예 |
 | `/data/local/tmp/nx4-kor/` | map 만들기·확인·적용 출력(`map-car.txt`, `verify-map.txt`, `plan.txt`, `mod-apply.txt`) | 예 |
 | `/data/hmgapi/logs/hmgapi/log.log`(256KB를 넘으면 `log.log.1`로 넘김) | HMG-API 기록. HMG-API 앱 Logs 탭과 같은 것으로, 이 모드의 `[nx4-kor]` 줄(뒷좌석 벨트·SBR 조회 기록 `rear belt (NX4 KOR, #126): …`, 카플레이 채널 넘기기 다시 부르기 `iAP2 server (NX4 KOR, #131): …` 포함)과 `kor_tbt_log`의 `CarPlay diag: …` 줄이 있습니다. 2.2.0-beta.2부터 USB 진단 기록의 `logs/hmgapi-log.log`·`hmgapi-log.log.1` | 예 |

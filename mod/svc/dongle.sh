@@ -29,7 +29,7 @@
 #      QuickBoot에서 깨어남) 아래 --auto로 [동글 켜기]와 같은 일을 한다. 순정 포트가 유선 카플레이로 장치 모드가 되면 버스가
 #      사라지는데, 그때는 동글이 보이지 않으니 하지 않는다. Wi-Fi 칩이 있는 내비, 동글 드라이버가 없는 묶음, 다른 것이 자리에 걸린
 #      경우에는 지켜보지 않는다. 지켜보는 동안에는 dongle.pid를 쥐지 않아 [동글 켜기]를 막지 않는다.
-# --now <요청 id>: 관리 앱 [동글 켜기](#60). 감시자(bin/status.sh --watch)가 요청을 받아 부른다. 부팅 뒤 꽂은 동글에 위 2~5를
+# --now <요청 id>: 관리 앱 [동글 켜기](#60). 서비스 req(bin/status.sh --take, #82)가 요청을 받아 따로(setsid) 띄운다. 부팅 뒤 꽂은 동글에 위 2~5를
 #   한 번 하되 다음이 다르다.
 #   - 찾기는 지금부터 NX4_DONGLE_NOWFIND초. 포트 끄고 켜기는 그 장치가 붙은 지(커널 줄 시각) NX4_DONGLE_NOWSETTLE초가 안 됐을 때만
 #     기다린다(부팅 뒤 꽂으면 약 8초 뒤 순정이 껐다 켬).
@@ -111,7 +111,7 @@ nochip_clear() {
   this_boot $NOCHIP || return 0
   rm -f $NOCHIP && say "동글로 AP를 띄워 이번 부팅의 칩 없음 기록을 지움"
 }
-# 상태 파일만 새로 쓴다(bin/status.sh --once: 감시자를 늘리거나 새로 띄우지 않음, PR #113 리뷰 3). PC 테스트는 NX4_STATUS_CMD로 바꾼다
+# 상태 파일만 새로 쓴다(bin/status.sh --once: 설치 대기를 남기지 않음, PR #113 리뷰 3). PC 테스트는 NX4_STATUS_CMD로 바꾼다
 st_once() {
   if [ -n "$NX4_STATUS_CMD" ]; then $NX4_STATUS_CMD
   else APP=$NX4_APP sh $NX4_APP/bin/status.sh --once; fi

@@ -46,14 +46,15 @@
 |---|---|
 | `svc/env.sh` | 위치(`NX4_APP` 모드 폴더, `NX4_ROOT=/data/nx4-kor`, `APLOG`). `BK`는 2.0.x의 백업 폴더 이름(설치기가 옛 판을 알아보는 데 씀) |
 | `svc/lib.sh` | 관리 앱·`nochip` 서비스·지우기가 함께 쓰는 함수(busybox 고르기, 판 비교, 프로젝션 AP·Wi-Fi 칩 상태 읽기, 이번 부팅에 칩이 없는지, 카플레이 연결 수, 재부팅 요청 받기). 2.0.x의 `svc/hotspot.sh`를 줄인 것입니다 |
-| `svc/launch.sh` → `bin/status.sh` | 상태 파일(`/data/local/tmp/nx4-kor-status.txt`)과 재부팅 요청 감시자 |
+| `svc/launch.sh` → `bin/status.sh` | 상태 파일(`/data/local/tmp/nx4-kor-status.txt`). 관리 앱을 열 때 한 번 돌고 끝남 |
+| `svc/req.sh` → `bin/status.sh --take` | 관리 앱의 [지금 재부팅]·[동글 켜기] 요청 받기. 누를 때 한 번 돌고 끝남([#82](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/82). 그 전에는 화면을 연 뒤 10분 도는 감시자 `--watch`) |
 | `svc/nochip.sh` | 칩이 없는 부팅이면 HMG-API Wi-Fi 지기의 다시 시도를 멈춤(칩 없음 기록 `/data/local/tmp/nx4-kor-nochip.txt`, HMG-API `wifi/ap.boot`) |
 | `svc/dongle.sh`, `drivers/`(묶을 때 넣음) | 꽂힌 USB Wi-Fi 동글에 맞는 드라이버를 순정 Wi-Fi 드라이버 자리에 bind mount하고, 포트 끄고 켜기 뒤 AP가 꺼져 있으면 한 번 껐다 켬, 뺐다 꽂거나 깨어나 다시 붙은 동글도 켬(기록 `/data/local/tmp/nx4-kor-dongle.txt`, AP 도구는 `hooks.jar`의 `ApTool`) |
 | `bin/uninstall.sh` → `scripts/preun.sh` | 지우기(`engine remove`)·업데이트 전 정리 |
 
-- **지우기**(`bin/uninstall.sh`): 관리 앱의 감시자를 멈추고 작업 파일을 지운 뒤 `hmgapid engine remove nx4-kor`를 합니다. HMG-API는 그때 앱·서비스 목록(`state/apps.txt`·`services.txt`)을 다시 써서 관리 앱과 서비스를 내립니다(rc.8 `Packages.remove` → `LiveState.publish`). 이 모드는 적용할 것이 없으므로 계획을 보거나 적용하지 않습니다. 그다음 기록 폴더 `/data/nx4-kor`를 지웁니다.
+- **지우기**(`bin/uninstall.sh`): 관리 앱이 띄운 설치 대기(`status.sh --wait`. #82 전 판에서 바꿀 때는 감시자 `--watch`도)를 멈추고 작업 파일을 지운 뒤 `hmgapid engine remove nx4-kor`를 합니다. HMG-API는 그때 앱·서비스 목록(`state/apps.txt`·`services.txt`)을 다시 써서 관리 앱과 서비스를 내립니다(rc.8 `Packages.remove` → `LiveState.publish`). 이 모드는 적용할 것이 없으므로 계획을 보거나 적용하지 않습니다. 그다음 기록 폴더 `/data/nx4-kor`를 지웁니다.
   - 2.0.x의 백업 폴더(`$BK` = `/data/nx4-kor/backup`)가 있으면 그 폴더만 남깁니다. 2.1.0은 그 폴더를 만들지 않으므로, 있으면 2.0.x가 바꾼 것(Wi-Fi 설정 잠금, 치운 crc32 파일, 순정 AP 저장값)을 되돌릴 기록입니다. 출력에 "2.0.x USB(v2.0.4-beta.1) 또는 NX4 KOR 2.1.0 이후 USB의 UNINSTALL로 되돌려 주세요"를 남기고(설치기 `NX4/install.log`), 종료 코드는 0입니다(PR #50 리뷰 2·9).
-  - `--update`(새 판으로 바꾸기 전)는 감시자와 작업 파일만 정리합니다. 설치 진행 기록은 USB 설치기가 쓰는 파일이라 두고, 지울 때만 지웁니다.
+  - `--update`(새 판으로 바꾸기 전)는 설치 대기·감시자와 작업 파일만 정리합니다. 설치 진행 기록은 USB 설치기가 쓰는 파일이라 두고, 지울 때만 지웁니다.
   - 2.0.x가 바꾼 것(Wi-Fi 설정 잠금, 무선 권한 파일, 순정 AP 저장값, 한국 포크 무선 기능)은 2.1.0의 지우기가 되돌리지 않습니다. USB 설치기가 2.1.0을 넣기 전에 옛 판 자신의 `bin/uninstall.sh`로 정리합니다.
 
 ### Wi-Fi 칩이 없는 차의 HMG-API 다시 시도 멈추기 (`svc/nochip.sh`)
@@ -257,7 +258,13 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
 
 ## 관리 앱
 
-- 앱이 열릴 때 `hmgapid service-start launch`를 부르고(hmgapid는 이 모드의 앱일 때만 받음), 상태 파일이 새로 쓰이면 다시 그립니다.
+- 앱이 열릴 때 `hmgapid service-start launch`를 부르고(hmgapid는 이 모드의 앱일 때만 받음), 상태 파일이 새로 쓰이면 다시 그립니다. `launch`는 `status.sh`를 한 번 돌리고 끝납니다.
+- **열 때의 부하**([#82](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/82), 2026-12-03 결정): 화면을 열 때 도는 것을 줄였습니다. 화면 모양은 그대로입니다.
+  - **감시자 없음:** [지금 재부팅]·[동글 켜기]는 누를 때 앱이 요청 파일을 쓰고 `hmgapid service-start req`로 서비스 `req`(`svc/req.sh` → `status.sh --take`)를 부릅니다. `--take`는 있는 요청을 한 번씩 받고 끝납니다. 예전 감시자(`status.sh --watch`)는 화면을 열 때마다 10분 동안 1초마다 깨어(`sleep` 약 600번) 화면을 닫아도 돌았습니다.
+  - **순정 기능 목록은 앱이 넘김:** 앱이 `getSystemAvailableFeatures()`를 앱 개인 폴더 `files/features.txt`에 부팅마다 한 번 씁니다(첫 줄 `boot=<boot_id>`, 다음 줄마다 `feature:<이름>`, `launch`를 부르기 앞). `status.sh`는 이것이 이번 부팅 것이면 쓰고 `pm list features`(Dalvik VM을 새로 띄움)를 부르지 않습니다. 없거나 지난 부팅 것이면 예전처럼 `pm`으로 봅니다. 400줄을 넘으면 잘린 목록으로 판정하지 않게 `pm`으로 봅니다(기능 차례는 정해져 있지 않음). 어느 쪽을 썼는지는 상태 파일 `feat_src`(`app`·`pm`)에 남습니다.
+  - **판정 한 번에 `ps`는 한 번**(`lib.sh` `ps_snap`, AP·다른 `hostapd`·Wi-Fi 클라이언트가 같은 사본을 봄). HMG-API 기록(두 파일 합쳐 최대 512KB)은 `grep -E`로 `mods:`·`hook map:` 줄만 골라 awk에 넘기고, 설치 진행 기록은 셸 `read`로 한 번 읽습니다.
+  - **측정**(PC, 준비된 차 꼴, HMG-API 기록 512KB, 프로세스 150개, `pm`·`ps`는 가짜): `status.sh` 한 번에 차에서 띄우는 명령이 54번(`pm` 1, `ps` 5, busybox 45)에서 29번(`pm` 0, `ps` 1, busybox 21)이 됩니다. PC 시간(20번 평균)은 865ms에서 506ms입니다(앱 목록이 없어 `pm`으로 볼 때 527ms. PC의 가짜 `pm`은 가볍고 차의 `pm`은 Dalvik VM을 띄우므로, 차에서 줄어드는 시간은 이보다 큽니다). 상태 파일은 `feat_src` 한 줄 말고는 같습니다.
+  - **한계:** 서비스 `req`를 다시 부르면 hmgapid는 돌던 것을 프로세스 그룹째 멈추고 다시 띄웁니다. 그래서 [동글 켜기]의 `dongle.sh --now`는 `setsid`로 따로 띄웁니다. [지금 재부팅]의 재부팅 명령이 돌아오지 않아 `--take`가 기다리는 동안(최대 30초) [동글 켜기]를 누르면 그 기다림이 끊기고, 앱은 답을 받지 못해 80초 뒤 RESET 안내를 보입니다(이미 `sys.powerctl`을 쓴 재부팅은 그대로 진행). 앱이 서비스를 부르지 못하면(hmgapid가 받지 않음) 답을 기다리지 않고 바로 RESET 안내(재부팅)·결과를 받지 못함 안내(동글)를 보입니다.
 - 판정(`verdict`·`verdict_lv`·`verdict_msg`)은 `bin/status.sh`의 `st_verdict` 한 곳에서 정하고 앱은 그대로 보입니다. 앱은 오른쪽 칸의 판정·요약 3줄과 왼쪽 칸의 "자세히" 표를 상태 파일에서 그립니다. 화면 배치·디자인은 2.0.x와 같습니다(사용자 결정).
 - 설치 진행(막대·단계·경과)은 USB 설치기가 쓰는 진행 기록 `/data/local/tmp/nx4-kor-progress.txt`(`pct state stage start t boot step ust ut`)를 2.0.x와 같은 방식으로 읽습니다.
 - **판정**은 "HMG-API + 공식 무선 모드 + 이 모드" 구조를 봅니다. 읽기만 하고 아무것도 바꾸지 않습니다. 앞에서부터 처음 맞는 것이 판정입니다.
@@ -292,7 +299,7 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
     - 관리 앱이 읽는 값은 이번 시작이 올린 뒤 값입니다. 커널 줄이 없으면 이번 부팅 횟수 4 이상, 또는 이번 부팅에 센 기록이 있고 `starts` 7 이상일 때 꺼진 것으로 봅니다. `hook/boot`가 다른 부팅 것이거나 없으면 `starts`는 지난 값이라 그것만으로 보지 않습니다.
     - 재부팅은 새 커널 부팅이라 다음 시작은 `starts`만 봅니다. 그래서 노랑·빨강을 `starts` 6에서 나눕니다.
   - HMG-API의 프로젝션 AP 기록은 HMG-API Wi-Fi 지기(rc.8 `engine/HomeWifi.java`, 서비스 `hmgapi wifi`)의 것입니다. 부팅마다 Android Wi-Fi 서비스가 뜨자마자 한 번 띄우고, 이번 부팅 id를 `wifi/ap.boot`(떴거나 이미 떠 있었음, Wi-Fi 클라이언트가 켜져 있어 두었음)나 `wifi/ap.fail`(다시 시도 중)에 씁니다. 그 줄은 `/data/hmgapi/logs/hmgapi/wifi.log`에 남습니다. 차가 나중에 끈 AP는 지기가 다시 켜지 않고, 폰이 붙을 때 공식 모드가 다시 켭니다(rc.8 `hmgapi.hook.Wifi.projectionAp`). 칩이 없는 부팅이면 이 모드의 `nochip` 서비스가 `ap.boot`를 써서 지기의 다시 시도를 멈춥니다(위).
-  - 상태 파일 키: `wm`·`wm_ver`·`wm_on`·`wm_hooks`·`bridge`(공식 모드), `hooks`·`hookmap`(HMG-API 훅), `kor_hooks`·`kor_hooks_why`·`kor_tbt`·`kor_tbt_log`(이 모드의 한국 카플레이 길안내, 아래), `feat_carplay`·`feat_aa`·`feat_hotspot`·`feat_wifi`(순정 기능), `chip`·`wlan0`(Wi-Fi 칩·장치), `nochip`·`nochip_mark`(이번 부팅에 칩이 없음, `nochip` 서비스가 `ap.boot`를 씀. 그때 `ap_boot`·`ap_fail`은 `no`로 내보냄), `proj`·`ap_boot`·`ap_fail`·`ap`·`ap_mode`·`other_ap`·`wpa`(프로젝션 AP), `cp_conn`, `state`. 이름·버전·예/아니요·개수만 넣고 SSID·비밀번호·휴대폰 이름·MAC·IP는 넣지 않습니다.
+  - 상태 파일 키: `wm`·`wm_ver`·`wm_on`·`wm_hooks`·`bridge`(공식 모드), `hooks`·`hookmap`(HMG-API 훅), `kor_hooks`·`kor_hooks_why`·`kor_tbt`·`kor_tbt_log`(이 모드의 한국 카플레이 길안내, 아래), `feat_carplay`·`feat_aa`·`feat_hotspot`·`feat_wifi`(순정 기능)·`feat_src`(그 목록을 어디서 읽었나: 관리 앱이 넘긴 `app`, `pm list features`의 `pm`, #82), `chip`·`wlan0`(Wi-Fi 칩·장치), `nochip`·`nochip_mark`(이번 부팅에 칩이 없음, `nochip` 서비스가 `ap.boot`를 씀. 그때 `ap_boot`·`ap_fail`은 `no`로 내보냄), `proj`·`ap_boot`·`ap_fail`·`ap`·`ap_mode`·`other_ap`·`wpa`(프로젝션 AP), `cp_conn`, `state`. 이름·버전·예/아니요·개수만 넣고 SSID·비밀번호·휴대폰 이름·MAC·IP는 넣지 않습니다.
   - **한국 카플레이 길안내 줄**([#71](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/71), 2026-11-26): "자세히" 표의 "한국 카플레이 길안내" 칸에 HMG-API가 이 모드의 훅(#67)을 올렸는지 보입니다. DiPO 안에서 길안내를 시작했는지는 아닙니다(stepofspec 999 이상, 계기판 서비스 없음, 앱 부분 실패면 "켜짐"이어도 돌지 않음. HMG-API 앱 Logs 탭의 `CarPlay (NX4 KOR): … stays off`·`didn't start` 줄로 봄, PR #83 리뷰 4).
     - `kor_hooks`는 공식 모드의 `wm_hooks`와 같은 HMG-API 기록 줄(`mods: loaded nx4-kor …` / `mods: nx4-kor not loaded: <이유>`)에서, 같은 한 번의 읽기로 정합니다. 이유는 HMG-API 영문 그대로(지점·모드 이름뿐) `kor_hooks_why`에 200자까지 둡니다. rc.10의 지점 이유는 `hook point <지점> isn't mapped on this car (…)`, `… is mapped on this car only, which is enough for observe hooks: a change hook needs it …`(이 모드의 계기판 지점 8곳은 `change`), `… isn't one HMG-API has …`입니다(`engine/HookPlan.java`, PR #83 리뷰 1).
     - 부팅마다 그 부팅의 `hook map:` 줄이 `mods:` 줄보다 먼저 옵니다. 훅이 꺼진 부팅은 `mods:` 줄이 없으므로 `hook map:` 줄에서 두 모드의 값을 비웁니다(지난 부팅의 "loaded"가 남지 않음). 관리 앱은 HMG-API 훅이 꺼졌으면 이 칸을 "안 돎 (HMG-API 훅 꺼짐)"으로 보입니다(PR #83 리뷰 3).
@@ -301,12 +308,12 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
     - 판정은 바꾸지 않습니다. 이 모드의 훅이 없어도 공식 모드의 카플레이 길안내는 돌기 때문입니다(관리 앱 UI는 그대로 두고 표에 줄 하나만 더함).
     - 길안내를 실제로 받고 있는지(`route guidance reaches this listener` 줄)는 보이지 않습니다. 그 줄은 HMG-API 앱 Logs 탭에서 봅니다.
   - 2.0.x 서비스가 쓰던 상태 안내 `/data/local/tmp/nx4-kor-hint.txt`(아이폰·AA 안내)는 2.1.0에 쓰는 곳이 없습니다. 앱은 그대로 읽지만 보통 아무것도 보이지 않습니다.
-- [지금 재부팅]은 앱 개인 폴더의 `reboot.req`를 `status.sh --watch`(화면을 연 뒤 10분)가 받습니다. 설치 중(진행 기록 `run`), `/system`을 바꾸는 작업 중(HMG-API 적용·remount 등), HMG-API 부팅 보호에 걸릴 때는 거절합니다.
+- [지금 재부팅]은 앱이 개인 폴더에 `reboot.req`를 쓰고 서비스 `req`를 부르면 `status.sh --take`가 받습니다(위 "열 때의 부하"). 설치 중(진행 기록 `run`), `/system`을 바꾸는 작업 중(HMG-API 적용·remount 등), HMG-API 부팅 보호에 걸릴 때는 거절합니다.
   - 부팅 보호 거절은 `hook/starts`가 5·6이고, 이번 시작의 watcher가 돌기 전("hooks on" 줄 시각 + 135초, 그 줄이 없으면 부팅 뒤 300초)일 때입니다. 재부팅은 새 커널 부팅이라 다음 시작의 이번 부팅 횟수는 0부터이고, `starts`가 6이면 다음 시작에, 5면 그다음 시작에 훅이 꺼지기 때문입니다. 이번 시작이 이미 꺼졌으면(커널 줄 guard, 또는 파일로 보아 꺼짐) 막지 않습니다. 앱은 "HMG-API는 내비가 켜지고 2분 안의 재부팅이 6번 이어지면 무선 기능을 끕니다."와 그 아래 줄 "3~5분 뒤에 다시 눌러 주세요."를 보입니다.
-- **[동글 켜기]**([#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60), 2.2.0): 부팅 뒤 꽂은 USB Wi-Fi 동글을 재부팅 없이 켭니다. 상태 파일의 `dongle_btn=yes`(묶음에 동글 드라이버가 있고 칩이 없는 내비)일 때만 [지금 재부팅] 위에 보조 버튼으로 보입니다. 확인 창("USB Wi-Fi 동글을 꽂은 뒤 누르세요…") 뒤 앱 개인 폴더에 `dongle.req`(꼴은 `reboot.req`와 같음)를 쓰고, `status.sh --watch`가 받아 `svc/dongle.sh --now <요청 id>`를 뒤에서 띄웁니다(위 "[USB Wi-Fi 동글](#usb-wi-fi-동글-드라이버-걸기-svcdonglesh-4880)"의 2~5를 한 번). 1~2분 걸리는 동안에도 감시자는 [지금 재부팅]을 받고, 두 번째 누름은 `dongle.pid`로 `busy`가 됩니다(PR #100 리뷰 2).
+- **[동글 켜기]**([#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60), 2.2.0): 부팅 뒤 꽂은 USB Wi-Fi 동글을 재부팅 없이 켭니다. 상태 파일의 `dongle_btn=yes`(묶음에 동글 드라이버가 있고 칩이 없는 내비)일 때만 [지금 재부팅] 위에 보조 버튼으로 보입니다. 확인 창("USB Wi-Fi 동글을 꽂은 뒤 누르세요…") 뒤 앱 개인 폴더에 `dongle.req`(꼴은 `reboot.req`와 같음)를 쓰고 서비스 `req`를 부르면, `status.sh --take`가 받아 `svc/dongle.sh --now <요청 id>`를 따로(`setsid`) 띄우고 끝납니다(위 "[USB Wi-Fi 동글](#usb-wi-fi-동글-드라이버-걸기-svcdonglesh-4880)"의 2~5를 한 번). 1~2분 걸리는 동안에도 [지금 재부팅]은 서비스 `req`를 다시 불러 받고, 두 번째 누름은 `dongle.pid`로 `busy`가 됩니다(PR #100 리뷰 2).
   - 상태 파일 판정: 칩이 없는 내비에 동글이 꽂혔는데 그 드라이버가 순정 자리에 걸리지 않았으면 `dongleoff`("USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [동글 켜기]를 눌러 주세요.")입니다(리뷰 4). 다른 모드가 자리에 건 것(`dongle_on=other`)이면 [동글 켜기]도 건드리지 않고 `other`로 끝나므로 `dongleoff`로 보지 않습니다(리뷰 7).
   - 부팅 서비스와 다른 점: 찾기는 지금부터 15초입니다. 포트 끄고 켜기는 그 장치가 붙은 지(커널 줄 시각) 20초가 안 됐을 때만 기다립니다(부팅 뒤 꽂으면 약 8초 뒤 순정이 껐다 켬). AP가 떠 있지 않으면 HMG-API 지기의 기록과 상관없이 `ApTool`로 한 번 껐다 켭니다(그때 HAL이 우리 드라이버를 올림). 순정 `bcmdhd`는 포기한 커널 줄이 링 버퍼에서 밀려났어도 nochip의 이번 부팅 칩 없음 기록이 있으면 내립니다.
-  - 결과는 `/data/local/tmp/nx4-kor-dongle-result.txt`(644: id·boot·code·usb·drv)입니다. 앱은 최대 180초 기다리며 code에 맞는 안내를 버튼 위에 보입니다. 기다림은 앱 개인 폴더의 `dongle.wait`(root가 지우지 않음)로 이어 가므로, 기다리는 동안 화면이 가려졌다 돌아오거나 다시 열어도 끊기지 않습니다(리뷰 1). 좋은 소식(ok)은 표시만, 그 밖(아직 AP 없음, 동글 없음, 다른 것이 자리에 걸림, 실패, 오래된 요청 등)은 노란 띠입니다. root(`dongle.sh --now`)가 결과를 쓰기 바로 앞에 상태 파일을 새로 쓰고, 앱은 결과를 받으면 그것을 다시 읽어 판정 띠와 표의 동글·Wi-Fi 칸을 그린 뒤 결과 안내를 다시 올립니다(켠 뒤에도 `dongleoff`·`apoff` 띠가 남지 않게, 리뷰 6·[#111](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/111). 예전에는 결과를 받은 뒤 `launch` 서비스로 새로 쓰게 하고 바뀌기를 기다렸는데, 2.2.0-beta.1 차에서 안내는 "떴습니다"인데 띠는 "꺼져 있습니다"로 남았음). 답이 없으면(시간 초과) 지금처럼 `launch`로 새로 쓰게 합니다. 그사이 [지금 재부팅]을 눌렀으면 감시자가 `reboot.req`를 이미 지웠어도 화면이 기억한 재부팅 기다림을 이어 가고, 동글 안내로 덮지 않습니다(리뷰 8). 재부팅 답(거절 등)이 다시 그리기보다 먼저 왔으면 다시 그린 화면에도 그 답을 올립니다(늦게 온 안내가 이김, 리뷰 9). 부팅 서비스가 도는 중이면(같은 부팅의 `dongle.pid`) `busy`로 답합니다.
+  - 결과는 `/data/local/tmp/nx4-kor-dongle-result.txt`(644: id·boot·code·usb·drv)입니다. 앱은 최대 180초 기다리며 code에 맞는 안내를 버튼 위에 보입니다. 기다림은 앱 개인 폴더의 `dongle.wait`(root가 지우지 않음)로 이어 가므로, 기다리는 동안 화면이 가려졌다 돌아오거나 다시 열어도 끊기지 않습니다(리뷰 1). 좋은 소식(ok)은 표시만, 그 밖(아직 AP 없음, 동글 없음, 다른 것이 자리에 걸림, 실패, 오래된 요청 등)은 노란 띠입니다. root(`dongle.sh --now`)가 결과를 쓰기 바로 앞에 상태 파일을 새로 쓰고, 앱은 결과를 받으면 그것을 다시 읽어 판정 띠와 표의 동글·Wi-Fi 칸을 그린 뒤 결과 안내를 다시 올립니다(켠 뒤에도 `dongleoff`·`apoff` 띠가 남지 않게, 리뷰 6·[#111](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/111). 예전에는 결과를 받은 뒤 `launch` 서비스로 새로 쓰게 하고 바뀌기를 기다렸는데, 2.2.0-beta.1 차에서 안내는 "떴습니다"인데 띠는 "꺼져 있습니다"로 남았음). 답이 없으면(시간 초과) 지금처럼 `launch`로 새로 쓰게 합니다. 그사이 [지금 재부팅]을 눌렀으면 root가 `reboot.req`를 이미 지웠어도 화면이 기억한 재부팅 기다림을 이어 가고, 동글 안내로 덮지 않습니다(리뷰 8). 재부팅 답(거절 등)이 다시 그리기보다 먼저 왔으면 다시 그린 화면에도 그 답을 올립니다(늦게 온 안내가 이김, 리뷰 9). 부팅 서비스가 도는 중이면(같은 부팅의 `dongle.pid`) `busy`로 답합니다.
   - 누르기 전·뒤를 `/data/local/tmp/nx4-kor/dongle-before.txt`·`dongle-after.txt`에 남깁니다(2026-11-26 결정). USB 장치와 붙은 드라이버·순정 자리·`bcmdhd`·`wlan.driver.status`·`/proc/modules`·`wlan0`·`hostapd`·지기와 nochip 기록·커널 줄 일부입니다. 커널 줄은 일련번호 줄을 빼고 MAC 꼴 값을 가립니다(busybox 1.8.1에도 되게 awk로, 리뷰 3). USB 진단 [모으기]가 `logs/`로 모읍니다. 줄은 `ap.log`에 남습니다.
   - "자세히" 표에는 묶음에 드라이버가 있을 때 "USB Wi-Fi 동글" 줄이 생깁니다("RTL8831BU (0bda:b831), 드라이버 걸림"·"… 안 걸림"·"안 꽂힘").
   - 하지 않는 것: AOA 가드(#60 계획 1)와 USB 다시 연결(계획 3)은 차 확인(가드 없이 꽂았을 때 동글이 먹통이 되는지) 뒤에 정합니다.
@@ -416,7 +423,7 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
 - 관리 앱에는 지우기 버튼을 두지 않습니다(2026-11-24 사용자 결정, [#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)).
   - 2.1.0의 nx4-kor는 시스템 파일·Wi-Fi 설정을 바꾸지 않습니다. 그래서 HMG-API 앱에서 지워도 HMG-API가 앱·서비스·타일을 내리고, 기록 파일(`/data/nx4-kor`, `/data/local/tmp/nx4-kor*`)만 남습니다.
   - 남은 기록은 `NX4/UNINSTALL`로 정리합니다. 설치기 자신의 기록(`nx4-kor-usb.log`, 차에서는 `nx4-kor-ota-finish.sh`도)은 남깁니다. `/data/nx4-kor` 없이 `/data/local/tmp/nx4-kor*`만 남은 차에서는 "설치되어 있지 않습니다"로 끝나고 지우지 않습니다(설치기는 모드 폴더, 2.0.x 기록, `/data/nx4-kor` 중 하나가 있어야 지움). 남은 것은 해가 없는 작은 파일입니다.
-  - 그래서 앱이 자기 자신을 지우는 흐름(감시자가 지우기 스크립트를 임시 폴더로 옮겨 돌림)은 만들지 않습니다.
+  - 그래서 앱이 자기 자신을 지우는 흐름(root 쪽이 지우기 스크립트를 임시 폴더로 옮겨 돌림)은 만들지 않습니다.
 - 기록: 스틱의 `NX4/install.log`에 이어 씁니다. 시작할 때 스틱의 앞 기록을 내비 쪽 기록(`/data/local/tmp/nx4-kor-usb.log`)으로 옮겨 두고, 끝날 때 그 전체를 스틱에 씁니다. 그래서 여러 번 눌러도 앞의 시도가 남고(빈 줄로 나뉨), 한 번 누른 기록은 한 번만 들어갑니다. 비우려면 스틱에서 그 파일을 지웁니다.
 - 진단 기록(`diag`): 공식 무선 모드를 이 차에서 시험하기 전에 알아 둘 것([#38](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/38))을 adb 없이 가져오려고 둡니다.
   - 관리 앱의 [USB 진단 기록 모으기]가 HMG-API의 수동 서비스 `diag`를 시작합니다. 앱은 진행 상태를 표시하고 USB 저장이 끝나면 `NX4/diag/<시각>/` 경로를 보여 줍니다.
@@ -520,6 +527,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   - `again #n threw`가 이어지거나 `giving up`이 남는지(그러면 다시 부르기로는 경합을 피하지 못한 것이라 DiPO 쪽 안을 따로 봄).
   - 정상 넘기기와 공식 다시 붙이기(`re-attach #n`)에는 이 모드의 줄이 남지 않는지.
 - **DSP OTA 뒤 재부팅하지 않고 끝내도 되는지.** OTA 화면이 이상하게 남으면 관리 앱의 [지금 재부팅]이나 RESET을 쓰세요. 2026-11-25에 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
+- **관리 앱의 버튼을 서비스 `req`가 받는지**([#82](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/82), 위 "관리 앱"의 "열 때의 부하"). [지금 재부팅]을 누르면 몇 초 안에 재부팅되는지(`/data/nx4-kor/logs/ap.log`에 "관리 앱에서 재부팅 요청"), [동글 켜기]가 예전처럼 1~2분 뒤 결과를 보이는지, `hmgapid service-log nx4-kor req`에 오류가 없는지 봅니다. 화면을 연 뒤 상태 파일의 `feat_src`가 `app`이고(관리 앱이 넘긴 순정 기능 목록을 씀) 판정·"순정 핫스팟 기능" 칸이 예전과 같은지, 화면을 닫은 뒤 `ps`에 `status.sh`가 남지 않는지(설치 중이면 `--wait` 하나는 남음)도 봅니다. 결과는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)에 적습니다.
 - **DSP OTA 화면 위로 관리 앱이 열리는지**(`am start`). 안 열리면 재부팅 뒤 같은 USB로 Update OTA를 다시 누릅니다. 2026-11-25에 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **HMG-API 설치기가 NX4의 `app_process`를 아는지.**
   - 하이브리드(NX4HEV) 260902는 확인했습니다. 2026-11-21에 `FORCE` 없이 설치됐고(`stock (Kia EV6 US 260507)`, md5 `33f79811…`, [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)), rc.10 `stock.txt`에도 같은 md5가 있습니다.
