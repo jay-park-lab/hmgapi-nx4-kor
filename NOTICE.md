@@ -54,12 +54,24 @@ NX4 KOR는 GNU AGPL-3.0입니다(`LICENSE`). 아래는 다른 프로젝트에서
 | `hooks/src/.../hook/TrapBar.java` | 같은 커밋의 `mods/wireless-carplay-aa/src/hmgapi/mods/wireless/TrapBar.java`(Korea Projection 2026-11-09, 모드 2.3.3) | 패키지, 진입 클래스(`Nx4KorHooks`)가 순정 내비에서 `kor_tbt`일 때 검, `Wireless.REPLAYING`·`replayHandler()`를 이 클래스의 것으로, 기록 줄 머리 `navigation (NX4 KOR): `, KP가 순정 내비의 다른 계기판 호출 훅에서 부르던 `check`는 시계로만, 모드를 끄면 막대 칸을 바꾸지 않고 방송을 `NONE`으로 봄(`mod.enabled()`), 처음 받은 방송·처음 본 순정 호출을 한 줄씩, 폰 안내는 카플레이만(`Car.carPlayGuiding`)(2026-11-27, #96, PR #98 리뷰) |
 | `hooks/src/.../hook/PhoneBar.java` | 같은 커밋의 `PhoneBar.java` | 패키지, 방송 이름, 보내는 쪽(`Sender`·`send`)을 뺌(DiPO는 `PhoneBarOut`으로 보냄) |
 | `hooks/src/.../hook/TrapArgs.java` | 같은 커밋의 `TrapArgs.java` | 패키지 |
-| `tests/tools/trapbar/` (`TrapBarTest.java`, `FakeNav.java`, `stubs/`) | 같은 커밋의 `mods/wireless-carplay-aa/tools/trapbar/`(`test/`, `stubs/`) | 패키지, 진입 클래스로 띄움, KP의 `Wireless` 순정 값 다시 보내기 시험은 뺌, `PhoneBarOut` 시험을 더함, 스텁에서 쓰지 않는 것 뺌. PR #98 리뷰에서 스텁 `Context.deliver`(방송 이름이 필터와 맞을 때만 넘김)·`ModContext.enabled()`를 값으로·`Car.carPlayGuiding`을 더하고, 모드 끔(`modOff`)·처음 줄(`firstLines`) 시험을 더함. 2026-12-03(#131, `tests/tools/iap2handover/Iap2HandoverTest`): 스텁 `MethodHook.Param`이 원래 메서드의 예외를 받고(`setThrowable`), `Points.call`이 테스트가 정한 받는 쪽(`CALLEE`)으로 가 던지면 HMG-API처럼 싸서 던짐 |
+| `tests/tools/trapbar/` (`TrapBarTest.java`, `FakeNav.java`, `stubs/`) | 같은 커밋의 `mods/wireless-carplay-aa/tools/trapbar/`(`test/`, `stubs/`) | 패키지, 진입 클래스로 띄움, KP의 `Wireless` 순정 값 다시 보내기 시험은 뺌, `PhoneBarOut` 시험을 더함, 스텁에서 쓰지 않는 것 뺌. PR #98 리뷰에서 스텁 `Context.deliver`(방송 이름이 필터와 맞을 때만 넘김)·`ModContext.enabled()`를 값으로·`Car.carPlayGuiding`을 더하고, 모드 끔(`modOff`)·처음 줄(`firstLines`) 시험을 더함. 2026-12-03(#131, `tests/tools/iap2handover/Iap2HandoverTest`): 스텁 `MethodHook.Param`이 원래 메서드의 예외를 받고(`setThrowable`), `Points.call`이 테스트가 정한 받는 쪽(`CALLEE`)으로 가 던지면 HMG-API처럼 싸서 던짐. 2026-12-04(#122, `tests/tools/keyframe/CpKeyFrameTest`, 이 저장소가 씀): 스텁 `Points`에 `method`(`MISSING`에 든 지점은 HMG-API처럼 없다고 던짐)를 더함 |
 | `hooks/stubs/com/tcc/iap2/*.java` 4개 | 공식 무선 모드(VysseCodes) `Open-HMG/hmgapi-wireless-cp-aa` 태그 `v2.2.0`의 `wireless-carplay-aa/stubs/com/tcc/iap2/` | 그대로(컴파일할 때만 쓰고 `hooks.jar`에는 넣지 않음) |
 | `tests/fixtures/wireless-carplay-aa-2.2.0-hooks.json` | 같은 태그의 `wireless-carplay-aa/mod.json`에서 `id`·`version`·`hooks.points`만 | 그 셋만 남김 |
 
 - 저작자: Korea Projection(StopDragon), HMG-Seogaemo(seogaemo), 공식 무선 모드와 HMG-API(VysseCodes). 원저작권은 각 저작자에게 있습니다.
 - 대응 소스: 이 저장소의 태그(릴리스마다), 그리고 위 커밋·태그.
+
+## 카플레이 그림 멈춤 복구 (lemoyneiv, nlwstein, AGPL-3.0)
+
+`hooks/`의 키 프레임 요청([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122), 2026-12-04)은 아래를 바탕으로 이 저장소가 새로 썼습니다. 둘 다 GNU AGPL-3.0(이 저장소와 같음)이고, 파일 머리말에 출처와 바꾼 것을 적었습니다.
+
+| 이 저장소의 파일 | 바탕 | 바꾼 것 |
+|---|---|---|
+| `hooks/src/io/github/jayparklab/nx4kor/hook/KeyFrameGate.java` | lemoyneiv/gen5w-suite(https://github.com/lemoyneiv/gen5w-suite) 커밋 `d7fb3dacf98e1e416a249899afd3142d12421eaa`의 `patches/wireless-picture/Keyframes.java`. 같은 코드가 공식 무선 모드 PR [Open-HMG/hmgapi-wireless-cp-aa#16](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/pull/16)(nlwstein, 열린 초안, head `034821b`)의 `dipo/Keyframes.java`에 있음 | 판단(디코더 실패 종류 1~3·화면 시간 초과, 2초 간격)만 가져옴. 주기 요청과 1분 요약을 뺌. 불릴 때마다 한 줄(프로세스마다 100줄, 실패가 아닌 것 10줄)은 이 저장소의 것 |
+| `hooks/src/io/github/jayparklab/nx4kor/hook/CpKeyFrame.java` | 위 PR #16의 `wireless-carplay-aa/src/hmgapi/mods/wireless/dipo/Dipo.java` `picture()`(두 지점을 원래 메서드 뒤에 `observe`, 콜백의 서비스에 `forceKeyFrame()`을 `Points.call`로, 콜백 스레드가 아닌 자기 스레드에서) | 세션 훅·주기 요청 없음, 스레드는 처음 불릴 때 띄움, 설정 `cp_key_frame`, HMG-API 앱에서 끄면 대기열의 요청도 부르지 않음, 진입 클래스 `Nx4KorHooks`가 `kor_tbt`와 상관없이 DiPO에서 검 |
+
+- 저작자: lemoyneiv(gen5w-suite), nlwstein(공식 무선 모드 PR #16), 공식 무선 모드(VysseCodes). 원저작권은 각 저작자에게 있습니다.
+- 대응 소스: 이 저장소의 태그(릴리스마다), 그리고 위 커밋·PR head.
 
 ## 공식 무선 모드 wireless-carplay-aa (VysseCodes, AGPL-3.0)
 

@@ -5,10 +5,15 @@ package hmgapi.hook;
 //   loader that has it (null: the boot class path), with HMG-API's messages for a missing point or class.
 // Modified by NX4 KOR, 2026-12-03 (#131, Iap2HandoverTest): call goes to the test's CALLEE (none: null), and a throw
 //   comes out wrapped as HMG-API's ("<id> threw").
+// Modified by NX4 KOR, 2026-12-04 (#122, CpKeyFrameTest): method answers for any point but those in MISSING, which throw as
+//   HMG-API's does for a method that isn't there.
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * PC 테스트용 가짜 Points: 테스트가 정한 클래스만 돌려준다.
@@ -27,6 +32,15 @@ public final class Points {
 
     public static Field field(ClassLoader cl, String id) {
         throw new IllegalArgumentException("no field " + id);
+    }
+
+    /** 테스트용(#122): Points.method가 HMG-API처럼 "isn't there"로 던질 지점 */
+    public static final Set<String> MISSING = new HashSet<String>();
+
+    /** 가짜: MISSING이 아니면 찾은 것으로 친다(돌려주는 Method는 쓰지 않음) */
+    public static Method method(ClassLoader cl, String id) {
+        if (MISSING.contains(id)) throw new IllegalArgumentException(id + ": CarPlayService." + id + " isn't there");
+        return null;
     }
 
     /** 테스트용(#131): Points.call을 받는 쪽(훅이 걸린 순정 메서드처럼 부름) */
