@@ -1,6 +1,7 @@
 package io.github.jayparklab.nx4kor.hook;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -14,7 +15,9 @@ import hmgapi.hook.ModContext;
  * Iap2Lanes (#90) on the TrapBar test stubs. The patch itself runs on a fake memory laid out as the car's library is (a code
  * segment at file offset 0, the data segment mapped 0x1000 past its file offset), with the stock bytes at the six places
  * (the bytes only, written here: no part of the car's library). Installing goes through the entry class and the settings;
- * the mappings come from a file of the test's (Iap2Lanes.mapsFile), the library's md5 from the stub ModContext.
+ * the mappings come from a file of the test's (Iap2Lanes.mapsFile), the library's md5 from the stub ModContext, and for the
+ * whole way the library's ELF header from a file of the test's (Iap2Lanes.libFile) and the memory is the fake one
+ * (Iap2Lanes.memory).
  */
 public final class Iap2LanesTest {
     private static int fails;
@@ -42,7 +45,7 @@ public final class Iap2LanesTest {
     }
 
     /** memory from BASE: the library's stock bytes at the six places (addresses: data 0x1000 past the file offset) */
-    static final class FakeRaw implements Iap2Lanes.Raw {
+    static final class FakeAccess implements Iap2Lanes.Access {
         final byte[] mem = new byte[0x36000];
         final List<String> writes = new ArrayList<String>();
         /** the write (counted from 1) that fails, 0 none */
@@ -50,7 +53,7 @@ public final class Iap2LanesTest {
         /** writes report success but change nothing */
         boolean deaf;
 
-        FakeRaw() {
+        FakeAccess() {
             put(0x23690, 0x78, 0x44, 0x02, 0x90);   // add r0, pc; str r0, [sp, #8]
             put(0x31c80, 0x02, 0x52, 0x00, 0x00);   // the lane row: 0x5202
             put(0x34b7c, 0x05, 0, 0, 0);
@@ -92,9 +95,9 @@ public final class Iap2LanesTest {
         }
     }
 
-    static String patch(FakeRaw raw, String codePerms, String dataPerms) {
+    static String patch(FakeAccess access, String codePerms, String dataPerms) {
         List<Iap2Lanes.Mapping> maps = Iap2Lanes.maps(carMaps(codePerms, dataPerms), LIB);
-        return Iap2Lanes.patch(new Iap2Lanes.Mem(Iap2Lanes.base(maps), carLoads(), maps, raw));
+        return Iap2Lanes.patch(new Iap2Lanes.Mem(Iap2Lanes.base(maps), carLoads(), maps, access));
     }
 
     /** a 32-bit little-endian ELF header with these program headers ({type, offset, vaddr, filesz, flags}) */
@@ -184,7 +187,7 @@ public final class Iap2LanesTest {
         ModContext.md5Value = "0123456789abcdef0123456789abcdef";
         m.points.get(Iap2Lanes.LOAD).after(new MethodHook.Param(null, null, new Object[] { LIB }));
         m.points.get(Iap2Lanes.LOAD_LIBRARY).after(new MethodHook.Param(null, null, new Object[] { "z" }));
-        is(ours(m) == 1 && Iap2Lanes.done && last(m).equals("not this car's library (md5 0123456789abcdef0123456789abcdef): nothing written, lanes stay off"),
+        is(ours(m) == 1 && Iap2Lanes.done && last(m).equals("not this car's library (md5 0123456789abcdef0123456789abcdef): this mod writes nothing"),
                 "the library loaded, another md5: one line, nothing written, not tried again");
 
         // already loaded when the hooks go on: tried at once. The mod off in the HMG-API app: one line, nothing written
@@ -208,6 +211,27 @@ public final class Iap2LanesTest {
         Iap2Lanes.tryNow();
         is(nomaps.count("ERROR " + Iap2Lanes.LOG) == 1, "no mappings file: one error line, not thrown");
         Iap2Lanes.mapsFile = mf.getPath();
+
+        // the whole way, from the entry class to the line (PR #143 review 4): this car's md5 (the stub), a library file of
+        // the test's (an ELF header with the car's two PT_LOAD segments, no other byte), the fake memory
+        reset();
+        File lib = File.createTempFile("nx4kor-lib", ".so");
+        lib.deleteOnExit();
+        FileOutputStream lo = new FileOutputStream(lib);
+        lo.write(elf(40, new long[] { 1, 0, 0, 0x2e334, 5 }, new long[] { 1, 0x2ecb8, 0x2fcb8, 0x534c, 6 }));
+        lo.close();
+        maps(mf, carMaps("r-xp", "rw-p"));
+        ModContext.md5Value = Iap2Lanes.LIB_MD5;
+        Iap2Lanes.libFile = lib.getPath();
+        FakeAccess whole = new FakeAccess();
+        Iap2Lanes.memory = whole;
+        ModContext e2e = new ModContext();
+        new Nx4KorHooks().appLoaded(e2e, new LoadedApp("com.tcc.iap2server", cl, null));
+        is(ours(e2e) == 1 && last(e2e).equals("the lane message (0x5204) is let through to DiPO (6 places written in memory)")
+                && whole.writes.size() == 6 && whole.hex(0x31c80, 4).equals("04520000") && Iap2Lanes.done,
+                "the whole way (entry class, settings, md5, ELF header, mappings, memory): let through, 6 places written (" + last(e2e) + ")");
+        Iap2Lanes.libFile = Iap2Lanes.LIB;
+        Iap2Lanes.memory = null;
 
         // settings: kor_tbt off, or kor_tbt_lanes off: no hooks, one line naming it
         reset();
@@ -236,49 +260,49 @@ public final class Iap2LanesTest {
                 "ELF: not ARM, cut short, not ELF: null");
 
         // the patch: in order (the code, the four list entries, the lane row last), data 0x1000 past the file offset
-        FakeRaw raw = new FakeRaw();
-        String line = patch(raw, "r-xp", "rw-p");
+        FakeAccess access = new FakeAccess();
+        String line = patch(access, "r-xp", "rw-p");
         is(line.equals("the lane message (0x5204) is let through to DiPO (6 places written in memory)"), "patch: one line (" + line + ")");
-        is(raw.writes.equals(Arrays.asList("code 0x23690", "data 0x34b7c", "data 0x34b94", "data 0x34bac", "data 0x34bc4", "data 0x31c80")),
-                "patch: code through the code writer, data as plain stores, the lane row last " + raw.writes);
-        is(raw.hex(0x23690, 4).equals("00200290") && raw.hex(0x31c80, 4).equals("04520000") && raw.hex(0x34b7c, 4).equals("0b000000")
-                && raw.hex(0x34b94, 4).equals("0b000000") && raw.hex(0x34bac, 4).equals("0b000000") && raw.hex(0x34bc4, 4).equals("0b000000"),
-                "patch: movs r0, #0; lane row 0x5204; the four list entries raw (0x0b)");
-        is(raw.hex(0x30c80, 4).equals("00000000") && raw.hex(0x33b7c, 4).equals("00000000"), "patch: nothing at the file offsets themselves (the data maps 0x1000 past them)");
-        int n = raw.writes.size();
-        is(patch(raw, "r-xp", "rw-p").equals("the lane message (0x5204) was already let through") && raw.writes.size() == n, "again: already, nothing written");
+        is(access.writes.equals(Arrays.asList("code 0x23690", "data 0x34b7c", "data 0x34b94", "data 0x34bac", "data 0x34bc4", "data 0x31c80")),
+                "patch: code through the code writer, data as plain stores, the lane row last " + access.writes);
+        is(access.hex(0x23690, 4).equals("00200290") && access.hex(0x31c80, 4).equals("04520000") && access.hex(0x34b7c, 4).equals("0b000000")
+                && access.hex(0x34b94, 4).equals("0b000000") && access.hex(0x34bac, 4).equals("0b000000") && access.hex(0x34bc4, 4).equals("0b000000"),
+                "patch: movs r0, #0; lane row 0x5204; the four list entries of type bytes (0x0b)");
+        is(access.hex(0x30c80, 4).equals("00000000") && access.hex(0x33b7c, 4).equals("00000000"), "patch: nothing at the file offsets themselves (the data maps 0x1000 past them)");
+        int n = access.writes.size();
+        is(patch(access, "r-xp", "rw-p").equals("the lane message (0x5204) was already let through") && access.writes.size() == n, "again: already, nothing written");
 
         // anything else: nothing written
-        FakeRaw other1 = new FakeRaw();
+        FakeAccess other1 = new FakeAccess();
         other1.put(0x34bac, 0x0c);
         line = patch(other1, "r-xp", "rw-p");
-        is(other1.writes.isEmpty() && line.equals("not the stock bytes (other at 0x33bac): nothing written, lanes stay off"), "one place not stock: nothing written (" + line + ")");
-        FakeRaw half = new FakeRaw();
+        is(other1.writes.isEmpty() && line.equals("not the stock bytes (other at 0x33bac): this mod writes nothing"), "one place not stock: nothing written (" + line + ")");
+        FakeAccess half = new FakeAccess();
         half.put(0x23690, 0x00, 0x20);
         line = patch(half, "r-xp", "rw-p");
         is(half.writes.isEmpty() && line.startsWith("not the stock bytes (partly changed already)"), "some places changed already: nothing written (" + line + ")");
-        FakeRaw ro = new FakeRaw();
+        FakeAccess ro = new FakeAccess();
         line = patch(ro, "r-xp", "r--p");
         is(ro.writes.isEmpty() && line.startsWith("0x33b7c isn't mapped read+write at 0x40134b7c"), "data mapped read-only: nothing written (" + line + ")");
-        FakeRaw nx = new FakeRaw();
+        FakeAccess nx = new FakeAccess();
         line = Iap2Lanes.patch(new Iap2Lanes.Mem(BASE, carLoads(), Iap2Lanes.maps(carMaps("r--p", "rw-p"), LIB), nx));
         is(nx.writes.isEmpty() && line.equals("0x23690 isn't mapped read+exec at 0x40123690: nothing written, lanes stay off"),
                 "code not executable: nothing written (" + line + ")");
-        FakeRaw small = new FakeRaw();
+        FakeAccess small = new FakeAccess();
         List<Iap2Lanes.Mapping> shortMaps = Iap2Lanes.maps(Arrays.asList("40100000-4012f000 r-xp 00000000 b3:02 1 " + LIB, "4012f000-40134000 rw-p 0002e000 b3:02 1 " + LIB), LIB);
         line = Iap2Lanes.patch(new Iap2Lanes.Mem(BASE, carLoads(), shortMaps, small));
         is(small.writes.isEmpty() && line.startsWith("0x33b7c isn't mapped"), "data past the mapping's end: nothing written");
-        FakeRaw noSeg = new FakeRaw();
+        FakeAccess noSeg = new FakeAccess();
         line = Iap2Lanes.patch(new Iap2Lanes.Mem(BASE, Arrays.asList(carLoads().get(0)), Iap2Lanes.maps(carMaps("r-xp", "rw-p"), LIB), noSeg));
         is(noSeg.writes.isEmpty() && line.startsWith("0x33b7c isn't in the library's segments"), "a place outside the segments: nothing written");
 
         // a write that fails: stops there, the lane row (last) not written
-        FakeRaw fail = new FakeRaw();
+        FakeAccess fail = new FakeAccess();
         fail.failAt = 3;
         line = patch(fail, "r-xp", "rw-p");
         is(fail.writes.size() == 2 && fail.hex(0x31c80, 4).equals("02520000") && line.startsWith("couldn't write at 0x33b94 (2 of 6 written"),
                 "the third write fails: stops, the lane row stays 0x5202 (" + line + ")");
-        FakeRaw deaf = new FakeRaw();
+        FakeAccess deaf = new FakeAccess();
         deaf.deaf = true;
         line = patch(deaf, "r-xp", "rw-p");
         is(line.equals("0x23690 didn't come out as written: lanes may not show"), "read back after writing: a place that didn't change is named");

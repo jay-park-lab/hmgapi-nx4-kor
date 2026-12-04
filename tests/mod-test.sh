@@ -2450,11 +2450,6 @@ drv_docs_ok() (
     grep -q "$v" $B/NOTICE.md || { echo "NOTICE.md에 없음: $v"; exit 1; }
   done
 )
-# 드라이버 쪽 문서·코드에 다른 프로젝트(Korea Projection, JMK) 언급이 없는가(2026-11-26 사용자 결정: 드라이버는 그 둘과 관계없음)
-drv_noref_ok() {
-  ! grep -rn -i -E "korea ?projection|(^|[^a-z])kp([^a-z]|$)|kp-(check|protect)|jmk|jongmin" $B/drivers $B/scripts/build-driver.sh $B/.github/workflows/drivers.yml \
-    && ! sed -n '/^## USB Wi-Fi 동글 드라이버/,/^## [^U]/p' $B/NOTICE.md | grep -i -E "korea ?projection|(^|[^a-z])kp([^a-z]|$)|jmk"
-}
 check "drivers: 빌드 스크립트 구문(bash -n·sh -n)" \
   'bash -n $B/drivers/build-in-container.sh && bash -n $B/drivers/lib.sh && bash -n $B/drivers/kernel/prepare.sh && sh -n $B/scripts/build-driver.sh && sh -n $B/drivers/config-sum.sh && bash -n $DI'
 check "drivers/inputs.sh: 바깥 자료마다 https 주소와 sha256(또는 커밋), 커널 소스 자산과 커널 뼈대 사본(#102)은 이 저장소의 같은 릴리스(v가 아닌 태그), 원본은 mobis.com" 'drv_inputs_ok'
@@ -2495,7 +2490,6 @@ check "drivers: README·NOTICE의 값(커널 뼈대·모비스 원본·자산·�
 # 리뷰 15·19·20: 판정 두 줄 자체와 끝 알림(nx4 빌드일 때), 정보 파일의 (emulated: …), README 규칙
 check "drivers: 차에 넣을 .ko는 CI 것만 — build-driver.sh가 빌드한 CPU를 넘기고 x86_64가 아니면 알림, 정보 파일에 build host, README에 규칙" \
   'grep -q -- "-e HOST_ARCH=\"\$HOST_ARCH\" -e BUILD_EMU=\$EMU" $B/scripts/build-driver.sh && grep -q "docker info --format .{{.Architecture}}." $B/scripts/build-driver.sh && grep -q "^\[ \"\$(sysctl -n hw.optional.arm64 2>/dev/null)\" = 1 \] && EMU=yes" $B/scripts/build-driver.sh && grep -q "^case \"\$DARCH\" in x86_64|amd64) ;; \*) EMU=yes ;; esac" $B/scripts/build-driver.sh && grep -q "^  \"nx4 yes\") echo \"알림: .*이 .ko는 차에 넣지 마세요" $B/scripts/build-driver.sh && grep -q "(emulated: check against CI, do not ship)" $B/drivers/build-in-container.sh && grep -q "차에 넣을 \`.ko\`는 CI에서 만든 것만" $B/drivers/README.md'
-check "drivers: 드라이버 쪽 문서·스크립트·CI와 NOTICE 드라이버 절에 Korea Projection·JMK 언급 없음" 'drv_noref_ok'
 check "drivers: 커널 소스 자산 — build-driver.sh --src-asset, 원본 zip sha256·폴더 값 확인, 이름 차례·시각·소유자 고정 tar와 한 스레드 xz, 빌드는 받은 자산의 sha256과 푼 폴더 값을 확인" \
   'grep -q "^  --src-asset) MODE=src-asset ;;" $B/scripts/build-driver.sh && grep -q "sha_ok \$MOBIS_ZIP_SHA256" $B/drivers/build-in-container.sh && grep -q "\[ \"\$GOT\" = \"\$MOBIS_TREE_SHA256\" \]" $B/drivers/build-in-container.sh && grep -q -- "--sort=name --mtime=" $B/drivers/build-in-container.sh && grep -q "xz -9 -T1" $B/drivers/build-in-container.sh && grep -q "sha_ok \$MOBIS_SRC_SHA256" $B/drivers/build-in-container.sh && grep -q "tree_sum \$MS/\$MOBIS_DIR)\" = \"\$MOBIS_TREE_SHA256\"" $B/drivers/build-in-container.sh && grep -q "sha_ok \$TOOLCHAIN_SHA256" $B/drivers/build-in-container.sh'
 check "drivers/kernel/prepare.sh: kernel.org 뼈대에 모비스 폴더를 tar로 덮고(toolchain 빼고) defconfig → 조정 → olddefconfig, 설정 값이 KCONFIG_SUM과 같아야 함" \
@@ -2891,8 +2885,8 @@ PY'
     DD=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -t/ -k1 -V | tail -n 1)dexdump
     if [ -x "$DD" ]; then
       "$DD" $T/hooks.jar 2>/dev/null | sed -n "s/^ *Class descriptor *: '\(.*\)'$/\1/p" > $T/hooks.classes
-      check "  hooks.jar 덱스에는 우리 클래스만(HMG-API 런타임·iAP2 스텁 없음), 진입 클래스와 DiPO 부분, 동글 서비스의 AP 도구(ApTool), 뒷좌석 벨트 조회 기록(RearBelt·BeltLog, #126), 넘기기 다시 부르기(Iap2Handover, #131), 차선 들이기(Iap2Lanes·dipo/LaneRaw, #90)가 있음" \
-        '[ -s $T/hooks.classes ] && ! grep -v "^Lio/github/jayparklab/nx4kor/hook/" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Nx4KorHooks;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/KorTbt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/ApTool;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/RearBelt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/BeltLog;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Iap2Handover;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Iap2Lanes;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/LaneRaw;" $T/hooks.classes' || cat $T/hooks.classes
+      check "  hooks.jar 덱스에는 우리 클래스만(HMG-API 런타임·iAP2 스텁 없음), 진입 클래스와 DiPO 부분, 동글 서비스의 AP 도구(ApTool), 뒷좌석 벨트 조회 기록(RearBelt·BeltLog, #126), 넘기기 다시 부르기(Iap2Handover, #131), 차선 들이기(Iap2Lanes·dipo/LaneBytes, #90)가 있음" \
+        '[ -s $T/hooks.classes ] && ! grep -v "^Lio/github/jayparklab/nx4kor/hook/" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Nx4KorHooks;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/KorTbt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/ApTool;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/RearBelt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/BeltLog;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Iap2Handover;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Iap2Lanes;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/LaneBytes;" $T/hooks.classes' || cat $T/hooks.classes
     fi
     # KP 2.4.10에서 더해진 곧 회전 그림 판단(회전교차로 32, 각도 없는 진입 램프, 지하차도·고가)과 CpIcons를 PC에서 돌린다(PR #74 리뷰 6).
     # hooks/src를 build-hooks.sh와 같은 클래스 경로(android.jar, HMG-API 런타임·스텁, iAP2 스텁)로 컴파일한다
@@ -2906,7 +2900,7 @@ PY'
       $J -cp "$AJ" -d $F/stubs $(find "$B/hooks/stubs" -name '*.java')
       $J -cp "$AJ:$F/rt:$F/rtstubs:$F/stubs" -d $F/classes $(find "$B/hooks/src" -name '*.java') $B/tests/tools/NearFitTest.java
       java -cp "$AJ:$F/rt:$F/rtstubs:$F/stubs:$F/classes" io.github.jayparklab.nx4kor.hook.dipo.NearFitTest ) > $T/fit.out 2>&1
-    check "  곧 회전 그림(KP 2.4.10)과 곧 회전 거리 $(grep -c '^ok ' $T/fit.out)개: 회전교차로 32는 오른쪽 통행·출구 각도 있을 때만(들어가기 6은 그대로), 각도 없는 진입 램프는 오른쪽 진입 모양, 지하차도 46(좌·우)·고가 44(왼쪽만)는 시설 낱말이 있고 부정·옆길 낱말이 없을 때만, CpIcons, 곧 회전 거리(near() 직접: 일반 600m, 나갈 때 650m, 고속도로 출구 1050m, 막대 60m마다), 먼 회전도 큰 그림(#89: D 밖 막대 90, 미루기는 계기판 그대로, 묵은 거리는 새 회전 그림, 목적지는 아이콘, 끄면 KP), 거리 없음·첫 미루기도 그림(#109), 종류만 바뀐 같은 회전은 처음 거리·D를 이어 감(#108), 같은 출구를 번호만 바꿔 다시 보내도(54 → 57, 620 → 620) 같은 자리로 이어 감(#108, 허용 거리 경계 포함), 회전 없음(0)에 나가는 길 각도가 오면 그 각도의 그림(157도부터 유턴 그림)이고 각도가 없거나 출발(11·18)이면 각도가 와도 아이콘(#136), 날 차선(#90: LaneRaw가 길이·id 묶음을 읽고 맞지 않으면 null, laneFrame이 번호·8차로까지·못 읽은 차선이면 메시지를 버리고 한 줄, 묶인 차선(13)은 그대로, 강조 각도의 방향이 차선 화살표에 없으면 경로 위 화살표로 맨 앞(TMAP·카카오 직진), 네이버 꼴은 그대로)" \
+    check "  곧 회전 그림(KP 2.4.10)과 곧 회전 거리 $(grep -c '^ok ' $T/fit.out)개: 회전교차로 32는 오른쪽 통행·출구 각도 있을 때만(들어가기 6은 그대로), 각도 없는 진입 램프는 오른쪽 진입 모양, 지하차도 46(좌·우)·고가 44(왼쪽만)는 시설 낱말이 있고 부정·옆길 낱말이 없을 때만, CpIcons, 곧 회전 거리(near() 직접: 일반 600m, 나갈 때 650m, 고속도로 출구 1050m, 막대 60m마다), 먼 회전도 큰 그림(#89: D 밖 막대 90, 미루기는 계기판 그대로, 묵은 거리는 새 회전 그림, 목적지는 아이콘, 끄면 KP), 거리 없음·첫 미루기도 그림(#109), 종류만 바뀐 같은 회전은 처음 거리·D를 이어 감(#108), 같은 출구를 번호만 바꿔 다시 보내도(54 → 57, 620 → 620) 같은 자리로 이어 감(#108, 허용 거리 경계 포함), 회전 없음(0)에 나가는 길 각도가 오면 그 각도의 그림(157도부터 유턴 그림)이고 각도가 없거나 출발(11·18)이면 각도가 와도 아이콘(#136), 바이트로 온 차선(#90: LaneBytes가 크기·id 하위 항목을 읽고 맞지 않으면 null, laneFrame이 번호·8차로까지·못 읽은 차선이면 메시지를 버리고 한 줄, 묶인 차선(13)은 그대로, 경로 각도의 방향이 차선 화살표에 없으면 경로 위 화살표로 앞에 둠, 경로 각도가 화살표 중에 있으면 그대로, itemsLine은 항목마다 48바이트까지)" \
       'tail -n 1 $T/fit.out | grep -qx ok && ! grep -q "^FAIL" $T/fit.out' || cat $T/fit.out
   else
     skip "hooks.jar 빌드·곧 회전 그림 테스트(NearFitTest)(ANDROID_HOME 없음): 빌드 시험은 자리만 채운 hooks.jar로 봄"

@@ -15,13 +15,21 @@ import hmgapi.hook.ModContext;
 
 /**
  * #90 (2026-12-04): CarPlay lane guidance (iAP2 LaneGuidanceInformation 0x5204, DiPO's notification 122) never reaches Java
- * on this car: in the stock libiap2session.so the handler table's lane row is a copy of the maneuver row (it answers
- * 0x5202), so 0x5204 is dropped in the library. Here, in the stock iAP2 server (com.tcc.iap2server), six places of the
- * library are changed in this process's memory (never the file), once it is loaded and before any CarPlay session:
- *   - 0x23690 (code, 2 bytes): the lane parser's group callback is NULL (movs r0, #0 for add r0, pc)
- *   - 0x33b7c, 0x33b94, 0x33bac, 0x33bc4 (data): the four params of the lane list arrive raw (type 0x0b; stock 5, 5, group, string)
- *   - 0x30c80 (data): the lane row answers 0x5204 (stock 0x5202). Written last: until it is, nothing reaches the lane parser
- * The lane message then reaches DiPO with raw items, which the DiPO part reads (dipo.LaneRaw, CpTurnsFit.lanes).
+ * on this car. The stock libiap2session.so finds a message's handler by its id in iAP2CtlHandleMsgFuncList, the first entry
+ * that has the id (iAP2ControlSessionHandleMsg); the LaneGuidanceInformation entry carries 0x5202, the id of
+ * RouteGuidanceManeuverUpdate just before it, so no entry has 0x5204 and the library drops the message. Here, in the stock
+ * iAP2 server (com.tcc.iap2server), six places of the library are changed in this process's memory (never the file), once
+ * it is loaded and before any CarPlay session. They come from disassembling this car's library (docs/design.md "카플레이
+ * 차선"); offsets are file offsets:
+ *   - 0x23690 (code, 2 bytes): iAP2ControlLaneGuidanceInformation hands ParseParamListNew no group callback (movs r0, #0 in
+ *     place of add r0, pc, which took iAP2ControlLaneGuidanceInformationGetPointer: its answer for a lane is an empty
+ *     stub), so the library copies a param's bytes as they are
+ *   - 0x33b7c, 0x33b94, 0x33bac, 0x33bc4 (data): the type word of each of the four entries of
+ *     iAP2LaneGuidanceInformationList becomes 0x0b, bytes (stock 5, 5, 0x0d, 0x0a)
+ *   - 0x30c80 (data): the id of the LaneGuidanceInformation entry becomes 0x5204. Written last: until then no message gets to
+ *     the code changed above
+ * DiPO then gets the lane message with its items as bytes (item type 11), which the DiPO part reads (dipo.LaneBytes,
+ * CpTurnsFit.lanes).
  *
  * Only for this car's library (whole-file md5 LIB_MD5), and only when every place maps to the library as it should (code
  * r-x, data rw- in /proc/self/maps) and holds the stock bytes (each place's md5, checked before anything is written);
@@ -79,6 +87,10 @@ final class Iap2Lanes {
     static boolean done;
     /** where the mappings are read (tests point it at a file of their own) */
     static String mapsFile = "/proc/self/maps";
+    /** the library file whose md5 and ELF header are read (tests point it at a file of their own; the mappings name LIB) */
+    static String libFile = LIB;
+    /** the memory the patch goes through; null: the car's (Real, by reflection). Tests give their own */
+    static Access memory;
 
     private Iap2Lanes() {
     }
@@ -125,19 +137,22 @@ final class Iap2Lanes {
 
     private static String apply(List<Mapping> maps) throws Exception {
         if (!mod.enabled()) return "turned off in the HMG-API app: the lane message (0x5204) stays in the library as stock";
-        String md5 = ModContext.md5(LIB);
-        if (!LIB_MD5.equals(md5)) return "not this car's library (md5 " + md5 + "): nothing written, lanes stay off";
-        List<Load> loads = loads(head(LIB, 512));
+        String md5 = ModContext.md5(libFile);
+        // another package may have changed the file (and let the lanes through itself): only say what this mod does
+        if (!LIB_MD5.equals(md5)) return "not this car's library (md5 " + md5 + "): this mod writes nothing";
+        List<Load> loads = loads(head(libFile, 512));
         if (loads == null) return "the library's ELF header isn't the expected one: nothing written, lanes stay off";
         long base = base(maps);
         if (base < 0) return "no code mapping of the library: nothing written, lanes stay off";
-        Raw raw;
-        try {
-            raw = Real.get();
-        } catch (Throwable t) {
-            return "no writer (" + t.getClass().getSimpleName() + ": " + t.getMessage() + "): nothing written, lanes stay off";
+        Access access = memory;
+        if (access == null) {
+            try {
+                access = Real.get();
+            } catch (Throwable t) {
+                return "no writer (" + t.getClass().getSimpleName() + ": " + t.getMessage() + "): nothing written, lanes stay off";
+            }
         }
-        return patch(new Mem(base, loads, maps, raw));
+        return patch(new Mem(base, loads, maps, access));
     }
 
     /**
@@ -158,21 +173,21 @@ final class Iap2Lanes {
         int before = 0, after = 0;
         StringBuilder other = new StringBuilder();
         for (int i = 0; i < SPOTS.length; i++) {
-            String h = md5(m.raw.peek(at[i], SPOTS[i].len));
+            String h = md5(m.access.peek(at[i], SPOTS[i].len));
             if (SPOTS[i].before.equals(h)) before++;
             else if (SPOTS[i].after.equals(h)) after++;
             else other.append(" 0x").append(Long.toHexString(SPOTS[i].off));
         }
         if (after == SPOTS.length) return "the lane message (0x5204) was already let through";
         if (before != SPOTS.length) {
-            return "not the stock bytes (" + (other.length() > 0 ? "other at" + other : "partly changed already") + "): nothing written, lanes stay off";
+            return "not the stock bytes (" + (other.length() > 0 ? "other at" + other : "partly changed already") + "): this mod writes nothing";
         }
         for (int i = 0; i < SPOTS.length; i++) {
-            boolean ok = m.seg(SPOTS[i].off, SPOTS[i].len).write ? m.raw.pokeData(at[i], SPOTS[i].bytes) : m.raw.pokeCode(at[i], SPOTS[i].bytes);
+            boolean ok = m.seg(SPOTS[i].off, SPOTS[i].len).write ? m.access.pokeData(at[i], SPOTS[i].bytes) : m.access.pokeCode(at[i], SPOTS[i].bytes);
             if (!ok) return "couldn't write at 0x" + Long.toHexString(SPOTS[i].off) + " (" + i + " of " + SPOTS.length + " written; the lane row is the last, so 0x5204 still isn't let in): lanes stay off";
         }
         for (int i = 0; i < SPOTS.length; i++) {
-            if (!SPOTS[i].after.equals(md5(m.raw.peek(at[i], SPOTS[i].len)))) {
+            if (!SPOTS[i].after.equals(md5(m.access.peek(at[i], SPOTS[i].len)))) {
                 return "0x" + Long.toHexString(SPOTS[i].off) + " didn't come out as written: lanes may not show";
             }
         }
@@ -298,7 +313,7 @@ final class Iap2Lanes {
     // --------------------------------------------------------------------------------------------------------- memory
 
     /** this process's memory, as the patch reaches it */
-    interface Raw {
+    interface Access {
         byte[] peek(long addr, int len);
 
         /** code (a read+exec page): writable for the copy, then read+exec again, the instruction cache flushed */
@@ -313,13 +328,13 @@ final class Iap2Lanes {
         final long base;
         final List<Load> loads;
         final List<Mapping> maps;
-        final Raw raw;
+        final Access access;
 
-        Mem(long base, List<Load> loads, List<Mapping> maps, Raw raw) {
+        Mem(long base, List<Load> loads, List<Mapping> maps, Access access) {
             this.base = base;
             this.loads = loads;
             this.maps = maps;
-            this.raw = raw;
+            this.access = access;
         }
 
         /** the segment holding file offsets [off, off + len), or null */
@@ -336,7 +351,7 @@ final class Iap2Lanes {
     }
 
     /** on the car: HMG-API's native peek and code writer, and libcore's plain store, by reflection */
-    static final class Real implements Raw {
+    static final class Real implements Access {
         final Method peek, pokeCode, store;
         final boolean storeLong;
 

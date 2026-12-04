@@ -26,7 +26,7 @@ import hmgapi.hook.ModEntry;
  * official mod's handover to the CarPlay channel throws (not tied to kor_tbt: Now Playing comes over the same session).
  *
  * #90 (2026-12-04): in the same process Iap2Lanes lets CarPlay lane guidance (0x5204) through the stock libiap2session.so
- * (six places in memory, once the library is loaded) with kor_tbt and kor_tbt_lanes on; the DiPO part reads it raw.
+ * (six places in memory, once the library is loaded) with kor_tbt and kor_tbt_lanes on; the DiPO part reads its lanes as bytes.
  */
 public final class Nx4KorHooks extends ModEntry {
     static final String DIPO = "com.daudio.app.dipo";

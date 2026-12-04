@@ -7,8 +7,8 @@ final class LaneSession {
     final int id;
     int callbacks;
     int received, noBody, noGroup, emptyList, requested;
-    /** #90: messages with raw lanes (the patched iAP2 server) read, and dropped because a lane didn't parse */
-    int raw, rawBad;
+    /** #90: messages whose lanes came as bytes (Iap2Lanes) and were read, and those dropped because a lane didn't read */
+    int bytesRead, bytesUnread;
     int lastIndex = -1, lastCount;
 
     LaneSession(int id, Logger logger) {
@@ -32,12 +32,12 @@ final class LaneSession {
         if (++noGroup == 1) summary("missing group");
     }
 
-    /** #90: a message with raw lanes was read (ok) or dropped (a lane didn't parse) */
-    void raw(boolean ok) {
-        if (ok) {
-            if (++raw == 1) summary("raw lanes");
-        } else if (++rawBad == 1) {
-            summary("raw lane bad");
+    /** #90: a message whose lanes came as bytes was read, or dropped (a lane didn't read) */
+    void byteLanes(boolean read) {
+        if (read) {
+            if (++bytesRead == 1) summary("lane bytes read");
+        } else if (++bytesUnread == 1) {
+            summary("lane bytes unread");
         }
     }
 
@@ -56,6 +56,6 @@ final class LaneSession {
         logger.log("CarPlay lane 122: session=" + id + " " + event + " received=" + received
                 + " noBody=" + noBody + " noGroup=" + noGroup + " emptyList=" + emptyList
                 + " requested=" + requested + " lastIndex=" + lastIndex + " lastCount=" + lastCount
-                + " raw=" + raw + " rawBad=" + rawBad);
+                + " bytesRead=" + bytesRead + " bytesUnread=" + bytesUnread);
     }
 }
