@@ -249,12 +249,12 @@ NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 셋입니다.
 | `docs/troubleshooting.md` | 차에서 설치하다 문제가 생길 때 |
 | `docs/emulator-test.md` | 에뮬레이터에서 관리 앱 테스트 |
 | `docs/qemu-dongle-test.md` | QEMU에서 USB Wi-Fi 동글 테스트(PC에 꽂은 동글로 우리 드라이버·패치) |
-| `docs/development.md` | 개발 기본 규칙(성능: 모든 로직은 성능 문제가 없을지 따져서 만들기) |
+| `docs/development.md` | 개발 기본 규칙(성능: 모든 로직은 성능 문제가 없을지 따져서 만들기, 테스트: 영역 파일의 모습·코드 경로와 영역 표·만들 때 지킬 규칙과 그것을 지키게 하는 검사) |
 | `docs/glossary.md` | 용어(관리 앱, 테스트) |
 | `docs/git-flow.md` | 브랜치 전략(Git Flow) |
 | [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues) | 정하지 않은 것(라벨 `결정 필요`), 차에서 확인할 일(`차 확인`), 릴리스 일(`릴리스`) |
 | `docs/release.md` | 태그로 도는 배포(GitHub Actions)와 배포 키 |
-| `tests/` | PC 시험(`mod-test.sh`), 에뮬레이터 시험 스크립트(`emu/`), QEMU 동글 테스트의 게스트 쪽(`qemu/`) |
+| `tests/` | PC 테스트(입구 `mod-test.sh`, 공통 `lib.sh`, 영역 파일 `mod/<영역>.sh`, 테스트 규칙 검사 `tools/test-rules.py`), 에뮬레이터 시험 스크립트(`emu/`), QEMU 동글 테스트의 게스트 쪽(`qemu/`) |
 
 **만들기**
 
@@ -293,8 +293,10 @@ cp mod/icons/icon_night.png app/res/drawable-night-hdpi/ic_launcher.png
 
 **PC 시험**
 - `sh tests/mod-test.sh`: `mod.json`(뺀 것 포함), 앱 메뉴 타일 그림과 앱 아이콘, 서비스 래퍼, 삭제 전 정리, 상태 판정(공식 무선 모드·훅·프로젝션 AP·Wi-Fi 부품·USB Wi-Fi 동글), [지금 재부팅]·[동글 켜기] 요청, 동글 부팅 서비스, USB 설치기(공식 무선 모드 설치, 옛 2.0.x 되돌리기, map 만들기·확인, 계획 읽기와 적용, 진행 기록), 지우기(HMG-API를 먼저 지운 경우, `UNINSTALL-ALL` 포함), 공식 무선 모드 받기(`fetch-wireless.sh`), 관리 앱의 `ReportTest`, 한국 카플레이 길안내의 판단(`TbtGateTest`), 뒷좌석 벨트 조회 기록(`BeltLogTest`, `RearBeltTest`, #126), 카플레이 채널 넘기기 다시 부르기(`Iap2HandoverTest`, #131), 정적 검사. `HMGAPI_SRC`에 HMG-API 소스를 주면 빌드와 HMG-API 엔진(PC) 설치·계획·지우기, 차종 제한(NX4.KOR 260902만)까지 봅니다. `ANDROID_HOME`도 있으면 `hooks.jar`를 진짜로 만들고 곧 회전 그림 판단과 곧 회전 거리(`NearFitTest`)도 돌립니다. 이 모드는 HMG-API 1.1.0 이상을 요구하므로 `HMGAPI_SRC`도 v1.1.0 이상이어야 합니다(낮으면 엔진이 설치를 거절하고 테스트가 실패로 알림).
-  - 끝에 영역별 걸린 시간(초, ok 수)과 영역 파일 후보([#124](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/124))별 합을 내고, 끝 줄은 "모두 통과(ok N개)" 또는 "실패 N개(ok M개)"입니다(건너뛴 것이 있으면 skip 수도).
-  - 테스트 폴더는 `TMPDIR`(없으면 `/tmp`) 아래에 만들고 끝나면 지웁니다(`KEEP=1`이면 남김).
+  - 테스트는 영역 파일(`tests/mod/<영역>.sh`)로 나뉘어 있고, 입구가 영역을 하나씩 따로 프로세스로 돌립니다([#124](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/124)). 영역 목록은 `sh tests/mod-test.sh --list`입니다. 고치는 중에는 `sh tests/mod-test.sh status dongle`처럼 고른 영역만 돌려도 되고, 리뷰·합치기 전에는 모든 영역을 돌립니다. `--each`는 차례대로 한 번, 거꾸로 한 번 돌려 결과 줄이 같은지 봅니다(영역이 다른 영역에 기대지 않는지).
+  - 테스트를 더하거나 고칠 때는 [`docs/development.md`](docs/development.md) "테스트"의 규칙(어느 영역에 두나, 혼자 돌기, 자기 테스트 폴더에만 쓰기 등)을 따릅니다. `static` 영역이 규칙을 어긴 꼴을 찾아 실패로 알립니다.
+  - 끝에 구간별 걸린 시간(초, ok 수)과 영역별 합을 내고, 끝 줄은 "모두 통과(ok N개)" 또는 "실패 N개(ok M개)"입니다(건너뛴 것이 있으면 skip 수도). 영역이 끝까지 돌지 않았거나 같은 이름의 테스트 줄이 둘 이상이어도 실패입니다.
+  - 테스트 폴더는 영역마다 `TMPDIR`(없으면 `/tmp`) 아래에 따로 만들고 끝나면 지웁니다(`KEEP=1`이면 남기고 경로를 알림).
   - 여러 테스트(다른 세션·리뷰어·워크트리)와 손 빌드를 같은 `HMGAPI_SRC`로 함께 돌려도 됩니다. HMG-API `tools/mkmodpkg.sh`가 `HMGAPI_SRC/out`의 고정 경로에 쓰므로, `scripts/build.sh`가 빌드 한 번씩 `HMGAPI_SRC/out/.nx4-kor-build.lock`을 잠그고 다른 빌드는 기다립니다(끝난 빌드가 남긴 잠금은 치움, `NX4_HMGAPI_LOCK_WAIT`초(기본 300) 넘게 안 풀리면 멈춤. [`docs/design.md`](docs/design.md) "묶음과 라이선스 파일"). 테스트는 고정 `/tmp` 경로에 쓰지 않습니다(정적 검사가 `scripts/*.sh`·`drivers/lib.sh`를 봄).
 - 에뮬레이터: 관리 앱을 1920x720 에뮬레이터에 띄워 상태별 화면과 [지금 재부팅] 흐름을 봅니다. 준비와 순서는 [`docs/emulator-test.md`](docs/emulator-test.md).
 - QEMU 동글 테스트: PC에 꽂은 USB Wi-Fi 동글을 QEMU 가상 머신(같은 판 3.18.24 커널)으로 넘겨, 우리 드라이버·패치로 드라이버 올리기, 채널 표, 2.4GHz·5GHz AP, 뽑기를 봅니다(`sh scripts/qemu-dongle-test.sh`). 준비와 결과는 [`docs/qemu-dongle-test.md`](docs/qemu-dongle-test.md).
