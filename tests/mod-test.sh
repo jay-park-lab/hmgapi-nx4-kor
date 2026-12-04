@@ -2905,14 +2905,16 @@ PY'
     _bldstuck=$(grep "^HMGAPI_SRC 잠금: .*멈춥니다" $T/build.out)
   }
   # HMGAPI_SRC 잠금(build.sh, PR #140 리뷰 2·3·4). 가짜 HMGAPI_SRC($FH)로 본다(진짜 HMGAPI_SRC의 잠금은 건드리지 않음). 가짜
-  # mkmodpkg.sh는 모드 폴더를 묶어 out/packages에 두고, 부를 때마다 begin·end 줄을 $FH/mk.log에 남긴다(FAKE_MK_SECS초 쉼,
-  # FAKE_MK_FAIL이면 묶음 없이 끝남)
+  # mkmodpkg.sh는 모드 폴더를 묶어 out/packages에 두고, 부를 때마다 begin·end 줄을 $FH/mk.log에 남긴다(FAKE_MK_GATE를 주면 그
+  # 파일이 생길 때까지 begin 뒤에서 멈춤, FAKE_MK_FAIL이면 묶음 없이 끝남). 기다림은 시간이 아니라 줄·파일로 맞춘다(PR #140 리뷰 5:
+  # 부하가 커도 잠금이 맞으면 통과하게, #124 규칙 7). waitln <파일> <grep 패턴>: 그 줄이 나올 때까지 기다림(상한 30초)
+  waitln() { _wi=0; until grep -q "$2" "$1" 2>/dev/null; do [ $_wi -lt 300 ] || return 1; /bin/sleep 0.1; _wi=$((_wi+1)); done; }
   FH=$T/fhs; FL=$FH/out/.nx4-kor-build.lock; mkdir -p $FH/tools
   cat > $FH/tools/mkmodpkg.sh <<'E'
 #!/bin/sh
 H=$(cd "$(dirname "$0")/.." && pwd)
 echo "begin $$" >> $H/mk.log
-[ -z "$FAKE_MK_SECS" ] || sleep "$FAKE_MK_SECS"
+[ -z "$FAKE_MK_GATE" ] || { i=0; until [ -e "$FAKE_MK_GATE" ] || [ $i -ge 300 ]; do /bin/sleep 0.1; i=$((i+1)); done; }
 mkdir -p $H/out/packages; rm -f $H/out/packages/nx4-kor.zip
 [ -n "$FAKE_MK_FAIL" ] || (cd "$1" && zip -q -r $H/out/packages/nx4-kor.zip .)
 echo "end $$" >> $H/mk.log
@@ -2925,9 +2927,10 @@ E
     '[ "$(cat $T/build.rc)" = 0 ] && [ -f $T/out-lk/hmgapi-nx4-kor-$V.zip ] && [ "$(mkn)" = 2 ] && ! grep -q "HMGAPI_SRC 잠금" $T/build.out && [ ! -e $FL ]' || cat $T/build.out
   fb FAKE_MK_FAIL=1
   check "  만들다 실패해도 잠금을 남기지 않음(EXIT 트랩)" '[ "$(cat $T/build.rc)" != 0 ] && grep -q "모드 zip을 만들지 못했습니다" $T/build.out && [ ! -e $FL ]' || cat $T/build.out
-  # 살아 있는 빌드가 쥔 잠금(그 pid의 명령줄이 적힌 것과 같음. 여기서는 이 테스트 자신을 쥔 빌드로 적고 2초 뒤 풂): 풀릴 때까지 기다린 뒤 만든다
-  mkdir -p $FL; ps -ww -p $$ -o args= > $FL/args; echo $$ > $FL/pid
-  (sleep 2; rm -rf $FL) & _lkh=$!
+  # 살아 있는 빌드가 쥔 잠금(그 pid의 명령줄이 적힌 것과 같음. 여기서는 이 테스트 자신을 쥔 빌드로 적고, 빌드가 "기다립니다"를 낸 뒤 풂):
+  # 풀릴 때까지 기다린 뒤 만든다
+  mkdir -p $FL; ps -ww -p $$ -o args= > $FL/args; echo $$ > $FL/pid; : > $T/build.out
+  (waitln $T/build.out "기다립니다"; rm -rf $FL) & _lkh=$!
   fb; wait $_lkh
   check "  살아 있는 다른 빌드가 쥐었으면 치우지 않고 풀릴 때까지 기다린 뒤(어느 빌드인지 알림) 만듦" \
     '[ "$(cat $T/build.rc)" = 0 ] && grep -q "^HMGAPI_SRC 잠금: 같은 HMGAPI_SRC를 쓰는 다른 빌드(pid $$: .*mod-test.sh.*)가 끝나기를 기다립니다(최대 300초)" $T/build.out && ! grep -q "치움" $T/build.out && [ ! -e $FL ]' || cat $T/build.out
@@ -2943,9 +2946,10 @@ E
   fb NX4_HMGAPI_LOCK_WAIT=2
   check "  다른 사용자의 살아 있는 빌드(pid 1)가 쥔 잠금은 치우지 않고, NX4_HMGAPI_LOCK_WAIT초 넘게 안 풀리면 만들지 않고 멈춤(그 잠금은 그대로)" \
     '[ "$(cat $T/build.rc)" != 0 ] && grep -q "^HMGAPI_SRC 잠금: 다른 빌드(pid 1: .*)가 2초 넘게 끝나지 않아 멈춥니다" $T/build.out && ! grep -q "치움" $T/build.out && [ "$(cat $FL/pid)" = 1 ] && [ "$(mkn)" = "$_mk0" ] && [ -n "$_bldstuck" ]' || cat $T/build.out
-  _lks=$(date +%s); fb; _lke=$(( $(date +%s) - _lks ))
+  # 잠금이 그대로라 build.sh를 불렀다면 "기다립니다"가 나온다
+  fb
   check "  그 뒤의 bld는 build.sh를 부르지 않고 같은 실패로 바로 남김(빌드마다 다시 기다리지 않음, PR #140 리뷰 2)" \
-    '[ "$(cat $T/build.rc)" != 0 ] && grep -q "2초 넘게 끝나지 않아 멈춥니다" $T/build.out && ! grep -q "기다립니다" $T/build.out && [ "$(mkn)" = "$_mk0" ] && [ $_lke -le 1 ]' || cat $T/build.out
+    '[ "$(cat $T/build.rc)" != 0 ] && grep -q "2초 넘게 끝나지 않아 멈춥니다" $T/build.out && ! grep -q "기다립니다" $T/build.out && [ "$(mkn)" = "$_mk0" ]' || cat $T/build.out
   _bldstuck=
   # 적힌 pid의 지금 명령줄이 적힌 것과 다르면(그 빌드는 끝났고 pid를 다른 프로세스가 받음) 기다리지 않고 치운다
   echo "sh scripts/build.sh (끝난 빌드)" > $FL/args
@@ -2958,15 +2962,18 @@ E
   check "  pid를 아직 적지 않은 잠금(막 잡은 참)은 치우지 않고 기다림" \
     '[ "$(cat $T/build.rc)" != 0 ] && grep -q "^HMGAPI_SRC 잠금: 다른 빌드(pid ?: ?)가 1초 넘게 끝나지 않아 멈춥니다" $T/build.out && [ -d $FL ]' || cat $T/build.out
   rm -rf $FL; _bldstuck=
-  # 함께 돈 두 빌드: mkmodpkg.sh(2초)부터 zip 복사까지가 겹치지 않음(begin·end가 차례로)
-  : > $FH/mk.log
-  for _n in 1 2; do
-    (env NX4_MOD_KEY=$T/test-mod.key NX4_APK=$T/test.apk NX4_HOOKS_JAR=$T/hooks.jar NX4_WIRELESS_ZIP=$WZF NX4_BUSYBOX=none HMGAPI_SRC=$FH FAKE_MK_SECS=2 OUT=$T/out-lk$_n sh $B/scripts/build.sh > $T/lk$_n.out 2>&1; echo $? > $T/lk$_n.rc) &
-    eval "_lkp$_n=\$!"
-  done
+  # 함께 돈 두 빌드: 첫째가 mkmodpkg.sh 안(begin 뒤, 문 파일을 기다림)에 있는 동안 둘째를 띄우고, 둘째가 "기다립니다"를 낸 뒤 문을 연다.
+  # 그러면 두 빌드는 늘 잠금에서 만나고, mkmodpkg.sh부터 zip 복사까지가 겹치지 않아야 한다(begin·end가 차례로)
+  lkb() { _n=$1; shift; (env NX4_MOD_KEY=$T/test-mod.key NX4_APK=$T/test.apk NX4_HOOKS_JAR=$T/hooks.jar NX4_WIRELESS_ZIP=$WZF NX4_BUSYBOX=none HMGAPI_SRC=$FH OUT=$T/out-lk$_n "$@" sh $B/scripts/build.sh > $T/lk$_n.out 2>&1; echo $? > $T/lk$_n.rc) & }
+  : > $FH/mk.log; rm -f $T/lkgate
+  lkb 1 FAKE_MK_GATE=$T/lkgate; _lkp1=$!
+  waitln $FH/mk.log "^begin "
+  lkb 2; _lkp2=$!
+  waitln $T/lk2.out "기다립니다"
+  touch $T/lkgate
   wait $_lkp1 $_lkp2
-  check "  같은 HMGAPI_SRC로 함께 돈 두 빌드는 하나씩 만듦(mkmodpkg.sh가 겹치지 않음, 한쪽이 기다림)" \
-    '[ "$(cat $T/lk1.rc)$(cat $T/lk2.rc)" = 00 ] && [ "$(cut -d" " -f1 $FH/mk.log | tr "\n" " ")" = "begin end begin end " ] && cat $T/lk1.out $T/lk2.out | grep -q "^HMGAPI_SRC 잠금: 같은 HMGAPI_SRC를 쓰는 다른 빌드" && [ ! -e $FL ]' || { cat $FH/mk.log $T/lk1.out $T/lk2.out; }
+  check "  같은 HMGAPI_SRC로 함께 돈 두 빌드는 하나씩 만듦(뒤의 빌드가 기다림, mkmodpkg.sh가 겹치지 않음)" \
+    '[ "$(cat $T/lk1.rc)$(cat $T/lk2.rc)" = 00 ] && [ "$(cut -d" " -f1 $FH/mk.log | tr "\n" " ")" = "begin end begin end " ] && grep -q "^HMGAPI_SRC 잠금: 같은 HMGAPI_SRC를 쓰는 다른 빌드" $T/lk2.out && [ ! -e $FL ]' || { cat $FH/mk.log $T/lk1.out $T/lk2.out; }
   # hooks.jar를 받지 않았고 만들 수도 없으면(ANDROID_HOME 없음) 묶음을 만들지 않는다
   bld env -u NX4_HOOKS_JAR -u ANDROID_HOME NX4_BUSYBOX=$T/test-bb OUT=$T/out-nohooks
   check "빌드: hooks.jar를 만들지 못하면(ANDROID_HOME 없음) 묶음을 만들지 않음" \
