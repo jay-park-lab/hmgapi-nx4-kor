@@ -173,13 +173,13 @@ sh scripts/build-driver.sh --src-asset
 ```
 
 - 모비스 원본 묶음을 받아 sha256(`e7533517…`)을 확인하고, `AVNT5W_TCC803XKK_kernel/`만 꺼내 폴더 값을 확인한 뒤, 이름 차례·시각·소유자를 고정해 묶습니다(`tar --sort=name`, `xz -9` 한 스레드). 결과는 `out/drivers/src/`입니다.
-- 자산을 바꿀 일이 생기면(모비스가 새 판을 냄 등) 새 태그로 올리고 `inputs.sh`의 `MOBIS_*` 값과 이 표를 고칩니다. 올린 자산은 바꾸지 않습니다.
+- 자산을 바꿀 일이 생기면(모비스가 새 판을 냄 등) 새 태그로 올리고 `inputs.sh`의 `MOBIS_*`·`KERNEL_COPY_URL` 값과 이 표를 고칩니다. 커널 뼈대 사본(아래)도 새 태그에 함께 올립니다(`KERNEL_COPY_URL`은 `MOBIS_SRC_TAG`와 같은 릴리스여야 함, `tests/mod-test.sh`). 올린 자산은 바꾸지 않습니다.
 
   ```sh
-  gh release create src-mobis-avnt5w-r9 out/drivers/src/mobis-avnt5w-r9-kernel.tar.xz <고지 zip> --target <커밋> --prerelease --latest=false --title "<제목>" --notes-file <설명>
+  gh release create src-mobis-avnt5w-r9 out/drivers/src/mobis-avnt5w-r9-kernel.tar.xz <고지 zip> linux-3.18.24.tar.xz --target <커밋> --prerelease --latest=false --title "<제목>" --notes-file <설명>
   ```
 
-- 커널 뼈대 사본은 kernel.org의 `linux-3.18.24.tar.xz`를 받아 sha256(`inputs.sh` `KERNEL_SHA256`)을 확인한 뒤 그대로 올렸습니다(`gh release upload src-mobis-avnt5w-r9 linux-3.18.24.tar.xz`). `.ko`에 커널 헤더의 인라인 코드가 들어가므로 대응 소스를 남의 서버에만 기대지 않으려는 것이고, 빌드는 지금처럼 kernel.org에서 받습니다(`inputs.sh` `KERNEL_COPY_URL`은 대응 소스 안내만 씀, #102).
+- 커널 뼈대 사본은 kernel.org의 `linux-3.18.24.tar.xz`를 받아 sha256(`inputs.sh` `KERNEL_SHA256`)을 확인한 뒤 그대로 올렸습니다(`gh release upload src-mobis-avnt5w-r9 linux-3.18.24.tar.xz`). `.ko`에 커널 헤더의 인라인 코드가 들어가므로 대응 소스를 남의 서버에만 기대지 않으려는 것이고, 빌드는 지금처럼 kernel.org에서 받습니다(`inputs.sh` `KERNEL_COPY_URL`은 대응 소스 안내만 씀, #102). 그래서 사본이 빠지거나 지워져도 빌드로는 드러나지 않아, release 워크플로 `check` job과 drivers 워크플로의 "커널 뼈대 사본 확인"이 그 릴리스 자산의 digest가 `sha256:<KERNEL_SHA256>`인지 봅니다(없거나 다르면 실패).
 - `v*`가 아닌 태그라 release 워크플로(모드 배포)는 돌지 않습니다. 다만 모드 릴리스의 `--generate-notes`가 바로 앞 릴리스부터 변경을 세므로, 이 자산 뒤 첫 모드 릴리스의 노트 범위를 확인합니다([`docs/release.md`](../docs/release.md)).
 
 ## 빌드

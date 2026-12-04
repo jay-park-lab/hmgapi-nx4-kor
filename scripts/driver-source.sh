@@ -73,7 +73,9 @@ NX4 KOR USB Wi-Fi 동글 드라이버의 대응 소스 (GNU GPL-2.0, 전문은 n
 
 빌드
 - 쉬운 길: 이 저장소를 커밋 $REV 로 받은 뒤(git clone, 얕은 클론이 아니게) 저장소 맨 위에서 sh scripts/build-driver.sh
-  (Docker, 리눅스 x86). 원본 드라이버는 위 주소에서 같은 커밋을 다시 받고, 커널 소스는 위 주소에서 받아 sha256을 맞춘다.
+  (Docker, 리눅스 x86). 원본 드라이버는 위 주소에서 같은 커밋을 다시 받고, 모비스 커널 폴더는 위 주소에서,
+  커널 뼈대는 원래 출처 kernel.org에서 받아 sha256을 맞춘다. kernel.org에서 받을 수 없으면 위 사본을 받아 sha256을 맞춘 뒤 아래
+  "이 묶음의 파일로 직접"처럼 빌드한다.
   결과는 out/drivers/tcc803x/<드라이버>/bcmdhd.ko와 빌드 정보 bcmdhd.ko.txt입니다.
 - 이 묶음의 파일로 직접(원본 저장소가 없어져도): 커널 트리를 nx4-kor/drivers/kernel/prepare.sh로 준비하고, 원본 폴더에
   nx4-kor/drivers/<드라이버>/*.diff를 파일 이름 차례로 patch -p1 한 뒤 nx4-kor/drivers/build-in-container.sh의 build_driver처럼

@@ -68,3 +68,18 @@ jobs:
           path: out/drivers/tcc803x/
           if-no-files-found: error
           retention-days: 30
+
+      # 대응 소스(SOURCE.txt)가 먼저 가리키는 커널 뼈대 사본이 그 릴리스에 같은 sha256(GitHub digest)으로 있는지(#102, PR #139 리뷰 1).
+      # inputs.sh를 바꾼 PR에서 일찍 잡으려고 둔다. release 워크플로 check job과 같은 run(tests/mod-test.sh가 둘이 같은지 봄)
+      - name: 커널 뼈대 사본 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          . drivers/inputs.sh
+          R=${KERNEL_COPY_URL%/*}
+          D=$(gh api "repos/$GH_REPO/releases/tags/${R##*/}" --jq ".assets[] | select(.browser_download_url == \"$KERNEL_COPY_URL\") | .digest") || D=
+          [ "$D" = "sha256:$KERNEL_SHA256" ] \
+            || { echo "::error::대응 소스가 가리키는 커널 뼈대 사본($KERNEL_COPY_URL)이 릴리스에 없거나 sha256이 다릅니다(digest: ${D:-없음}). drivers/README.md \"커널 소스 자산\"대로 올려 주세요"; exit 1; }
+          echo "커널 뼈대 사본: $KERNEL_COPY_URL ($D)"

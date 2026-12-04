@@ -2516,6 +2516,23 @@ check "  릴리스 워크플로가 이 묶음을 만들어(SOURCE.txt 확인) �
   'grep -q "sh scripts/driver-source.sh \"out/hmgapi-nx4-kor-\$V-driver-source.tar.gz\"" $B/.github/workflows/release.yml && grep -q "nx4/out/hmgapi-nx4-kor-\${{ needs.check.outputs.version }}-driver-source.tar.gz" $B/.github/workflows/release.yml && grep -q "gh release create \"\$TAG\" \"\$F1\" \"\$F2\" \"\$F3\"" $B/.github/workflows/release.yml && grep -q "hmgapi-nx4-kor-\$V-driver-source.tar.gz" $B/scripts/build.sh'
 check "  SOURCE.txt 확인은 목록을 파일로 받은 뒤 찾음(tar | grep -q는 pipefail에서 SIGPIPE로 멈춤, PR #101 리뷰 1), PC 빌드의 SOURCE.txt는 driver-source.sh로 만들어 함께 주라고 적음" \
   '! grep -q "tar -tzf .*| *grep" $B/.github/workflows/release.yml && grep -q "tar -tzf \"out/hmgapi-nx4-kor-\$V-driver-source.tar.gz\" > " $B/.github/workflows/release.yml && grep -q "릴리스가 아닌 PC 빌드면" $B/scripts/build.sh'
+# 대응 소스가 먼저 가리키는 커널 뼈대 사본이 릴리스에 있는지(#102, PR #139 리뷰 1): release check job과 drivers 워크플로의 같은 step을
+# 그대로 꺼내 가짜 gh로(워크플로와 같은 bash -eo pipefail, 저장소 맨 위에서) 돌린다. 인터넷은 쓰지 않는다
+for w in release drivers; do
+  awk '/name: 커널 뼈대 사본 확인$/ { f = 1 } f && /run: \|$/ { r = 1; next } r && /^$/ { next } r && !/^          / { exit } r { sub(/^          /, ""); print }' $B/.github/workflows/$w.yml > $DS/kc-$w.sh
+done
+mkdir -p $DS/kcbin
+cat > $DS/kcbin/gh <<'EOF'
+#!/bin/sh
+echo "$*" > "$KC_ARGS"
+[ "$KC_RC" = 0 ] || { echo "gh: HTTP 404" >&2; exit "$KC_RC"; }
+[ -z "$KC_OUT" ] || echo "$KC_OUT"
+EOF
+chmod +x $DS/kcbin/gh
+kcrun() { rm -f $DS/kc.args; (cd $B && env PATH=$DS/kcbin:$PATH GH_REPO=o/r KC_ARGS=$DS/kc.args KC_RC="$1" KC_OUT="$2" bash -eo pipefail $DS/kc-release.sh) > $DS/kc.out 2>&1; echo $?; }
+KCD=sha256:$(. $DI; echo $KERNEL_SHA256)
+check "커널 뼈대 사본 확인(release check job과 drivers 워크플로의 같은 step, #102): 그 릴리스 자산의 digest가 KERNEL_SHA256이면 통과, 자산이 없거나 digest가 다르거나 gh가 실패하면 멈춤" \
+  '[ -s $DS/kc-release.sh ] && cmp -s $DS/kc-release.sh $DS/kc-drivers.sh && [ "$(kcrun 0 $KCD)" = 0 ] && grep -qF "api repos/o/r/releases/tags/$(. $DI; echo $MOBIS_SRC_TAG) " $DS/kc.args && grep -qF "== \"$(. $DI; echo $KERNEL_COPY_URL)\"" $DS/kc.args && [ "$(kcrun 0 "")" = 1 ] && grep -q "커널 뼈대 사본(.*)이 릴리스에 없거나 sha256이 다릅니다(digest: 없음)" $DS/kc.out && [ "$(kcrun 0 sha256:0000)" = 1 ] && grep -q "(digest: sha256:0000)" $DS/kc.out && [ "$(kcrun 1 $KCD)" = 1 ] && grep -q "(digest: 없음)" $DS/kc.out' || { cat $DS/kc-release.sh; cat $DS/kc.args $DS/kc.out; }
 # --- scripts/qemu-dongle-test.sh(docs/qemu-dongle-test.md): QEMU에서 동글 테스트. 진짜 빌드·QEMU는 동글과 Docker가 있는 PC에서만
 # 돌린다. 여기서는 인자·멈춤, 가짜 docker로 빌드 두 단계(같은 볼륨·이미지, 이 테스트 폴더, 드라이버), 가짜 qemu로 넘기는 인자와 기록을 본다
 QX=$T/qx; mkdir -p $QX/bin $QX/noqemu $QX/out

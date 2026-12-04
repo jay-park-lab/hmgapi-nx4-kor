@@ -102,6 +102,22 @@ jobs:
             exit 1
           fi
 
+      # 동글 드라이버 대응 소스(SOURCE.txt)가 먼저 가리키는 커널 뼈대 사본이 그 릴리스에 같은 sha256(GitHub digest)으로 있는지(#102,
+      # PR #139 리뷰 1). 빌드는 kernel.org에서 받으므로 사본이 빠지거나 지워져도 다른 곳에서는 드러나지 않는다.
+      # drivers 워크플로에도 같은 run으로 둔다(tests/mod-test.sh가 둘이 같은지 보고 가짜 gh로 돌림)
+      - name: 커널 뼈대 사본 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          . drivers/inputs.sh
+          R=${KERNEL_COPY_URL%/*}
+          D=$(gh api "repos/$GH_REPO/releases/tags/${R##*/}" --jq ".assets[] | select(.browser_download_url == \"$KERNEL_COPY_URL\") | .digest") || D=
+          [ "$D" = "sha256:$KERNEL_SHA256" ] \
+            || { echo "::error::대응 소스가 가리키는 커널 뼈대 사본($KERNEL_COPY_URL)이 릴리스에 없거나 sha256이 다릅니다(digest: ${D:-없음}). drivers/README.md \"커널 소스 자산\"대로 올려 주세요"; exit 1; }
+          echo "커널 뼈대 사본: $KERNEL_COPY_URL ($D)"
+
       - name: JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
