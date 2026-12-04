@@ -162,6 +162,9 @@ up_s() { $BB awk '{ print int($1) }' $UPTIME 2>/dev/null; }
 # 프로젝션 AP를 기다리는 시간(부팅 뒤 초). HMG-API Wi-Fi 지기는 Android Wi-Fi 서비스가 뜨자마자 한 번 띄우고, 안 되면 약 1분 동안
 # 자주, 그 뒤 30초마다 다시 시도한다. 이 시간 전에는 AP가 없어도(ap.fail이 있어도) "켜는 중"으로 보고, 지나면 "부품 없음"·"못 켬"을 낸다
 AP_WAIT=${AP_WAIT:-300}
+# 부팅 서비스 svc/dongle.sh가 꽂힌 동글을 찾는 시간(부팅 뒤 초, 그쪽 NX4_DONGLE_FIND와 같게). 데이터 포트 장치는 부팅 뒤 약 12초에야
+# 보이므로, 그 전에는 동글이 안 보여도 "빠짐"으로 보지 않는다(아래 donglegone, PR #132 리뷰 1)
+DG_FIND=${NX4_DONGLE_FIND:-30}
 NOWIFI_MSG="이 차의 내비에는 Wi-Fi 부품이 없는 것으로 보여 무선 카플레이·안드로이드 오토를 쓸 수 없습니다. 유선 연결과 계기판 길안내는 그대로 쓸 수 있습니다."
 
 # --- 판정은 한 곳에서 ---
@@ -169,7 +172,8 @@ NOWIFI_MSG="이 차의 내비에는 Wi-Fi 부품이 없는 것으로 보여 무�
 # 관리 앱은 상태 파일의 verdict·verdict_lv·verdict_msg를 그대로 보인다.
 # 판정 순서: HMG-API 부팅 보호 → 설치 중 → 이 모드의 차가 아님 → HMG-API 판 → 설치기가 남긴 재부팅 필요·실패 →
 # 공식 무선 모드(설치·켜짐·판) → HMG-API 훅(map) → 공식 모드의 훅 → 무선 카플레이 설정 → 무선 기능 → 프로젝션 AP 요청 →
-# 연결됨 → 다른 Wi-Fi 패키지 → AP 켜짐(준비됨·일반 핫스팟) → Wi-Fi 클라이언트 → USB Wi-Fi 동글 꽂힘(켜기 전) → 이번 부팅 칩 없음(Wi-Fi 부품 없음) →
+# 연결됨 → 다른 Wi-Fi 패키지 → AP 켜짐(준비됨·일반 핫스팟) → Wi-Fi 클라이언트 → USB Wi-Fi 동글 꽂힘(켜기 전) → USB Wi-Fi 동글 빠짐 →
+# 이번 부팅 칩 없음(Wi-Fi 부품 없음) →
 # AP 꺼짐 → 켜는 중(부팅 뒤 5분 전) → Wi-Fi 부품 없음(5분 뒤) → 못 켬.
 # 순정 기능 목록(#82): 관리 앱이 PackageManager.getSystemAvailableFeatures()로 읽어(pm list features와 같은 출처) 앱 개인 폴더에
 # "boot=<부팅 id>" 줄과 "feature:<이름>" 줄들로 남긴다(StatusActivity.writeFeatures, Report.featText). 기능은 부팅 때 정해져 부팅 안에서는
@@ -229,6 +233,10 @@ st_collect() {
   K_DGDRV=$(yesno [ -r "$DONGLE_IDS" ]); K_DG=none; dongle_find && K_DG="$_DV $_DN"
   K_DGON=none; ko_on && K_DGON=$_KO
   K_DGBTN=no; [ $K_DGDRV = yes ] && [ $K_CHIP = no ] && K_DGBTN=yes
+  # 이 차에서 동글을 쓰는가: 지금 순정 자리에 우리 드라이버가 걸려 있거나(이번 부팅에 걸었음, 동글을 빼도 재부팅 전까지 남음),
+  # svc/dongle.sh의 기록($DONGLE)이 있음(우리 드라이버를 걸 때마다 쓰고, 이 모드를 지울 때와 건 뒤 칩이 보일 때만 지움. 재부팅·업데이트에는
+  # 남음). 기록은 동글 없이 부팅한 경우(진단 USB를 꽂은 채 부팅 등, 2026-12-03 08:41 차)를 잡는다
+  K_DGUSED=no; { [ "$K_DGON" != none ] && [ "$K_DGON" != other ]; } || [ -s "$DONGLE" ] && K_DGUSED=yes
   # 이번 부팅에 칩이 없음(svc/nochip.sh의 이번 부팅 기록, 없으면 지금 커널 기록으로 lib.sh nochip_now), 그리고 nochip.sh가 ap.boot를 썼는가
   # 기록 뒤에 동글을 꽂았으면(칩·wlan0·동글이 보임) 기록을 믿지 않는다(lib.sh nochip_mark)
   K_NOCHIPW=$(yesno nochip_mark); K_NOCHIP=$K_NOCHIPW; [ $K_NOCHIP = yes ] || K_NOCHIP=$(yesno nochip_now)
@@ -327,6 +335,19 @@ st_verdict() {
     # USB Wi-Fi 동글(#60): 칩이 없는 내비에 우리 드라이버가 받는 동글이 꽂혔는데 그 드라이버가 순정 자리에 걸리지 않았다(부팅 뒤에 꽂음).
     # 그대로면 nochip의 ap.boot로 HMG-API 지기가 다시 시도하지 않거나 "켜는 중"·"못 켬"에 머문다. [동글 켜기]로 안내한다(PR #100 리뷰 4)
     _vs dongleoff 1 "USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [동글 켜기]를 눌러 주세요."
+  elif [ "$K_DGBTN" = yes ] && [ "$K_DG" = none ] && [ "$K_DGUSED" = yes ] && [ "$K_DGON" != other ] \
+      && { [ "$K_DGON" != none ] || [ "$K_NOCHIP" = yes ] || { [ -n "$K_UP" ] && [ "$K_UP" -ge "$DG_FIND" ]; }; }; then
+    # USB Wi-Fi 동글이 빠짐: 칩이 없는 내비에서 동글을 쓰는 차(위 K_DGUSED)인데 지금 우리 드라이버가 받는 동글이 꽂혀 있지 않다.
+    # 진단 USB를 꽂으려고 동글을 뺀 경우 등(2026-12-03 차: 예전에는 아래 nowifipart "부품 없음"이 나왔음). 아래 nowifipart·apoff·
+    # apwait보다 앞에 둔다(그 판정들의 원인이 빠진 동글이므로). 다시 꽂으면 svc/dongle.sh의 지켜보기가 켠다(#107).
+    # 다른 모드가 순정 자리에 건 것(other)이면 이 모드가 켜지 않으므로 뺀다(dongleoff와 같은 규칙).
+    # 순정 자리가 비어 있고 기록만 있으면, 부팅 서비스가 동글을 찾는 DG_FIND초(데이터 포트 장치는 부팅 뒤 약 12초에야 보임)가 지난
+    # 뒤에만 본다. 그 전에는 동글을 꽂은 채 부팅해도 안 보이므로 아래 판정(보통 apwait "켜는 중")으로 간다(PR #132 리뷰 1).
+    # 단 이번 부팅에 칩 없음(K_NOCHIP)이면 바로 본다: 순정 드라이버가 칩 켜기를 포기한 줄(약 18초)은 데이터 포트 장치가 보이는 때보다
+    # 늦고, K_NOCHIP은 동글일 수 있는 USB 장치가 안 보일 때만 참이다(lib.sh chip_or_dongle). 이 예외가 없으면 18~30초에 nowifipart로 떨어짐(리뷰 4)
+    # 순정이 포트 전원을 껐다 켜는 3~4초(꽂은 채 부팅 약 40초, 꽂은 뒤 약 8초) 사이에 화면을 열면 잠깐 이 판정이 나올 수 있다(예전에는 그때 nowifipart).
+    # 다시 꽂아 켜져도 지켜보기(--auto)는 상태 파일을 새로 쓰지 않고 관리 앱은 열 때만 읽으므로, 화면을 다시 열라고 쓴다(PR #132 리뷰 2)
+    _vs donglegone 1 "USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다(꽂고 1분쯤 뒤 화면을 다시 열어 확인해 주세요)."
   elif [ "$K_NOCHIP" = yes ] && k_feat com.hkmc.software.wifihotspot; then
     # 이번 부팅에 칩이 없음(nochip.sh 기록 또는 lib.sh nochip_now: 이 내비에서 칩을 본 적 없음, wlan0 없음, 순정 드라이버가 이번 부팅에 칩 켜기를
     # 포기함). 그 부팅에는 칩이 올라오지 않으므로 아래 "켜는 중"(부팅 뒤 5분)을 기다리지 않는다. 핫스팟 기능은 아래와 같이 본다
@@ -356,7 +377,7 @@ st_verdict() {
     installing) V_S1="설치: 진행 중" ;;
     reboot) V_S1="설치: 재부팅 필요" ;;
     bootguard) V_S1="설치: HMG-API 훅 꺼짐(부팅 보호)" ;;
-    ready|connected|aphotspot|wificlient|nowifipart|apoff|apfail|apwait|hooksoff|dongleoff) V_S1="설치: 끝남" ;;
+    ready|connected|aphotspot|wificlient|nowifipart|apoff|apfail|apwait|hooksoff|dongleoff|donglegone) V_S1="설치: 끝남" ;;
     *) V_S1="설치: 안 됨(오른쪽 안내를 보세요)" ;;
   esac
   if [ "$V_CODE" = otherwifi ]; then V_S2="무선 Wi-Fi: 다른 패키지가 씀"
@@ -366,6 +387,7 @@ st_verdict() {
   elif [ "$V_CODE" = wificlient ]; then V_S2="무선 Wi-Fi: 일반 Wi-Fi 접속 중"
   elif [ "$V_CODE" = apwait ]; then V_S2="무선 Wi-Fi: 켜는 중"
   elif [ "$V_CODE" = dongleoff ]; then V_S2="무선 Wi-Fi: 동글 꽂힘(켜기 전)"
+  elif [ "$V_CODE" = donglegone ]; then V_S2="무선 Wi-Fi: 동글 빠짐"
   else V_S2="무선 Wi-Fi: 꺼짐"; fi
   if [ "${K_CP:-0}" != 0 ]; then V_S3="폰 연결: 카플레이 ${K_CP}대 연결됨"
   else V_S3="폰 연결: 지금 연결된 폰 없음"; fi
@@ -402,11 +424,13 @@ status_kv() {
   echo "feat_src=$K_FEATSRC"
   echo "chip=$K_CHIP"
   echo "wlan0=$K_WLAN"
-  # USB Wi-Fi 동글: 묶음의 드라이버(yes/no), 꽂힌 동글("<vid:pid> <드라이버>" 또는 none), 순정 자리에 건 것(드라이버·other·none), [동글 켜기]
+  # USB Wi-Fi 동글: 묶음의 드라이버(yes/no), 꽂힌 동글("<vid:pid> <드라이버>" 또는 none), 순정 자리에 건 것(드라이버·other·none), [동글 켜기],
+  # 이 차에서 동글을 쓰는가(지금 우리 드라이버가 걸림, 또는 svc/dongle.sh의 기록이 있음)
   echo "dongle_drivers=$K_DGDRV"
   echo "dongle=$K_DG"
   echo "dongle_on=$K_DGON"
   echo "dongle_btn=$K_DGBTN"
+  echo "dongle_used=$K_DGUSED"
   # 이번 부팅에 칩이 없음(순정 드라이버가 포기함, svc/nochip.sh), 그래서 nochip.sh가 HMG-API의 다시 시도를 멈춤(ap.boot를 씀)
   echo "nochip=$K_NOCHIP"
   echo "nochip_mark=$K_NOCHIPW"

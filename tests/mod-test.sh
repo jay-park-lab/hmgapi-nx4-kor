@@ -1530,7 +1530,7 @@ SH=$T/sh
 stsh() {
   (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$T/sw HMGDATA=$SH PROG=$T/sprog BOOT_ID=$T/bootid UPTIME=$T/suptime \
      WIFI_SEEN=$T/wifiseen SDIO=$T/nosdio SYSNET=$T/sysnet PROCNET=$T/procnet PROC=$T/sproc STATUS=$T/status.txt SRC=$T/softap.conf \
-     HMGINST=$T/sinst HMGLOG=$T/shlog HOOKSTARTS=$T/shook/starts NX4_DMESG=$T/sdmesg NOCHIP=$T/snochip USBDEV=$T/susb "$@" sh $TP/bin/status.sh) > $T/st.out 2>&1
+     HMGINST=$T/sinst HMGLOG=$T/shlog HOOKSTARTS=$T/shook/starts NX4_DMESG=$T/sdmesg NOCHIP=$T/snochip USBDEV=$T/susb DONGLE=$T/sdongle "$@" sh $TP/bin/status.sh) > $T/st.out 2>&1
 }
 sv() { sed -n "s/^$1=//p" $T/status.txt; }
 # 순정 AP 설정(softap.conf 형식 3: int, writeUTF 문자열 S1 일반 핫스팟 SSID, S2 카플레이 SSID, S3, S4 비밀번호)
@@ -1544,7 +1544,7 @@ PY
 # 준비된 차: HMG-API 1.1.0(훅 켜짐, map 확인됨), 공식 모드 2.2.0이 켜지고 훅이 켜짐, 무선 기능·순정 핫스팟 기능 켜짐,
 # 프로젝션 AP 요청이 있고 이번 부팅에 떠서 netd(99)가 띄운 hostapd(1234)가 카플레이 SSID(S2)로 돎, Wi-Fi 칩을 본 기록
 streset() {
-  rm -rf $SH $T/sw $T/sproc $T/sysnet $T/procnet $T/shlog $T/sprog $T/status.txt $T/ps.out $T/wifiseen $T/shook $T/snochip $T/susb
+  rm -rf $SH $T/sw $T/sproc $T/sysnet $T/procnet $T/shlog $T/sprog $T/status.txt $T/ps.out $T/wifiseen $T/shook $T/snochip $T/susb $T/sdongle
   mkdir -p $SH/mods/wireless-carplay-aa $SH/state $SH/wifi $SH/settings $T/sw $T/sproc/1234 $T/sproc/99 $T/sysnet/wlan0 $T/procnet $T/shlog $T/shook
   printf '{\n  "id": "wireless-carplay-aa",\n  "version": "2.2.0"\n}\n' > $SH/mods/wireless-carplay-aa/mod.json
   printf 'version 1.1.0\nbuild x\n' > $T/sinst
@@ -1749,6 +1749,42 @@ check "  꽂힌 동글의 드라이버가 걸려 있으면 dongleoff가 아님" 
 printf '%s\n' "99 20 179:13 /data/other/bcmdhd.ko $T/sslot rw shared:20 - ext4 /dev/block/data rw" > $T/smountinfo3
 stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo3
 check "  다른 모드가 순정 자리에 건 것(dongle_on=other)이면 dongleoff가 아님([동글 켜기]도 other로 끝남, PR #100 리뷰 7)" '[ "$(sv dongle_on)" = other ] && [ "$(sv verdict)" != dongleoff ]' || cat $T/status.txt
+# 동글이 빠짐(2026-12-03 차): 칩 없는 차에서 동글을 쓰는데(순정 자리에 우리 드라이버가 걸림, 또는 svc/dongle.sh의 기록 DONGLE)
+# 지금 꽂힌 동글이 없음 → nowifipart("부품 없음")가 아니라 donglegone. 19:38 진단: 이번 부팅에 걸고 쓰다 뺌(dongle_on=rtl8831bu, dongle=none, nochip=yes)
+streset; noap; rm -f $T/wifiseen; echo "$DHDL" > $T/sdmesg; cat $T/bootid > $T/snochip; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
+check "status.sh 동글 빠짐: 칩 없는 내비의 순정 자리에 우리 드라이버가 걸려 있는데 꽂힌 동글이 없으면 nowifipart가 아니라 donglegone(노랑, '안 됨'으로 끝내지 않음, 무선 Wi-Fi '동글 빠짐', dongle_used=yes)" \
+  '[ "$(sv verdict)" = donglegone ] && [ "$(sv verdict_lv)" = 1 ] && [ "$(sv verdict_end)" = no ] && [ "$(sv verdict_msg)" = "USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다(꽂고 1분쯤 뒤 화면을 다시 열어 확인해 주세요)." ] && [ "$(sv s1)" = "설치: 끝남" ] && [ "$(sv s2)" = "무선 Wi-Fi: 동글 빠짐" ] && [ "$(sv dongle)" = none ] && [ "$(sv dongle_on)" = rtl8831bu ] && [ "$(sv dongle_used)" = yes ] && [ "$(sv nochip)" = yes ] && [ "$(sv dongle_btn)" = yes ]' || cat $T/status.txt
+usbdev $T/susb 4-1 0bda b831; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2; rm -rf $T/susb
+check "  다시 꽂으면(드라이버가 걸린 동글이 보임) donglegone이 아님" '[ "$(sv dongle)" = "0bda:b831 rtl8831bu" ] && [ "$(sv verdict)" != donglegone ] && [ "$(sv verdict)" != dongleoff ]' || cat $T/status.txt
+# 08:41 진단: 동글 없이 부팅해 순정 자리가 비어 있음(dongle_on=none). 지난 부팅에 건 기록만 남음
+echo "other-boot 0bda:b831 rtl8831bu 10" > $T/sdongle; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
+check "  동글 없이 부팅해 순정 자리가 비어 있어도 svc/dongle.sh의 기록(지난 부팅)이 있으면 donglegone(2026-12-03 08:41 차)" \
+  '[ "$(sv verdict)" = donglegone ] && [ "$(sv dongle_on)" = none ] && [ "$(sv dongle_used)" = yes ]' || cat $T/status.txt
+# 부팅 직후: 동글을 꽂은 채 부팅해도 데이터 포트 장치는 약 12초 뒤에야 보이고 svc/dongle.sh는 30초(NX4_DONGLE_FIND)까지 찾는다.
+# 그 전에는 기록만으로 "빠짐"이라 하지 않는다(PR #132 리뷰 1). 칩 없음 기록·커널 줄·ap.boot가 아직 없는 때로 본다
+rm -f $T/snochip $SH/wifi/ap.boot; : > $T/sdmesg; echo "8.00 1.00" > $T/suptime; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
+check "  부팅 뒤 30초 전에는 순정 자리가 비어 있고 기록만 있어도 donglegone이 아님(apwait '켜는 중', PR #132 리뷰 1)" \
+  '[ "$(sv verdict)" = apwait ] && [ "$(sv dongle_on)" = none ] && [ "$(sv dongle_used)" = yes ]' || cat $T/status.txt
+echo "20.00 1.00" > $T/suptime; echo "$DHDL" > $T/sdmesg; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
+check "  30초 전이라도 순정 드라이버가 칩 켜기를 포기했고(커널 줄, 약 18초) 동글일 수 있는 USB 장치가 없으면(nochip=yes) nowifipart가 아니라 donglegone(PR #132 리뷰 4)" \
+  '[ "$(sv nochip)" = yes ] && [ "$(sv verdict)" = donglegone ] && [ "$(sv s2)" = "무선 Wi-Fi: 동글 빠짐" ]' || cat $T/status.txt
+: > $T/sdmesg; echo "30.00 1.00" > $T/suptime; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
+check "  부팅 뒤 30초가 지나면 기록만 있어도 donglegone" '[ "$(sv nochip)" = no ] && [ "$(sv verdict)" = donglegone ]' || cat $T/status.txt
+echo "8.00 1.00" > $T/suptime; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
+check "  순정 자리에 우리 드라이버가 걸려 있으면(이번 부팅에 걸고 뺌) 30초 전에도 donglegone" '[ "$(sv verdict)" = donglegone ] && [ "$(sv dongle_on)" = rtl8831bu ]' || cat $T/status.txt
+echo "100.00 50.00" > $T/suptime; echo "$DHDL" > $T/sdmesg; cat $T/bootid > $T/snochip; cat $T/bootid > $SH/wifi/ap.boot
+stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo3
+check "  다른 모드가 순정 자리에 걸었으면(other) 기록이 있어도 donglegone이 아님(nowifipart, dongleoff와 같은 규칙)" '[ "$(sv dongle_on)" = other ] && [ "$(sv verdict)" = nowifipart ]' || cat $T/status.txt
+stsh KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
+check "  묶음에 동글 드라이버가 없으면(dongle_btn=no) 걸린 것·기록이 있어도 donglegone이 아님(nowifipart)" '[ "$(sv dongle_btn)" = no ] && [ "$(sv verdict)" = nowifipart ]' || cat $T/status.txt
+: > $T/wifiseen; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2; rm -f $T/wifiseen
+check "  칩이 있는 내비면(dongle_btn=no) donglegone이 아님" '[ "$(sv chip)" = yes ] && [ "$(sv dongle_btn)" = no ] && [ "$(sv verdict)" != donglegone ]' || cat $T/status.txt
+rm -f $T/sdongle; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
+check "  동글을 건 적이 없는 칩 없는 차(순정 자리 비었고 기록 없음)는 그대로 nowifipart('부품 없음(USB 동글 필요)'), dongle_used=no" \
+  '[ "$(sv verdict)" = nowifipart ] && [ "$(sv dongle_used)" = no ] && [ "$(sv dongle_btn)" = yes ] && [ "$(sv s2)" = "무선 Wi-Fi: 부품 없음(USB 동글 필요)" ]' || cat $T/status.txt
+# 동글로 AP를 띄운 부팅: 지기가 ap.boot를 썼고 dongle.sh가 칩 없음 기록을 지웠으며 커널 줄도 밀려남. 그때 동글을 빼면 apoff("폰을 연결해 보고")가 아님
+streset; noap; rm -f $T/wifiseen; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
+check "  동글로 AP를 띄운 부팅(ap.boot, 칩 없음 기록 없음)에 동글을 빼면 apoff가 아니라 donglegone" '[ "$(sv ap_boot)" = yes ] && [ "$(sv nochip)" = no ] && [ "$(sv verdict)" = donglegone ]' || cat $T/status.txt
 check "재부팅을 안내하는 문구에 '3분 후'가 없음(설치기는 부팅 보호 확인 뒤 안내하고 [지금 재부팅]이 보호를 막음). 부팅 보호 문구의 '3분 넘게 켜 두세요'만 남김" \
   '! grep -q "3분 후" $PKG/bin/status.sh $B/usb/troubleShooter $B/app/java/io/github/jayparklab/nx4kor/*.java && [ "$(grep -c "3분 넘게 켜 두세요" $PKG/bin/status.sh)" = 2 ]'
 

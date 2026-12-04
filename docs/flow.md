@@ -228,8 +228,8 @@ flowchart TD
   G --> H["8 wmhooksoff<br/>공식 모드 훅 꺼짐"]
   H --> I["9 bridgeoff · 10 nofeat ·<br/>11 noproj"]
   I --> J["12 connected<br/>무선 연결됨"]
-  J --> K["13 otherwifi · 14 aphotspot ·<br/>15 ready · 16 wificlient · 17 dongleoff"]
-  K --> L["18 nowifipart · 19 apoff · 20 apwait ·<br/>21 nowifipart · 22 apfail"]
+  J --> K["13 otherwifi · 14 aphotspot ·<br/>15 ready · 16 wificlient ·<br/>17 dongleoff · 18 donglegone"]
+  K --> L["19 nowifipart · 20 apoff · 21 apwait ·<br/>22 nowifipart · 23 apfail"]
 ```
 
 ## 5. 지우기
