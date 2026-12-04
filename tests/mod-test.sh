@@ -19,10 +19,10 @@
 #
 # 입구가 실행 중에 보는 것(docs/development.md "테스트" 지키게 하는 장치):
 # - 영역이 끝까지 돌았는지(area_end), 종료 코드와 FAIL 줄이 맞는지, 영역의 셈과 결과 파일의 줄 수가 같은지, 이름이 하나뿐인지
-# - 저장소 체크아웃: 영역이 끝날 때마다 git의 HEAD·상태 줄·HEAD와 다른 파일마다의 내용 체크섬을 앞 것과 견준다. 바뀌었으면 그사이
-#   돈 영역들과 바뀐 줄을 적어 실패(규칙 4)
-# - 남은 프로세스: 영역마다 따로 프로세스 그룹으로 띄우고(set -m, 안 되면 setsid), 영역이 끝난 뒤 그 그룹에 남은 프로세스가 있으면
-#   거두고 실패(규칙 5). 그룹을 따로 둘 수 없으면(dash에 터미널이 없고 setsid도 없음) 이 검사만 건너뛰고 그렇다고 적는다
+# - 저장소 체크아웃: 영역이 끝날 때마다 git의 HEAD·상태 줄·HEAD와 다른 파일마다의 내용 체크섬, git이 무시하는 빌드 결과의 이름과
+#   시작 뒤 바뀌었는지를 앞 것과 견준다. 바뀌었으면 그사이 돈 영역들과 바뀐 줄을 적어 실패(규칙 4)
+# - 남은 프로세스: 영역마다 따로 프로세스 그룹으로 띄우고(setsid, 없으면 set -m), 영역이 끝난 뒤 그 그룹에 남은 프로세스가 있으면
+#   거두고 실패(규칙 5). 그룹을 따로 둘 수 없으면(setsid가 없고 작업 제어를 켜지 못함) 이 검사만 건너뛰고 그렇다고 적는다
 B=$(cd "$(dirname "$0")/.." && pwd)
 # 영역 목록. 오래 걸리는 것부터 적는다(이 차례로 띄우므로 긴 영역이 먼저 돈다. 시간은 끝에 내는 "영역별 합"으로 본다). 새 영역은
 # 여기, tests/mod/<영역>.sh, docs/development.md "테스트"의 코드 경로·영역 표에 함께 더한다(static 영역의 테스트 규칙 검사가 셋이
@@ -68,15 +68,23 @@ RUN=$(mktemp -d "${_td:-/tmp}/nx4-kor-run.XXXXXX")
 if [ -n "$KEEP" ]; then echo "실행 기록 폴더: $RUN"; fi
 _t0=$(date +%s)
 
-# 영역마다 따로 프로세스 그룹: set -m(작업 제어)이면 백그라운드 작업마다 그룹이 생긴다. dash는 터미널이 없으면 작업 제어를 끄므로
-# (CI·서브에이전트) 그때는 setsid(리눅스)로 띄운다. 둘 다 안 되면 남은 프로세스 검사를 건너뛴다(입구 자신의 그룹을 거두지 않게).
+# 영역마다 따로 프로세스 그룹: setsid(리눅스)가 있으면 그것으로 띄우고, 없으면(맥) set -m(작업 제어)으로 백그라운드 작업마다 그룹을
+# 만든다. setsid를 먼저 쓰는 까닭: dash의 set -m은 터미널이 있으면 자기가 앞 그룹이 될 때까지 SIGTTIN을 보내, 터미널 뒤(sh … &)에서
+# 돌리면 입구가 멈춘다(PR #147 리뷰 1). 같은 까닭으로 bash(맥 sh)가 아니면 set -m은 터미널 뒤에서 돌 때(ps의 pgid와 tpgid가 다름.
+# 터미널이 없으면 tpgid가 0 이하)는 켜지 않는다. 둘 다 안 되면 남은 프로세스 검사를 건너뛴다(입구 자신의 그룹을 거두지 않게).
 # 작업 제어는 영역을 띄울 때만 켠다(켜 두면 입구의 sleep·git도 따로 그룹이 되어 터미널의 Ctrl-C가 입구에 오지 않음)
-set -m 2>/dev/null
-case $- in
-  *m*) PG=m; set +m ;;
-  *) if command -v setsid >/dev/null 2>&1; then PG=setsid; else PG=none; fi ;;
-esac
-[ $PG != none ] || echo "참고: 영역을 따로 프로세스 그룹으로 띄울 수 없어(작업 제어·setsid 없음) 남은 프로세스 검사를 건너뜁니다"
+if command -v setsid >/dev/null 2>&1; then PG=setsid
+else
+  PG=none
+  if [ -n "$BASH_VERSION" ]; then _fg=yes
+  else _fg=$(ps -o pgid= -o tpgid= -p $$ 2>/dev/null | awk '{ print ($2 <= 0 || $1 == $2) ? "yes" : "no" }')
+  fi
+  if [ "$_fg" = yes ]; then
+    set -m 2>/dev/null
+    case $- in *m*) PG=m; set +m ;; esac
+  fi
+fi
+[ $PG != none ] || echo "참고: 영역을 따로 프로세스 그룹으로 띄울 수 없어(setsid 없음, 작업 제어를 못 켬 또는 터미널 뒤에서 돎) 남은 프로세스 검사를 건너뜁니다"
 
 # 저장소 체크아웃의 모습: HEAD, 상태 줄, HEAD와 다른 파일(고친 것·새 것)마다 내용 체크섬. 바뀌면 어느 줄이 바뀌었는지로 무엇이
 # 바뀌었는지 보인다(이미 고친 파일을 더 고친 것은 그 파일의 내용 줄). git이 아니면 비교를 건너뛴다. --no-optional-locks: 같은
@@ -87,7 +95,12 @@ snap() {
   _fs=$({ git --no-optional-locks -C "$B" diff HEAD --name-only; git --no-optional-locks -C "$B" ls-files --others --exclude-standard; } |
     while IFS= read -r _f; do [ ! -f "$B/$_f" ] || printf '%s\n' "$_f"; done)
   [ -z "$_fs" ] || printf '%s\n' "$_fs" | (cd "$B" && tr '\n' '\0' | xargs -0 cksum) | sed 's/^/내용 /'
+  # git이 무시하는 빌드 결과(out/·mod/app/·mod/bin/busybox): 영역이 저장소에 만들거나 바꾸면 손 빌드·배포가 그것을 쓴다(PR #147
+  # 리뷰 2). 묶음·차 기록이라 클 수 있어 내용 체크섬 대신 이름과, 입구가 시작한 뒤 바뀌었는지(find -newer)만 본다
+  git --no-optional-locks -C "$B" ls-files --others --ignored --exclude-standard -- out mod/app mod/bin | sed 's/^/무시 /'
+  (cd "$B" && find out mod/app mod/bin -type f -newer $RUN/stamp 2>/dev/null) | sed 's/^/시작 뒤 바뀜 /'
 }
+: > $RUN/stamp
 if git -C "$B" rev-parse --is-inside-work-tree >/dev/null 2>&1; then GIT=1; snap > $RUN/snap 2>&1
 else GIT=; echo "참고: $B 가 git 체크아웃이 아니어서 체크아웃 비교를 건너뜁니다"
 fi
@@ -113,7 +126,7 @@ left() { ps -A -o pid= -o pgid= -o command= | awk -v g=$1 '$2 == g { $2 = ""; pr
 finish() {
   eval "_p=\$pid_$2; _s=\$t0_$2"
   wait $_p 2>/dev/null
-  _el=$(( $(date +%s) - _s ))
+  _el=$(( $(date +%s) - _s )); _lp=
   _new=; for _x in $RUNNING; do [ $_x = $2 ] || _new="$_new $_x"; done; RUNNING=$_new; NRUN=$((NRUN - 1))
   if [ $PG != none ]; then
     # 영역이 거둔 프로세스가 막 끝나는 중일 수 있어 2초까지 기다린다
@@ -121,7 +134,7 @@ finish() {
     while [ -n "$_left" ] && [ $_k -lt 10 ]; do sleep 0.2; _k=$((_k + 1)); _left=$(left $_p); done
     if [ -n "$_left" ]; then
       problem "$2 가 끝난 뒤 그 영역이 띄운 프로세스가 남았습니다(거둠, 규칙 5): $(echo "$_left" | sed 's/^ *//' | tr '\n' ';' | cut -c1-300)"
-      kill -TERM -$_p 2>/dev/null
+      kill -TERM -$_p 2>/dev/null; _lp=", 남은 프로세스"
     fi
   fi
   if [ -n "$GIT" ]; then
@@ -135,10 +148,13 @@ finish() {
   _c=$(cat $1/$2.count 2>/dev/null)
   set -- "$1" "$2" $_c
   # 영역의 한 줄은 "통과·실패"로 시작한다(테스트 결과 줄 ok·FAIL·skip과 섞이지 않게)
-  if [ "$_rc" = 0 ] && [ -n "$3" ] && [ "$4" = 0 ]; then
+  # 테스트는 모두 통과했어도 남은 프로세스가 있으면 실패 줄(위의 "영역 실패" 줄, PR #147 리뷰 3. 출력은 다시 내지 않음)
+  if [ "$_rc" = 0 ] && [ -n "$3" ] && [ "$4" = 0 ] && [ -n "$_lp" ]; then
+    printf '실패 %-11s ok %3s개%s  %3d초\n' $2 $3 "$_lp" $_el
+  elif [ "$_rc" = 0 ] && [ -n "$3" ] && [ "$4" = 0 ]; then
     printf '통과 %-11s ok %3s개%s  %3d초\n' $2 $3 "$([ "$5" = 0 ] || echo ", skip $5개")" $_el
   else
-    printf '실패 %-11s ok %s개, FAIL %s개, 종료 코드 %s  %3d초\n' $2 "${3:-?}" "${4:-?}" "${_rc:-?}" $_el
+    printf '실패 %-11s ok %s개, FAIL %s개, 종료 코드 %s%s  %3d초\n' $2 "${3:-?}" "${4:-?}" "${_rc:-?}" "$_lp" $_el
     echo "---- $2 출력 ----"; cat $1/$2.log; echo "---- $2 출력 끝 ----"
   fi
 }

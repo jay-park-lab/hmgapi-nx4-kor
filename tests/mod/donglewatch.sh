@@ -56,7 +56,7 @@ rm -rf $T/ow2; mkdir -p $T/ow2
 /bin/sleep 0.5
 [ -s $T/ow2/wait.pid ] && kill $(cut -d' ' -f1 $T/ow2/wait.pid) 2>/dev/null
 check "  결과 앞의 상태 쓰기는 status.sh --once: 실제로 돌리면 상태 파일만 쓰고 설치 대기를 남기지 않음(인자 없이 돌리면 남김), 감시자 파일은 어느 쪽도 쓰지 않음(#82), dongle.sh가 그것을 부름(PR #113 리뷰 3·8)" \
-  'grep -q "^verdict=" $T/once.txt && [ ! -e $T/ow/wait.pid ] && [ -s $T/ow2/wait.pid ] && ! ls $T/ow $T/ow2 | grep -q watch && grep -q "APP=\$NX4_APP sh \$NX4_APP/bin/status.sh --once" $DA/svc/dongle.sh' || { cat $T/once.out; echo "ow: $_once"; ls $T/ow2; }
+  'grep -q "^verdict=" $T/once.txt && [ ! -e $T/ow/wait.pid ] && [ -s $T/ow2/wait.pid ] && ! { ls $T/ow; ls $T/ow2; } | grep -q watch && grep -q "APP=\$NX4_APP sh \$NX4_APP/bin/status.sh --once" $DA/svc/dongle.sh' || { cat $T/once.out; echo "ow: $_once"; ls $T/ow2; }
 # 지켜보기는 셸 안에서만 USB 목록을 읽는다(글롭·read, 외부 명령 없음): 5초마다 프로세스를 띄우지 않게
 _usg=$(sed -n '/^usb_sig() {/,/^}/p' $DA/svc/dongle.sh)
 check "  지켜보기의 USB 목록 읽기(usb_sig)는 외부 명령 없이 셸 안에서만(글롭과 read), 기본 5초마다" \
