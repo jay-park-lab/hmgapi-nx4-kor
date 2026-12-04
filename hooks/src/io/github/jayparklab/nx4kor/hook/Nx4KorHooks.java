@@ -27,6 +27,9 @@ import hmgapi.hook.ModEntry;
  *
  * #90 (2026-12-04): in the same process Iap2Lanes lets CarPlay lane guidance (0x5204) through the stock libiap2session.so
  * (six places in memory, once the library is loaded) with kor_tbt and kor_tbt_lanes on; the DiPO part reads its lanes as bytes.
+ *
+ * #122 (2026-12-04): in DiPO CpKeyFrame asks the phone for a key frame when the CarPlay picture stalls (a decoder failure or
+ * a screen timeout, which stock DiPO only logs). Not tied to kor_tbt (the picture); setting cp_key_frame turns it off.
  */
 public final class Nx4KorHooks extends ModEntry {
     static final String DIPO = "com.daudio.app.dipo";
@@ -72,6 +75,11 @@ public final class Nx4KorHooks extends ModEntry {
             return;
         }
         if (!DIPO.equals(app.packageName)) return;   // as the official mod (Wireless.appLoaded)
+        try {
+            CpKeyFrame.install(mod, app);   // #122: the picture, not turn-by-turn (kor_tbt off too)
+        } catch (Throwable t) {
+            mod.error(CpKeyFrame.LOG + "asking for a key frame didn't start", t);
+        }
         if (!mod.settingBoolean("kor_tbt", true)) {
             mod.log("CarPlay (NX4 KOR): Korean turn-by-turn off (setting kor_tbt): the official mod's as it is");
             return;

@@ -21,7 +21,7 @@ import hmgapi.hook.ModContext;
  * iAP2 server (com.tcc.iap2server), six places of the library are changed in this process's memory (never the file), once
  * it is loaded and before any CarPlay session. They come from disassembling this car's library (docs/design.md "카플레이
  * 차선"); offsets are file offsets:
- *   - 0x23690 (code, 2 bytes): iAP2ControlLaneGuidanceInformation hands ParseParamListNew no group callback (movs r0, #0 in
+ *   - 0x23690 (code, 2 bytes): iAP2ControlLaneGuidanceInformation hands iAP2SessionPacketParseParamListNew no group callback (movs r0, #0 in
  *     place of add r0, pc, which took iAP2ControlLaneGuidanceInformationGetPointer: its answer for a lane is an empty
  *     stub), so the library copies a param's bytes as they are
  *   - 0x33b7c, 0x33b94, 0x33bac, 0x33bc4 (data): the type word of each of the four entries of

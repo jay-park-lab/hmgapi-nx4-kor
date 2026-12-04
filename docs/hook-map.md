@@ -48,7 +48,7 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 ## 지금 걸린 지점
 
 - **공식 무선 모드 2.2.0: 41곳**(`replace` 21, `change` 6, `observe` 14). 39곳은 메서드이고, 2곳은 필드(`iap2.init_info.use_vehicle_information`, `iap2.init_info.use_vehicle_status`, `change`)입니다.
-- **이 모드: 13곳.** 공식 모드가 순정 내비에서 `replace`하는 길안내 8곳에 DiPO에서 `change`(`framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_turn_list_new`, `update_lane_info`, `update_tp_destination_name`, `update_tp_crossroad_name`, `update_tp_turn_list`), `dipo.iap2_proxy.stop_route_guidance`에 `observe`(공식 모드도 `observe`), 그리고 순정 iAP2 서버의 `iap2.service.receive_connect`·`receive_disconnect`에 `observe`(카플레이 채널 넘기기 다시 부르기, [#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131). 공식 모드는 이 둘을 `Points.call`로 부르기만 하고 훅으로 걸지 않음), 같은 프로세스의 `framework.runtime.load`·`load_library`에 `observe`입니다(차선 안내가 든 `libiap2session.so`가 올라오는 때를 보고 그 메모리를 바꿈, [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90). HMG-API도 이 둘에 네이티브 패치용 훅을 검). 그 밖에 map 밖의 이름 훅이 순정 내비에 2개, HSCAN을 쓰는 앱 프로세스마다 HSCAN의 `$Stub.onTransact` 1개와 `$Stub$Proxy`의 뒷좌석 조회 메서드(찾은 수만큼, 읽기만, #126)가 있습니다(위).
+- **이 모드: 15곳.** 공식 모드가 순정 내비에서 `replace`하는 길안내 8곳에 DiPO에서 `change`(`framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_turn_list_new`, `update_lane_info`, `update_tp_destination_name`, `update_tp_crossroad_name`, `update_tp_turn_list`), `dipo.iap2_proxy.stop_route_guidance`에 `observe`(공식 모드도 `observe`), 그리고 순정 iAP2 서버의 `iap2.service.receive_connect`·`receive_disconnect`에 `observe`(카플레이 채널 넘기기 다시 부르기, [#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131). 공식 모드는 이 둘을 `Points.call`로 부르기만 하고 훅으로 걸지 않음), 같은 프로세스의 `framework.runtime.load`·`load_library`에 `observe`(차선 안내가 든 `libiap2session.so`가 올라오는 때를 보고 그 메모리를 바꿈, [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90). HMG-API도 이 둘에 네이티브 패치용 훅을 검), DiPO의 `dipo.carplay.decode_failure`·`screen_timeout`에 `observe`입니다(카플레이 그림 멈춤 복구, [#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122). 불리면 `dipo.carplay.force_key_frame`을 `Points.call`로 부르기만 하고 그 지점에는 걸지 않음. 공식 모드 2.2.0은 셋 다 쓰지 않음). 그 밖에 map 밖의 이름 훅이 순정 내비에 2개, HSCAN을 쓰는 앱 프로세스마다 HSCAN의 `$Stub.onTransact` 1개와 `$Stub$Proxy`의 뒷좌석 조회 메서드(찾은 수만큼, 읽기만, #126)가 있습니다(위).
 - **HMG-API 자체: 메서드 33곳**(1.1.0 소스의 `Points.hook` 호출에서 찾음). 앱 메뉴 타일, 스플릿 화면, 별(★) 키, 프로젝션 AP, 카플레이·안드로이드 오토 세션 등에 씁니다. 그중 5곳은 공식 모드도 `observe`로 겁니다.
 - 2026-11-30 차 기록에서 훅이 켜진 것을 볼 수 있습니다: `zygote: hooked ActivityThread.handleBindApplication`, `launcher: hooked menu list and entry resources`, `[nx4-kor] navigation (NX4 KOR): phone turn bar goes into the stock trap frame (2 hooks)`, `[wireless-carplay-aa] Phone Projection menu hook in com.android.btsettings`, `mods: 2 launcher entries, 1 star key actions, 2 with hooks`.
 
@@ -62,22 +62,23 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 
 | 묶음 | 수 | 판정 |
 |---|---|---|
-| 가. 공개 소스나 실차 기록이 훅을 거는 메서드 | 69 | 직접 훅 대상 |
+| 가. 공개 소스나 실차 기록이 훅을 거는 메서드 | 71 | 직접 훅 대상 |
 | 나. 생성자 | 10 | 직접 훅 대상 |
 | 다. 정적 메서드 | 26 | 추가 확인 |
-| 라. 인터페이스가 아닌 클래스의 인스턴스 메서드 | 52 | 추가 확인 |
+| 라. 인터페이스가 아닌 클래스의 인스턴스 메서드 | 50 | 추가 확인 |
 | 마. AIDL 인터페이스의 메서드 | 54 | 걸 수 없음 |
 
-- **직접 훅 대상은 79곳입니다.**
-  - 가를 거는 곳: HMG-API만 26, HMG-API와 공식 모드 5, HMG-API와 이 모드 2, 공식 모드만 25, 공식 모드와 이 모드 9, 이 모드만 2입니다.
+- **직접 훅 대상은 81곳입니다.**
+  - 가를 거는 곳: HMG-API만 26, HMG-API와 공식 모드 5, HMG-API와 이 모드 2, 공식 모드만 25, 공식 모드와 이 모드 9, 이 모드만 4입니다.
   - 실차 기록이 있는 곳은 4곳입니다: `framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_crossroad_name`. 2026-11-26 Logs 탭에 공식 모드의 값을 이 모드가 바꿨다는 줄이 남았습니다.
-- **추가 확인 78곳은 걸어 본 공개 코드도 실차 기록도 없는 곳입니다.** 처음 쓸 때는 테스트 훅으로, HMG-API가 거절하지 않는지와 그 메서드가 실제로 불리는지를 봅니다.
+  - `dipo.carplay.decode_failure`·`screen_timeout`은 2026-12-04에 이 모드가 걸기 시작해(#122) 라에서 가로 옮겼습니다. 이 차에서 걸리는지(HMG-API가 거절하지 않는지)와 불리는지는 아직 모릅니다. 이 모드가 불릴 때마다 한 줄씩 남기므로 차 기록으로 봅니다([`docs/design.md`](design.md) "카플레이 그림 멈춤 복구").
+- **추가 확인 76곳은 걸어 본 공개 코드도 실차 기록도 없는 곳입니다.** 처음 쓸 때는 테스트 훅으로, HMG-API가 거절하지 않는지와 그 메서드가 실제로 불리는지를 봅니다.
   - 다(정적 메서드)는 추상일 수 없어 HMG-API가 거절하지 않습니다. 그래도 불리는지는 걸어 봐야 압니다.
   - 라는 Car Report가 추상인지 적지 않으므로, 걸어 보기 전에는 거절될지도 모릅니다.
 - 마는 13개 인터페이스의 메서드입니다: `IBCMService`, `IClusterService`, `IDATCService`, `IHEVService`, `IMicomDataService`, `IMicomFactoryService`, `IMicomPowerService`, `IPgsService`, `IRegulationManager`, `ISystemService`, `ITM_HSCANService`, `IUSMService`, `IVRService`. 모두 이름이 `I`로 시작하고, 같은 이름의 `$Stub` 클래스 지점이 함께 있습니다.
 - 메서드 칸은 `주인 클래스.이름(인자)`입니다. 주인 클래스 이름이 난독화돼 카탈로그가 이름으로 찾지 않는 곳은 그 클래스의 지점 id를 괄호로 적었습니다(예: `(dipo.iap2)`).
 
-### 가. 직접 훅 대상: 공개 소스나 실차 기록이 훅을 거는 메서드 (69)
+### 가. 직접 훅 대상: 공개 소스나 실차 기록이 훅을 거는 메서드 (71)
 
 | 지점 | 메서드 | 거는 곳 | 근거 |
 |---|---|---|---|
@@ -88,8 +89,10 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 | `buttonsettings.wheel_screen.init_list` | `CustomButtonSettingSWRC.initList()` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/StarKey.java#L137) |
 | `dipo.bt.set_carplay_bt_address` | `(dipo.bt).o(String)` | 공식 모드 replace | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/dipo/Dipo.java#L531) |
 | `dipo.btcm.register_listener` | `HfDeviceBTCMManager.registerHfDeviceStatusListener(HfDeviceStatusListener)` | 공식 모드 observe | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/dipo/Dipo.java#L248) |
+| `dipo.carplay.decode_failure` | `CarPlayService.onNotifyDecodeFailure(int)` | 이 모드 observe(차 기록 없음, #122) | [이 모드](../hooks/src/io/github/jayparklab/nx4kor/hook/CpKeyFrame.java#L66) |
 | `dipo.carplay.disable_bluetooth` | `CarPlayService.onDisableBluetooth(String)` | 공식 모드 replace | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/dipo/Dipo.java#L286) |
 | `dipo.carplay.iap_message` | `CarPlayService.oniAPSendMessage(byte[], int)` | 공식 모드 observe | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/dipo/Dipo.java#L274) |
+| `dipo.carplay.screen_timeout` | `CarPlayService.onScreenTimeout()` | 이 모드 observe(차 기록 없음, #122) | [이 모드](../hooks/src/io/github/jayparklab/nx4kor/hook/CpKeyFrame.java#L74) |
 | `dipo.carplay.session_created` | `CarPlayService.onSessionCreated()` | 공식 모드 observe | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/dipo/Dipo.java#L255) |
 | `dipo.carplay.session_finalized` | `CarPlayService.onSessionFinalized(int)` | HMG-API, 공식 모드 observe | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/ProjectionHooks.java#L64), [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/dipo/Dipo.java#L268) |
 | `dipo.carplay.session_started` | `CarPlayService.onSessionStarted(int)` | HMG-API, 공식 모드 observe | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/ProjectionHooks.java#L58), [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/dipo/Dipo.java#L262) |
@@ -122,8 +125,8 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 | `framework.network_management_service.start_access_point` | `NetworkManagementService.startAccessPoint(WifiConfiguration, String)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/ProjectionAp.java#L40) |
 | `framework.resources.get_drawable` | `Resources.getDrawable(int)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/HmgApi.java#L376) |
 | `framework.resources.get_text` | `Resources.getText(int)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/HmgApi.java#L393) |
-| `framework.runtime.load` | `Runtime.load(String, ClassLoader)` | HMG-API, 이 모드 observe | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/NativePatch.java#L92), [이 모드](../hooks/src/io/github/jayparklab/nx4kor/hook/Iap2Lanes.java#L102) |
-| `framework.runtime.load_library` | `Runtime.loadLibrary(String, ClassLoader)` | HMG-API, 이 모드 observe | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/NativePatch.java#L91), [이 모드](../hooks/src/io/github/jayparklab/nx4kor/hook/Iap2Lanes.java#L101) |
+| `framework.runtime.load` | `Runtime.load(String, ClassLoader)` | HMG-API, 이 모드 observe | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/NativePatch.java#L92), [이 모드](../hooks/src/io/github/jayparklab/nx4kor/hook/Iap2Lanes.java#L114) |
+| `framework.runtime.load_library` | `Runtime.loadLibrary(String, ClassLoader)` | HMG-API, 이 모드 observe | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/NativePatch.java#L91), [이 모드](../hooks/src/io/github/jayparklab/nx4kor/hook/Iap2Lanes.java#L113) |
 | `framework.window_manager_service.intercept_key` | `WindowManagerService.interceptKey(KeyEvent)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/Input.java#L119) |
 | `gpm.navigation_status.init` | `NavigationStatus.init(int, long, int, Protos$NavigationStatusService$InstrumentClusterType, int, int, int)` | 공식 모드 change | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/Wireless.java#L259) |
 | `gpm.navigation_status.next_turn` | `NavigationStatus.navigationNextTurnCallback(String, int, int, byte[], int, int)` | 공식 모드 observe | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/Wireless.java#L303) |
@@ -197,7 +200,7 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 | `iap2.service.get_component` | `static Iap2Service.getComponent()` |
 | `iap2.service.is_connected` | `static Iap2Service.isConnected()` |
 
-### 라. 추가 확인: 인터페이스가 아닌 클래스의 인스턴스 메서드 (52)
+### 라. 추가 확인: 인터페이스가 아닌 클래스의 인스턴스 메서드 (50)
 
 | 지점 | 메서드 |
 |---|---|
@@ -210,12 +213,10 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 | `buttonsettings.row.set_check` | `IconTextItem.setCheck(boolean)` |
 | `buttonsettings.wheel_screen.list_item` | `CustomButtonSettingSWRC.getListItem(int, String, int)` |
 | `buttonsettings.wheel_screen.set_selected` | `CustomButtonSettingSWRC.setSelectedIdem(int)` |
-| `dipo.carplay.decode_failure` | `CarPlayService.onNotifyDecodeFailure(int)` |
 | `dipo.carplay.disconnect` | `CarPlayService.disconnectCarPlay()` |
-| `dipo.carplay.force_key_frame` | `CarPlayService.forceKeyFrame()` |
+| `dipo.carplay.force_key_frame` | `CarPlayService.forceKeyFrame()`(훅은 걸지 않고 이 모드가 `Points.call`로 부름, #122) |
 | `dipo.carplay.native_iap_send` | `CarPlayService.TccCarPlayNativeMethod_iAPSendMessage(byte[], int)` |
 | `dipo.carplay.restart_bonjour` | `CarPlayService.restartBonjour()` |
-| `dipo.carplay.screen_timeout` | `CarPlayService.onScreenTimeout()` |
 | `framework.datc_status.ambient_c` | `DatcStatus.getAmbientTempC()` |
 | `framework.datc_status.ambient_f` | `DatcStatus.getAmbientTempF()` |
 | `framework.datc_status.ambient_state_c` | `DatcStatus.getAmbientTempStateC()` |

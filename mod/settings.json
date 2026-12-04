@@ -32,6 +32,14 @@
       "apply": "restart",
       "title": "Log the CarPlay turn-by-turn diagnosis",
       "description": "Adds Korea Projection's diagnosis lines: the near-turn decision (lanes, distance, D), what was sent to the cluster, lanes, and the navigation app's first name. Numbers otherwise, when they change, a few hundred lines at most per start. With it, the HUD list sent too (up to 300 lines; the official mod logs its own), and each official mod's call held for ours, whether it carried ours or passed as it was (up to 100 lines per guidance, 20 for one call). Off, these are still logged: the maneuver values received (type, side, junction, angle, up to 300 lines), a change of navigation app (both app names) and turn-by-turn cleared. No road or place names either way. Off by default: turn it on to collect a log of a turn-by-turn problem."
+    },
+    {
+      "key": "cp_key_frame",
+      "type": "toggle",
+      "default": true,
+      "apply": "restart",
+      "title": "Bring a frozen CarPlay picture back (ask for a key frame)",
+      "description": "When DiPO reports a CarPlay decoder failure or a screen timeout (the stock app only logs both, and the picture can stay frozen or black while the sound goes on, until CarPlay is left and opened again), ask the iPhone for a new whole picture (a key frame). At most once every 2 seconds, never on a timer. Each report is logged (up to 100 lines each time DiPO starts), so the log shows whether they come on this car. Works with Korean turn-by-turn off too. Turn it off if the official Wireless CarPlay + Android Auto mod asks for key frames itself (its picture recovery), so the two don't both ask."
     }
   ]
 }
