@@ -108,7 +108,7 @@ $ADB install -r mod/app/NX4KOR.apk
 ## 관리 앱 시나리오
 
 ```sh
-for s in ready connected installing reboot failed nowireless nowifipart dongleoff donglegone nocar nobb hint bootguard bootguard2; do
+for s in ready connected reconnect reconnectdg installing reboot failed nowireless nowifipart dongleoff donglegone nocar nobb hint bootguard bootguard2; do
   sh tests/emu/shot.sh $s
 done
 ```
@@ -128,6 +128,7 @@ done
 | `ready` | `verdict=ready`, 진행 100% | 시안 세로 표시와 시안 글자 "무선 카플레이·안드로이드 오토 준비됨."(띠 없음), [지금 재부팅]. 왼쪽 칸에 설치 "끝남", 무선 Wi-Fi "켜짐(HMG-API)", 폰 연결 "지금 연결된 폰 없음", "자세히" 표(공식 무선 모드 "2.2.0, 켜짐", 한국 카플레이 길안내 "켜짐"(#71), 무선 연결용 Wi-Fi "켜짐") |
 | `connected` | `cp_conn=1`, `verdict=connected` | 시안 표시와 시안 "무선 카플레이 연결됨", 왼쪽 칸 폰 연결 "카플레이 1대 연결됨" |
 | `reconnect` | `connected`와 같고 `rc_btn=yes`(#122) | `connected` 화면에 [지금 재부팅] 바로 위 [무선 다시 붙이기](보조). 누르면 확인 창(제목 "무선 다시 붙이기", "통화 중이면 통화가 끊깁니다", [다시 붙이기]·[취소]) 뒤 "블루투스와 무선 연결용 Wi-Fi를 껐다 켜는 중입니다…(1분쯤)"와 꺼진 버튼. 결과는 `files/reconnect.req`의 id로 `/data/local/tmp/nx4-kor-reconnect-result.txt`(`id=… boot=… code=ok cp=23`)를 넣어 "무선 카플레이가 다시 붙었습니다(23초)."를, `code=nocp`면 노란 띠로 아이폰 블루투스 안내를 봄. 120초 동안 결과가 없으면 "결과를 받지 못했습니다" |
+| `reconnectdg` | `reconnect`와 같고 칩 없이 동글로 씀(`chip=no`, `dongle_on=rtl8831bu`, `dongle_btn=yes`, `rc_btn=yes`, PR #145 리뷰 3) | 오른쪽 칸 아래 버튼 넷([USB 진단 기록 모으기]·[동글 켜기]·[무선 다시 붙이기]·[지금 재부팅]). 그 위 남은 높이에 판정 "무선 카플레이 연결됨"이 보이는지. [무선 다시 붙이기]를 눌러 버튼 위 안내 띠("…껐다 켜는 중입니다…")가 나와도 판정이 가려지지 않는지, 결과(`code=nocp`, 노란 띠 두 줄)를 넣어도 같은지 |
 | `installing` | 진행 `pct=55`, `step=3/5`, `state=run` | 결과 화면 대신 설치 진행 화면(가운데 정렬): "NX4 KOR 2.0.0 설치 중", "단계 3/5 · map을 확인하는 중입니다", 시안 막대 55%, 시안 "55%"와 회색 "경과 2분 02초", 회색 "보통 5분 안에 끝납니다 …", 맨 아래 [닫기] 블록 |
 | `reboot` | `verdict=reboot` | 노란 띠 "[지금 재부팅]을 눌러 내비를 재부팅해 주세요." |
 | `failed` | `verdict=failed`(설치기가 쓴 실패 문장), `hookmap=mismatch` | 빨간 띠(설치기 문장), 왼쪽 칸 설치 "안 됨(오른쪽 안내를 보세요)" |

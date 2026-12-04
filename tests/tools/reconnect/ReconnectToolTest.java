@@ -8,7 +8,7 @@ import java.util.List;
  * ReconnectTool (#122, [무선 다시 붙이기]) on fake radios and a fake clock: no Android, javac only. The fake Bluetooth and
  * projection AP change state as the stock services do (off and on take time, Bluetooth turning on, the AP disabling), and
  * count the calls the stock services must not get (enable while Bluetooth turns on or is on, the AP on while it is
- * still disabling).
+ * still disabling). only44 answers as Android 4.4 does (isEnabled() only: turning on reads as off).
  */
 public final class ReconnectToolTest {
     private static int fails;
@@ -41,6 +41,8 @@ public final class ReconnectToolTest {
         /** the next this many enable() calls do nothing; the AP never leaves ENABLING; the AP never leaves DISABLING */
         int btIgnore;
         boolean apStuckOn, apStuckOff, apSaysNo, apThrows, btOffThrows, clientThrows;
+        /** Android 4.4: no getState(), bt() from isEnabled() (true only when on) */
+        boolean only44;
         final List<String> calls = new ArrayList<String>();
         /** calls the stock services must not get */
         int bad;
@@ -65,7 +67,13 @@ public final class ReconnectToolTest {
         @Override
         public int bt() {
             tick();
+            if (only44) return bt == ReconnectTool.BT_ON ? ReconnectTool.BT_ON : ReconnectTool.BT_OFF;
             return bt;
+        }
+
+        @Override
+        public boolean btTurningKnown() {
+            return !only44;
         }
 
         @Override
@@ -214,13 +222,15 @@ public final class ReconnectToolTest {
         is(res.code == ReconnectTool.NO_AP && res.line.startsWith("not down in 10000 ms (Bluetooth state 10, AP state 10)") && r.bt == ReconnectTool.BT_ON
                 && c.now - 1000 <= ALL, "the AP stuck disabling: not down in 10 s, then on anyway, Bluetooth back on (" + res.line + ")");
 
-        // Bluetooth off throws: the AP left alone, Bluetooth (still on) not asked to turn on
+        // Bluetooth off throws: the AP left alone, Bluetooth (still on) not asked to turn on, exit 5 (not 1: the AP was
+        // not touched, nothing for the script to bring back, PR #145 review 7)
         c = new FakeClock();
         r = new FakeRadios(c);
         r.btOffThrows = true;
         res = ReconnectTool.run(r, c);
-        is(res.code == ReconnectTool.NO_AP && r.calls.equals(Arrays.asList("bt off")) && r.bt == ReconnectTool.BT_ON && r.ap == ApTool.AP_ENABLED && r.bad == 0,
-                "Bluetooth off throws: nothing else, Bluetooth on, exit 1 (" + r.calls + ": " + res.line + ")");
+        is(res.code == ReconnectTool.NO_SERVICE && r.calls.equals(Arrays.asList("bt off")) && r.bt == ReconnectTool.BT_ON && r.ap == ApTool.AP_ENABLED && r.bad == 0
+                && res.line.contains("threw IllegalStateException: binder died, the AP not touched"),
+                "Bluetooth off throws: nothing else, Bluetooth on, exit 5 and said the AP was not touched (" + r.calls + ": " + res.line + ")");
 
         // Bluetooth on is ignored once: asked again after 3 s
         c = new FakeClock();
@@ -238,6 +248,40 @@ public final class ReconnectToolTest {
         is(res.code == ReconnectTool.NO_BT && res.line.contains("Bluetooth didn't come back on in 10000 ms (state 10) (asked 4 times)") && c.now - 1000 <= ALL,
                 "Bluetooth never back: 4 asks in 10 s, exit 3 (" + res.line + ")");
         is(r.bad == 0, "never enable() while Bluetooth turns on or is on");
+
+        // Bluetooth slower to turn on than BT_ASK_MS: turning on is seen, not asked again (PR #145 review 2: with 1.5 s it
+        // was never asked again, so asking while it turns on could not fail here)
+        c = new FakeClock();
+        r = new FakeRadios(c);
+        r.btOnMs = 4500;
+        res = ReconnectTool.run(r, c);
+        is(res.code == ReconnectTool.OK && r.bad == 0 && res.line.contains("(asked 1 time)") && r.bt == ReconnectTool.BT_ON,
+                "Bluetooth turning on for 4.5 s: enable() once, never while it turns on (" + res.line + ")");
+
+        // Android 4.4 (isEnabled() only, the car): turning on reads as off, so Bluetooth is asked once and never again
+        // (PR #145 review 1: a second enable() while it turns on drops it a minute later)
+        c = new FakeClock();
+        r = new FakeRadios(c);
+        r.only44 = true;
+        res = ReconnectTool.run(r, c);
+        is(res.code == ReconnectTool.OK && r.bad == 0 && res.line.contains("(asked 1 time)") && r.calls.equals(Arrays.asList("bt off", "ap off", "ap on", "bt on")),
+                "Android 4.4: the usual run, exit 0 (" + r.calls + ": " + res.line + ")");
+        for (long ms : new long[] { 3100, 4500, 6000 }) {
+            c = new FakeClock();
+            r = new FakeRadios(c);
+            r.only44 = true;
+            r.btOnMs = ms;
+            res = ReconnectTool.run(r, c);
+            is(res.code == ReconnectTool.OK && r.bad == 0 && res.line.contains("(asked 1 time)"),
+                    "Android 4.4, Bluetooth on in " + ms + " ms: enable() once, never while it turns on (" + res.line + ")");
+        }
+        c = new FakeClock();
+        r = new FakeRadios(c);
+        r.only44 = true;
+        r.btIgnore = 100;
+        res = ReconnectTool.run(r, c);
+        is(res.code == ReconnectTool.NO_BT && res.line.contains("(asked 1 time)") && c.now - 1000 <= ALL,
+                "Android 4.4, Bluetooth never back: asked once, exit 3, bounded (" + res.line + ")");
 
         // the worst: everything stuck, still bounded
         c = new FakeClock();

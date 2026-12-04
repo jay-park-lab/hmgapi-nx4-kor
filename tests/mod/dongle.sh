@@ -264,6 +264,8 @@ rm -f $T/unochip.dg
 dgreset; mkdir -p $T/dw $T/dproc/4242; echo "4242 test-boot-id" > $T/dw/reconnect.pid; dgnow 777020 PROC=$T/dproc
 check "dongle.sh --now: [무선 다시 붙이기](같은 부팅의 reconnect.pid, 살아 있음)가 돌면 하지 않고 code=busy, dongle.pid를 쥐지 않음" \
   '[ "$(dgv code)" = busy ] && [ ! -s $T/mcalls ] && [ ! -e $T/dw/dongle.pid ] && grep -q "\[무선 다시 붙이기\]가 도는 중(pid 4242)" $T/dg.out' || cat $T/dg.out
+dgreset; mkdir -p $T/dw $T/dproc/4242; echo "4242 test-boot-id" > $T/dw/reconnect.cpwait; dgnow 777021 PROC=$T/dproc APTOOL_UP=1
+check "  [무선 다시 붙이기]가 폰만 기다리는 동안(reconnect.cpwait, AP를 만지지 않음)은 막지 않고 켬(PR #145 리뷰 6)" '[ "$(dgv code)" = ok ] && ! grep -q "\[무선 다시 붙이기\]가 도는 중" $T/dg.out' || cat $T/dg.out
 rm -f $T/ps.out
 # lib.sh dongle_present(nochip·관리 앱 판정): 만든 곳 패턴(0bda·2357) 밖이어도 이 묶음의 드라이버가 받는 USB ID면 동글로 봄(PR #99 리뷰 2)
 dgreset; rm -rf $T/dusb/4-1; usbdev $T/dusb 4-1 0b05 1841; echo "0b05:1841 rtl88x2bu" >> $DA/drivers/usb-ids.txt

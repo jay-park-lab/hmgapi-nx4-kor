@@ -276,22 +276,27 @@ ap_ssid() {
 # 유선 카플레이(USB 네트워크 ncm0)는 세지 않는다. IPv4가 IPv6 꼴(::ffff:)이어도 맞춘다.
 # cp_count peers: 수 대신 센 연결의 폰 쪽 주소:포트(16진, /proc/net/tcp 그대로)를 한 줄씩. [무선 다시 붙이기](svc/reconnect.sh)가
 # 돌기 전 것과 견줘 새로 붙은 연결만 센다(멈춘 옛 연결이 ESTABLISHED로 남아 있어도 붙은 것으로 치지 않음, #122)
+# cp_count는 cp_prep(인터페이스 CP_IFL과 그 IPv4 주소 CP_V4를 구함: 인터페이스마다 ifconfig)과 cp_scan(/proc/net을 awk 한 번으로 읽음)을
+# 잇는다. 같은 것을 1초마다 보는 svc/reconnect.sh는 cp_prep을 가끔만 부르고 cp_scan만 되풀이한다(PR #145 리뷰 8)
 PROCNET=${PROCNET:-/proc/net}
 cp_ifs() {
   _ci=$WIF
   for _x in $SYSNET/ap* $SYSNET/softap* $SYSNET/swlan*; do [ -e "$_x" ] && _ci="$_ci ${_x##*/}"; done
   echo $_ci
 }
-cp_count() {
-  _ifl=$(cp_ifs)
-  _v4=; for _x in $_ifl; do
+cp_prep() {
+  CP_IFL=$(cp_ifs)
+  CP_V4=; for _x in $CP_IFL; do
     _a=$($BB ifconfig $_x 2>/dev/null | $BB awk '/inet addr:/ { a = $0; sub(/.*inet addr:/, "", a); sub(/ .*/, "", a); print a; exit }')
-    [ -n "$_a" ] && _v4="$_v4 $_a"
+    [ -n "$_a" ] && CP_V4="$CP_V4 $_a"
   done
+}
+cp_count() { cp_prep; cp_scan "$1"; }
+cp_scan() {
   # 있는 파일만 넘긴다(IPv6가 꺼진 커널에는 if_inet6·tcp6이 없다. 하나도 없으면 awk가 표준입력을 기다리므로 0)
   _pf=; for _x in if_inet6 tcp tcp6; do [ -r $PROCNET/$_x ] && _pf="$_pf $PROCNET/$_x"; done
   [ -n "$_pf" ] || { [ "$1" = peers ] || echo 0; return 0; }
-  $BB awk -v v4="$_v4" -v ifl=" $_ifl " -v peers="$1" '
+  $BB awk -v v4="$CP_V4" -v ifl=" $CP_IFL " -v peers="$1" '
     function le(w) { return substr(w, 7, 2) substr(w, 5, 2) substr(w, 3, 2) substr(w, 1, 2) }
     BEGIN { k = split(v4, vs, " "); for (i = 1; i <= k; i++) if (split(vs[i], o, ".") == 4) ok4[sprintf("%02X%02X%02X%02X", o[1], o[2], o[3], o[4])] = 1 }
     FILENAME ~ /if_inet6$/ { if (index(ifl, " " $6 " ") > 0) ok6[toupper($1)] = 1; next }
@@ -458,7 +463,7 @@ DGRES=${DGRES:-/data/local/tmp/nx4-kor-dongle-result.txt}
 RCREQ=${NX4_RCREQ:-/data/data/io.github.jayparklab.nx4kor/files/reconnect.req}
 RCRES=${RCRES:-/data/local/tmp/nx4-kor-reconnect-result.txt}
 # "<pid> <boot_id>" 잠금 파일($1)의 pid가 이번 부팅에 살아 있는가(자기 자신은 뺀다). 그러면 LK_PID에 pid.
-# svc/reconnect.sh와 svc/dongle.sh가 서로의 잠금(reconnect.pid·dongle.pid)을 본다
+# svc/reconnect.sh와 svc/dongle.sh가 서로의 잠금(reconnect.pid·dongle.pid)을 본다. 폰만 기다리는 다시 붙이기(reconnect.cpwait)는 reconnect.sh만 본다
 lock_alive() {
   LK_PID=; _lk=$(cat $1 2>/dev/null) || return 1
   set -- $_lk

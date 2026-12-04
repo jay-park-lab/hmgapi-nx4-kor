@@ -40,7 +40,8 @@
 #   - 누르기 전·뒤를 $W/dongle-before.txt·dongle-after.txt에(lib.sh dongle_snap), 결과를 ${DGRES}에(관리 앱이 읽음) 쓴다.
 #     결과를 쓰기 바로 앞에 상태 파일을 새로 쓴다(bin/status.sh): 관리 앱이 결과와 같은 때의 AP로 판정 띠를 그리게(#111).
 #   부팅 서비스가 아직 돌고 있으면(같은 부팅의 dongle.pid) 하지 않고 busy로 답한다. [무선 다시 붙이기](svc/reconnect.sh의
-#   reconnect.pid)가 도는 중이어도 busy로 답한다(--auto도 하지 않음).
+#   reconnect.pid)가 블루투스와 AP를 껐다 켜는 중이어도 busy로 답한다(--auto도 하지 않음). 그 뒤 폰만 기다리는 동안(reconnect.cpwait)은
+#   AP를 만지지 않으므로 막지 않는다(PR #145 리뷰 6).
 # --auto: 6이 부른다. --now와 같되 결과 파일·누르기 전·뒤 기록은 쓰지 않는다(그것은 [동글 켜기]의 것). 다른 동글 작업이 돌면 하지 않는다.
 # 이 모드를 끄거나 지우면 hmgapid가 이 서비스의 프로세스 묶음을 내린다. 건 mount는 재부팅하면 풀린다(지울 때는 preun.sh가 푼다).
 # 줄은 hmgapid 서비스 기록(logs/nx4-kor/dongle.log, USB 진단 logs/service/)에 남는다.
@@ -146,7 +147,8 @@ if [ -n "$1" ] && [ "$1" != "$$" ] && [ "$2" = "$(boot_id)" ] && [ -d $PROC/$1 ]
   fi
   exit 0
 fi
-# [무선 다시 붙이기](svc/reconnect.sh, #122)가 블루투스와 AP를 껐다 켜는 중이면 [동글 켜기]·다시 붙음은 하지 않는다(AP를 둘이 함께 만지지 않게)
+# [무선 다시 붙이기](svc/reconnect.sh, #122)가 블루투스와 AP를 껐다 켜는 중이면 [동글 켜기]·다시 붙음은 하지 않는다(AP를 둘이 함께 만지지 않게).
+# 폰만 기다리는 동안의 잠금(reconnect.cpwait)은 보지 않는다(리뷰 6: 그때 동글을 다시 꽂아도 켬)
 if [ -n "$QUICK" ] && lock_alive $W/reconnect.pid; then
   say "[무선 다시 붙이기]가 도는 중(pid $LK_PID): 하지 않음"
   if [ -n "$NOW" ]; then

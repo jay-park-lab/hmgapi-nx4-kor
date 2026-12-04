@@ -221,7 +221,7 @@ if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/rctool
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/rctool $HK/ApTool.java $HK/ReconnectTool.java $B/tests/tools/reconnect/ReconnectToolTest.java > $T/rctool.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/rctool io.github.jayparklab.nx4kor.hook.ReconnectToolTest > $T/rctool.out 2>&1
-  check "ReconnectTool(#122, 무선 다시 붙이기) $(grep -c '^ok ' $T/rctool.out)개: 블루투스 끄기(설정은 켠 채) → AP 끄기 → 둘 다 꺼지길 기다림(AP는 끄는 중을 벗어날 때까지) → AP 켜기 → 블루투스 켜기, 처음부터 꺼진 블루투스는 둠, 켜는 중이던 블루투스는 켜진 것으로 봄, 꺼져 있던 AP는 켜기만, 차의 Wi-Fi 클라이언트가 켜져 있으면 아무것도 안 함(4), 서비스가 없으면 5, AP가 던지거나 안 켜지거나 순정이 거절해도 블루투스는 다시 켬(1, 다른 설정으로 다시 부르지 않음), 블루투스가 안 켜지면 3초마다 다시 요청하고 10초 뒤 3, 켜는 중·켜진 블루투스에는 enable을 부르지 않음, 모두 멈춰도 35초 안" \
+  check "ReconnectTool(#122, 무선 다시 붙이기) $(grep -c '^ok ' $T/rctool.out)개: 블루투스 끄기(설정은 켠 채) → AP 끄기 → 둘 다 꺼지길 기다림(AP는 끄는 중을 벗어날 때까지) → AP 켜기 → 블루투스 켜기, 처음부터 꺼진 블루투스는 둠, 켜는 중이던 블루투스는 켜진 것으로 봄, 꺼져 있던 AP는 켜기만, 차의 Wi-Fi 클라이언트가 켜져 있으면 아무것도 안 함(4), 서비스가 없거나 AP를 만지기 전에 던지면 5, AP가 던지거나 안 켜지거나 순정이 거절해도 블루투스는 다시 켬(1, 다른 설정으로 다시 부르지 않음), 블루투스가 안 켜지면 켜는 중을 가를 수 있을 때(getState)만 3초마다 다시 요청하고 Android 4.4(isEnabled만)에서는 한 번만, 10초 뒤 3, 켜기가 3초보다 길어도 켜는 중·켜진 블루투스에는 enable을 부르지 않음, 모두 멈춰도 35초 안" \
     'tail -n 1 $T/rctool.out | grep -qx ok && ! grep -q "^FAIL" $T/rctool.out' || cat $T/rctool.err $T/rctool.out
 else
   skip "ReconnectTool 테스트(javac 없음)"

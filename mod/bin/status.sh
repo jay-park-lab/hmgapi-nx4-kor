@@ -242,7 +242,8 @@ st_collect() {
   # 기록 뒤에 동글을 꽂았으면(칩·wlan0·동글이 보임) 기록을 믿지 않는다(lib.sh nochip_mark)
   K_NOCHIPW=$(yesno nochip_mark); K_NOCHIP=$K_NOCHIPW; [ $K_NOCHIP = yes ] || K_NOCHIP=$(yesno nochip_now)
   K_PROJ=$(yesno proj_asked $WM_ID); K_APBOOT=$(yesno this_boot $HMGWIFI/ap.boot); K_APFAIL=$(yesno this_boot $HMGWIFI/ap.fail)
-  # [무선 다시 붙이기](#122): 공식 무선 모드가 프로젝션 AP를 요청했을 때만 보인다(busybox가 없으면 이 줄까지 오지 않음)
+  # [무선 다시 붙이기](#122): 공식 무선 모드가 프로젝션 AP를 요청했을 때만 보인다(busybox가 없으면 이 줄까지 오지 않음).
+  # Wi-Fi 부품이 없는 판정에서는 st_verdict가 숨긴다
   K_RCBTN=$K_PROJ
   # nochip.sh가 쓴 ap.boot는 AP가 뜬 것이 아니고, 그 뒤 지기는 다시 시도하지 않는다. 그래서 ap_boot·ap_fail을 둘 다 no로 둔다:
   # 관리 앱 표가 "이번 부팅에 켰다가 꺼짐"·"다시 시도 중"을 보이지 않고, apoff 판정에도 들지 않는다(PR #86 리뷰 1)
@@ -375,6 +376,11 @@ st_verdict() {
   else
     _vs apfail 1 "HMG-API가 이번 부팅에 무선 연결용 Wi-Fi를 켜지 않았습니다. 내비를 재부팅해도 같으면 HMG-API 기록(/data/hmgapi/logs/hmgapi/wifi.log)을 확인해 주세요."
   fi
+  # [무선 다시 붙이기](#122)는 이번 부팅에 Wi-Fi 부품이 없거나(K_NOCHIP, nowifipart) 동글이 빠졌거나(donglegone) 꽂은 동글을 아직
+  # 켜지 않았으면(dongleoff) 숨긴다: 누르면 블루투스만 껐다 켜고(통화가 끊김) AP는 켜질 수 없다. 동글은 다시 꽂기·[동글 켜기]가 먼저다
+  # (PR #145 리뷰 5)
+  [ "$K_NOCHIP" = yes ] && K_RCBTN=no
+  case "$V_CODE" in nowifipart|donglegone|dongleoff) K_RCBTN=no ;; esac
   # 차주용 요약 3줄
   case "$V_CODE" in
     installing) V_S1="설치: 진행 중" ;;
@@ -659,8 +665,9 @@ take_rcreq() {
 # 받고 끝난다. 버튼을 누르지 않으면 아무것도 돌지 않는다(#82 전의 감시자 --watch는 화면을 열 때마다 10분 동안 1초마다 깼다).
 # 서비스를 다시 부르면 hmgapid는 아직 도는 이전 것을 그 프로세스 그룹째 멈추고 다시 띄운다. 그래서 1~2분 걸리는 [동글 켜기]
 # (svc/dongle.sh --now)와 [무선 다시 붙이기](svc/reconnect.sh --now)는 setsid로 따로 띄운다(서비스가 끝나거나 다시 불려도 계속 돈다.
-# 겹치지 않게 하는 것은 각 스크립트의 dongle.pid·reconnect.pid: 둘은 서로의 것도 보고, 두 번째는 busy로 답함). 재부팅은 그 자리에서
-# 한다(명령 기다림은 최대 NX4_RB_WAIT초).
+# 겹치지 않게 하는 것은 각 스크립트의 dongle.pid·reconnect.pid: 둘은 서로의 것도 보고, 두 번째는 busy로 답함). 두 요청이 함께 오면
+# [동글 켜기]만 띄우고 [무선 다시 붙이기]에는 busy로 답한다(두 스크립트의 "상대 잠금 보기 → 내 잠금 쓰기"는 원자적이지 않아 몇 ms 사이로
+# 뜨면 둘 다 지나갈 수 있음, PR #145 리뷰 9). 재부팅은 그 자리에서 한다(명령 기다림은 최대 NX4_RB_WAIT초).
 if [ -n "$TAKE" ]; then
   # 재부팅 요청을 본다. 재부팅이 되면 이 셸도 함께 끝난다. 명령이 돌아오면(실패) 기록하고 결과(cmd)를 남긴다
   if [ -f $RBREQ ] && take_rbreq; then
@@ -689,14 +696,22 @@ if [ -n "$TAKE" ]; then
   fi
   # [동글 켜기](#60): 받으면 svc/dongle.sh --now를 따로(setsid) 띄우고 끝난다(1~2분 걸림. 그동안에도 [지금 재부팅]은 서비스를 다시 불러 받는다,
   # PR #100 리뷰 2). 줄은 ap.log에
+  _dgnow=
   if [ -f $DGREQ ] && take_dgreq; then
     aplog "관리 앱에서 동글 켜기 요청: 동글 드라이버를 걸고 무선 연결용 Wi-Fi를 다시 켬"
     NX4_APP=$APP $BB setsid sh $APP/svc/dongle.sh --now $RQ_ID </dev/null >> $APLOG 2>&1 &
+    _dgnow=1
   fi
-  # [무선 다시 붙이기](#122): 받으면 svc/reconnect.sh --now를 따로(setsid) 띄우고 끝난다(2분 안). 줄은 ap.log에
+  # [무선 다시 붙이기](#122): 받으면 svc/reconnect.sh --now를 따로(setsid) 띄우고 끝난다(2분 안). 줄은 ap.log에.
+  # 이번에 [동글 켜기]를 띄웠으면 띄우지 않고 busy로 답한다(위 머리말, 리뷰 9)
   if [ -f $RCREQ ] && take_rcreq; then
-    aplog "관리 앱에서 무선 다시 붙이기 요청: 블루투스와 무선 연결용 Wi-Fi를 껐다 켬"
-    NX4_APP=$APP $BB setsid sh $APP/svc/reconnect.sh --now $RQ_ID </dev/null >> $APLOG 2>&1 &
+    if [ -n "$_dgnow" ]; then
+      aplog "무선 다시 붙이기 요청 거절: 동글 켜기를 함께 받아 그것만 띄움(busy)"
+      rc_result busy
+    else
+      aplog "관리 앱에서 무선 다시 붙이기 요청: 블루투스와 무선 연결용 Wi-Fi를 껐다 켬"
+      NX4_APP=$APP $BB setsid sh $APP/svc/reconnect.sh --now $RQ_ID </dev/null >> $APLOG 2>&1 &
+    fi
   fi
   exit 0
 fi
