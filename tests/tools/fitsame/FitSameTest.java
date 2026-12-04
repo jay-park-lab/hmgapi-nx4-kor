@@ -151,9 +151,9 @@ public class FitSameTest {
                 for (int junction = -1; junction <= 2; junction++) {
                     for (int exit = -400; exit <= 400; exit++) {
                         p.ints(type, side, junction, exit,
-                                CpTurnsFit.fallbackIcon(type, side, junction, exit),
-                                CpTurnsFit.aheadIcon(type, side, junction, exit),
-                                CpTurnsFit.bandedTurn(type, junction, exit),
+                                TurnArrow.pick(type, side, junction, exit),
+                                TurnArrow.small(type, side, junction, exit),
+                                TurnArrow.angled(type, junction, exit),
                                 CpTurnsFit.icon(type, side, junction, exit, 0), CpTurnsFit.icon(type, side, junction, exit, 1),
                                 CpTurnsFit.icon(type, side, junction, exit, 2), CpTurnsFit.icon(type, side, junction, exit, 3),
                                 CpTurnsFit.icon(type, side, junction, exit, 4), CpTurnsFit.icon(type, side, junction, exit, 5),
@@ -163,9 +163,9 @@ public class FitSameTest {
             }
         }
         for (int side = -1; side <= 2; side++) {
-            for (int exit = -400; exit <= 400; exit++) p.ints(side, exit, CpTurnsFit.roundaboutIcon(side, exit));
+            for (int exit = -400; exit <= 400; exit++) p.ints(side, exit, TurnArrow.roundabout(side, exit));
         }
-        p.ints(CpTurnsFit.NO_ICON);
+        p.ints(TurnArrow.NONE);
         return p;
     }
 
@@ -176,7 +176,7 @@ public class FitSameTest {
 
     static Part laneDir() throws Exception {
         Part p = new Part("laneDir");
-        for (int x = -1000; x <= 1000; x++) p.ints(x, CpTurnsFit.laneIcon(x));
+        for (int x = -1000; x <= 1000; x++) p.ints(x, LaneArrows.dir(x));
         return p;
     }
 
@@ -203,7 +203,7 @@ public class FitSameTest {
     }
 
     static void lane(Part p, int status, int[] arrows, int[] routes) {
-        int[] v = CpTurnsFit.laneValues(status, arrows, routes);
+        int[] v = LaneArrows.lane(status, arrows, routes);
         int na = arrows == null ? 0 : arrows.length, nr = routes == null ? 0 : routes.length;
         int[] rec = new int[3 + na + nr + v.length];
         int k = 0;
