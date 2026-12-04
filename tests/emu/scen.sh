@@ -73,8 +73,8 @@ case $S in
     { base; echo "cp_conn=1"; echo "state=done"; echo "rc_btn=yes"; verdict connected 0 "무선 카플레이 연결됨" no "설치: 끝남" "무선 Wi-Fi: 켜짐(HMG-API)" "폰 연결: 카플레이 1대 연결됨"; } > $D/status
     prog 100 done "무선 카플레이·안드로이드 오토 준비됨." "" > $D/prog ;;
   reconnectdg)
-    # 칩이 없고 USB Wi-Fi 동글로 무선 카플레이를 쓰는 내비(#60·#122): 오른쪽 칸 아래 버튼이 넷([USB 진단 기록 모으기]·[동글 켜기]·
-    # [무선 다시 붙이기]·[지금 재부팅]). 판정과 버튼 위 안내 띠가 남은 높이에 보이는지 본다(PR #145 리뷰 3)
+    # 칩이 없고 USB Wi-Fi 동글로 무선 카플레이를 쓰는 내비(#60·#122): dongle_btn·rc_btn이 둘 다 yes여도 [동글 켜기]는 숨고 버튼은
+    # 셋([USB 진단 기록 모으기]·[무선 다시 붙이기]·[지금 재부팅]). 판정과 버튼 위 세 줄 안내 띠가 함께 보이는지 본다(PR #145 리뷰 3)
     { base | sed -e 's/^chip=yes/chip=no/'; echo "cp_conn=1"; echo "state=done"
       echo "dongle_drivers=yes"; echo "dongle=0bda:b831 rtl8831bu"; echo "dongle_on=rtl8831bu"; echo "dongle_btn=yes"; echo "dongle_used=yes"; echo "rc_btn=yes"
       verdict connected 0 "무선 카플레이 연결됨" no "설치: 끝남" "무선 Wi-Fi: 켜짐(HMG-API)" "폰 연결: 카플레이 1대 연결됨"; } > $D/status

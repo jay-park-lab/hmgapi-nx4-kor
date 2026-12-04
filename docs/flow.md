@@ -204,7 +204,7 @@ sequenceDiagram
     F-->>App: 1초마다 읽어 진행 화면(막대·%·경과 시간)
     F-->>App: 마지막 sync 뒤 USB 폴더 경로("이제 USB를 빼도 됩니다"), 실패 시 멈춘 단계와 사유
   end
-  opt [동글 켜기](칩 없는 내비, 동글 드라이버가 든 묶음, #60)
+  opt [동글 켜기](칩 없는 내비, 동글 드라이버가 든 묶음, [무선 다시 붙이기]가 보이면 숨음, #60)
     U->>App: 동글을 꽂고 누름 → 확인
     App->>App: 앱 개인 폴더에 dongle.req(기다림은 dongle.wait)
     App->>H: service-start req

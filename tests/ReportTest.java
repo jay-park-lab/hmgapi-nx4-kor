@@ -368,12 +368,12 @@ public class ReportTest {
         boolean noRow = true;
         for (String[] row : Report.parse("support=ok\ndongle_drivers=no\n").rows()) if ("USB Wi-Fi 동글".equals(row[0])) noRow = false;
         check("  표: 묶음에 드라이버가 있으면 'USB Wi-Fi 동글' 줄(걸림·안 걸림·안 꽂힘), 없으면 줄 없음. 버튼은 dongle_btn=yes·busybox 있을 때만",
-            dgRow && noRow && dgs.dongleButton()
+            dgRow && noRow && dgs.dongleButton(false)
             && "RTL88x2BU (2357:012d), 드라이버 안 걸림".equals(Report.parse("dongle=2357:012d rtl88x2bu\ndongle_on=none\n").dongleCell())
             && "안 꽂힘".equals(Report.parse("dongle=none\n").dongleCell()) && "안 꽂힘".equals(Report.parse("").dongleCell())
             // 동글을 뺐어도(donglegone) 순정 자리의 드라이버는 재부팅 전까지 남는다. 표는 꽂힌 동글만 보고 "안 꽂힘"
             && "안 꽂힘".equals(Report.parse("dongle=none\ndongle_on=rtl8831bu\ndongle_used=yes\n").dongleCell())
-            && !Report.parse("dongle_btn=no\n").dongleButton() && !Report.parse("support=nobb\ndongle_btn=yes\n").dongleButton());
+            && !Report.parse("dongle_btn=no\n").dongleButton(false) && !Report.parse("support=nobb\ndongle_btn=yes\n").dongleButton(false));
         // [무선 다시 붙이기](#122): 결과 해석, 버튼을 보일 때
         Report rok = Report.parse("id=950\nboot=boot-A\ncode=ok\ntool=down in 1250 ms, projection AP on in 2500 ms\ncp=23\n");
         check("무선 다시 붙이기: ok면 좋은 소식과 걸린 초(cp), cp가 숫자가 아니면 초 없이, 이번 부팅의 내 요청이 아니거나 코드가 없으면 답 없음",
@@ -394,9 +394,17 @@ public class ReportTest {
             && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=fail\n"), "b", 9).equals("다시 붙이지 못했습니다(fail). 재부팅해 주세요.")
             && !Report.rcGood(Report.parse("id=9\nboot=b\ncode=nocp\n")));
         check("  버튼은 rc_btn=yes·busybox 있을 때만, 확인 창은 통화가 끊긴다고 알림, 결과 기다림 120초(껐다 켜기 35 + 폰 기다림 60보다 김)",
-            Report.parse("support=ok\nrc_btn=yes\n").reconnectButton() && !Report.parse("rc_btn=no\n").reconnectButton()
-            && !Report.parse("").reconnectButton() && !Report.parse("support=nobb\nrc_btn=yes\n").reconnectButton()
+            Report.parse("support=ok\nrc_btn=yes\n").reconnectButton(false) && !Report.parse("rc_btn=no\n").reconnectButton(false)
+            && !Report.parse("").reconnectButton(false) && !Report.parse("support=nobb\nrc_btn=yes\n").reconnectButton(false)
             && Report.RC_CONFIRM.contains("통화 중이면 통화가 끊깁니다") && Report.RC_WAIT == 120 && Report.RC_WAIT > 35 + 60);
+        // 칩 없이 동글을 쓰는 차: [무선 다시 붙이기]가 보이면(동글이 이미 켜짐) [동글 켜기]는 숨김. 둘은 함께 보이지 않음(PR #145 리뷰 3)
+        Report both = Report.parse("support=ok\ndongle_btn=yes\nrc_btn=yes\n"), dgOnly = Report.parse("support=ok\ndongle_btn=yes\nrc_btn=no\n");
+        check("  [동글 켜기]·[무선 다시 붙이기]는 하나만: 둘 다 yes면 [무선 다시 붙이기]만, [동글 켜기]를 기다리는 중이면 그 결과까지 [동글 켜기]만, rc_btn=no면 [동글 켜기]만(기다림과 상관없음), 칩 있는 차(dongle_btn=no)는 기다림 기록이 남아도 [무선 다시 붙이기]",
+            !both.dongleButton(false) && both.reconnectButton(false)
+            && both.dongleButton(true) && !both.reconnectButton(true)
+            && dgOnly.dongleButton(false) && !dgOnly.reconnectButton(false) && dgOnly.dongleButton(true) && !dgOnly.reconnectButton(true)
+            && Report.parse("support=ok\nrc_btn=yes\n").reconnectButton(true) && !Report.parse("support=ok\nrc_btn=yes\n").dongleButton(true)
+            && !Report.parse("support=nobb\ndongle_btn=yes\nrc_btn=yes\n").dongleButton(true));
         // --- 관리 앱이 root에 넘기는 순정 기능 목록(features.txt, #82) ---
         String ft = Report.featText(" boot-A\n", new String[] { "com.hkmc.software.wifihotspot", null, "", "bad\nname", "android.hardware.wifi" });
         check("기능 목록: 첫 줄 boot=<이번 부팅>, 이름마다 feature:<이름>(pm list features 꼴), 이름 없음·빈 이름·줄바꿈 든 이름은 뺌",

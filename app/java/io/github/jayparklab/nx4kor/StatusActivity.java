@@ -490,15 +490,22 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         diagBtn = ui.button("USB 진단 기록 모으기", false, this);
         right.addView(diagBtn, new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
 
-        // [동글 켜기](#60)는 묶음에 동글 드라이버가 있고 칩이 없는 내비에서만 [지금 재부팅] 위에 둔다(보조 버튼)
-        if (r.dongleButton()) {
+        // 남은 [동글 켜기] 기다림(dongle.wait, 아래에서 이어 감): 이번 부팅·DG_WAIT초 안인가. 두 보조 버튼 중 무엇을 보일지 정한다
+        long el = android.os.SystemClock.elapsedRealtime();
+        File dgw = new File(getFilesDir(), DG_WAIT_NAME);
+        long[] dgq = Report.rbParse(read(dgw.getPath()), boot);
+        boolean dgWaiting = dgq != null && el >= dgq[1] && (el - dgq[1]) / 1000 < Report.DG_WAIT;
+
+        // [동글 켜기](#60)는 묶음에 동글 드라이버가 있고 칩이 없는 내비에서만 [지금 재부팅] 위에 둔다(보조 버튼).
+        // [무선 다시 붙이기]가 보이는 차(동글이 이미 켜짐)에서는 숨긴다(Report.dongleButton, PR #145 리뷰 3)
+        if (r.dongleButton(dgWaiting)) {
             dongleBtn = ui.button("동글 켜기", false, this);
             right.addView(dongleBtn, new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
         }
 
         // [무선 다시 붙이기](#122, 2026-12-04 사용자 결정)는 공식 무선 모드가 프로젝션 AP를 요청한 내비에서만 [지금 재부팅] 바로 위에
-        // 둔다(보조 버튼. 재부팅 전에 먼저 해 볼 것)
-        if (r.reconnectButton()) {
+        // 둔다(보조 버튼. 재부팅 전에 먼저 해 볼 것). [동글 켜기]와 함께 보이지 않는다(버튼은 많아야 셋)
+        if (r.reconnectButton(dgWaiting)) {
             reconnectBtn = ui.button("무선 다시 붙이기", false, this);
             right.addView(reconnectBtn, new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
         }
@@ -514,7 +521,6 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         // (뒤에 다른 버튼이 부른 서비스 req가 늦게 받아 예고 없이 재부팅하지 않게. root도 40초 넘은 요청은 받지 않는다)
         File rbf = new File(getFilesDir(), RB_NAME);
         long[] rbq = Report.rbParse(read(rbf.getPath()), boot);
-        long el = android.os.SystemClock.elapsedRealtime();
         if (rbq == null && keepRb > 0) rbq = new long[] { keepRbId, keepRb };
         if (rbq != null && rebootBtn != null && el >= rbq[1] && (el - rbq[1]) / 1000 < Report.RB_WAIT) {
             rbEl = rbq[1]; rbId = rbq[0];
@@ -527,9 +533,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         }
         // 남은 [동글 켜기] 기다림(dongle.wait): 이번 부팅·DG_WAIT초 안이면 이어 보이고, 아니면 지운다. dongle.req는 root가 받자마자
         // 지우므로 기다림은 앱의 dongle.wait로 되살린다(PR #100 리뷰 1). 재부팅 기다림 안내가 있으면 그 안내를 덮지 않는다
-        File dgw = new File(getFilesDir(), DG_WAIT_NAME);
-        long[] dgq = Report.rbParse(read(dgw.getPath()), boot);
-        if (dgq != null && dongleBtn != null && el >= dgq[1] && (el - dgq[1]) / 1000 < Report.DG_WAIT) {
+        // (dgw·dgq·dgWaiting은 버튼을 고를 때 위에서 읽음)
+        if (dgWaiting && dongleBtn != null) {
             dgEl = dgq[1]; dgId = dgq[0];
             if (rbEl == 0) showMsg(Report.DG_SENT, Ui.MSG_BG, Color.WHITE);
             handler.removeCallbacks(this);

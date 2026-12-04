@@ -318,8 +318,14 @@ final class Report {
     /** 결과를 기다리는 최대 시간(초). root 쪽은 찾기 15 + 포트 끄고 켜기 20 + 순정 내리기 30 + AP 껐다 켜기·기다림 약 45로 2분 남짓 */
     static final long DG_WAIT = 180;
 
-    /** [동글 켜기]를 보일지: busybox가 도는 내비이고 상태 파일이 dongle_btn=yes */
-    boolean dongleButton() { return !nobb() && yes("dongle_btn"); }
+    /**
+     * [동글 켜기]를 보일지: busybox가 도는 내비이고 상태 파일이 dongle_btn=yes. 단 [무선 다시 붙이기]가 보이면(rc_btn=yes: 동글이
+     * 이미 켜졌고 공식 모드가 AP를 요청함) 숨긴다. 그때 [동글 켜기]가 할 일은 AP를 껐다 켜는 것뿐이고 [무선 다시 붙이기]도 그것을
+     * 한다. 넷을 쌓으면 세 줄 안내 띠가 판정을 가린다(PR #145 리뷰 3, 2026-12-04 사용자 결정 "상태에 따라 하나만").
+     * [동글 켜기]를 기다리는 중(dgWaiting, 앱의 dongle.wait)이면 결과를 받을 때까지 이 버튼을 두고 [무선 다시 붙이기]를 숨긴다
+     * (도는 중에 상태 파일이 rc_btn=yes로 새로 쓰여도 기다림과 안내를 잃지 않게)
+     */
+    boolean dongleButton(boolean dgWaiting) { return !nobb() && yes("dongle_btn") && (dgWaiting || !yes("rc_btn")); }
 
     /**
      * root가 남긴 [동글 켜기] 결과(res)에서 내 요청(reqId)에 대한 안내. 이번 부팅의 내 요청이 아니거나 아직 답이 없으면 null.
@@ -370,8 +376,11 @@ final class Report {
     /** 결과를 기다리는 최대 시간(초). root 쪽은 껐다 켜기 35(ReconnectTool) + 폰 기다림 60 + 앱·서비스 띄우기로 2분 안 */
     static final long RC_WAIT = 120;
 
-    /** [무선 다시 붙이기]를 보일지: busybox가 도는 내비이고 상태 파일이 rc_btn=yes */
-    boolean reconnectButton() { return !nobb() && yes("rc_btn"); }
+    /**
+     * [무선 다시 붙이기]를 보일지: busybox가 도는 내비이고 상태 파일이 rc_btn=yes. 단 [동글 켜기]를 기다리는 중(dgWaiting)이면 숨긴다
+     * (두 버튼 중 하나만, dongleButton)
+     */
+    boolean reconnectButton(boolean dgWaiting) { return !nobb() && yes("rc_btn") && !(dgWaiting && yes("dongle_btn")); }
 
     /**
      * root가 남긴 [무선 다시 붙이기] 결과(res)에서 내 요청(reqId)에 대한 안내. 이번 부팅의 내 요청이 아니거나 아직 답이 없으면 null.
