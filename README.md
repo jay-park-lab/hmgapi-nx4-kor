@@ -152,7 +152,7 @@
 
 ## HMG-API 앱의 설정
 
-NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 넷입니다.
+NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 다섯입니다.
 
 | 설정 | 기본 | 하는 일 |
 |---|---|---|
