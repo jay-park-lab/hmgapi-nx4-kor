@@ -83,23 +83,28 @@ check_ksyms() {
 #      지문은 둘째 인자로 받고(드라이버마다 다름: inputs.sh EXPECTED_CFLAGS_SHA256, EXPECTED_CFLAGS_SHA256_8831BU), 없으면
 #      EXPECTED_CFLAGS_SHA256을 쓴다. 그 묶음의 sha256을 CFLAGS_SUM에 둔다
 #   check_cflags <드라이버 폴더> [고정한 지문]
+# 오브젝트마다의 묶음(한 줄씩)은 파일이 아니라 변수에 모은다. 예전의 고정 경로 /tmp/cflags.sets는 함께 도는 다른 테스트가
+# 덮어 서로의 판정을 흔들었다(#124, PR #140 리뷰 1). 지문은 첫 묶음 줄(끝 줄바꿈 포함)의 sha256으로 예전과 같다.
+# 이 변수를 읽는 파이프는 모두 끝까지 읽는 것(sort, grep -c, sed -n 1p)만 쓴다. grep -q·head처럼 일찍 닫는 쪽에 큰 묶음을 흘리면
+# 컨테이너의 pipefail에서 printf가 SIGPIPE로 실패로 보일 수 있어, 글자 찾기는 case로 한다
 check_cflags() {
   _cexp=${2:-${EXPECTED_CFLAGS_SHA256:-}}
-  _sets=/tmp/cflags.sets; : > $_sets
-  for _c in $(find $1 -name '.*.o.cmd'); do
+  _sets=$(for _c in $(find $1 -name '.*.o.cmd'); do
     head -1 "$_c" | grep -q 'arm-eabi-gcc' || continue
-    head -1 "$_c" | tr ' ' '\n' | grep -E '^-(m|f|W|O|g$|std|D__LINUX_ARM_ARCH__)' | grep -v -E '^-Wp,' | LC_ALL=C sort -u | tr '\n' ' ' >> $_sets
-    echo >> $_sets
-  done
-  [ -s $_sets ] || die "컴파일한 오브젝트의 .cmd를 찾지 못함"
-  [ "$(LC_ALL=C sort -u $_sets | grep -c .)" = 1 ] \
+    head -1 "$_c" | tr ' ' '\n' | grep -E '^-(m|f|W|O|g$|std|D__LINUX_ARM_ARCH__)' | grep -v -E '^-Wp,' | LC_ALL=C sort -u | tr '\n' ' '
+    echo
+  done)
+  [ -n "$_sets" ] || die "컴파일한 오브젝트의 .cmd를 찾지 못함"
+  [ "$(printf '%s\n' "$_sets" | LC_ALL=C sort -u | grep -c .)" = 1 ] \
     || die "오브젝트마다 컴파일 옵션이 다릅니다(에뮬레이션에서 kbuild cc-option 검사가 실패한 것으로 보임). 다시 돌려 주세요"
-  grep -q -- '-march=armv7-a ' $_sets && ! grep -q -- 'armv5t' $_sets \
+  case "$_sets" in *armv5t*) _carm= ;; *'-march=armv7-a '*) _carm=1 ;; *) _carm= ;; esac
+  [ -n "$_carm" ] \
     || die "컴파일 옵션이 -march=armv7-a가 아닙니다(에뮬레이션에서 kbuild cc-option 검사가 실패한 것으로 보임). 다시 돌려 주세요"
-  CFLAGS_SUM=$(head -1 $_sets | sha256sum | cut -d' ' -f1)
-  echo "컴파일 옵션 확인: 오브젝트 $(grep -c . $_sets)개가 같음, -march=armv7-a ($CFLAGS_SUM)"
+  _cfirst=$(printf '%s\n' "$_sets" | sed -n 1p)
+  CFLAGS_SUM=$(printf '%s\n' "$_cfirst" | sha256sum | cut -d' ' -f1)
+  echo "컴파일 옵션 확인: 오브젝트 $(printf '%s\n' "$_sets" | grep -c .)개가 같음, -march=armv7-a ($CFLAGS_SUM)"
   if [ -n "$_cexp" ] && [ "$CFLAGS_SUM" != "$_cexp" ]; then
-    echo "옵션 묶음: $(head -1 $_sets)"
+    echo "옵션 묶음: $_cfirst"
     die "컴파일 옵션 지문이 고정한 값과 다릅니다($CFLAGS_SUM, 고정 $_cexp). 에뮬레이션이면 다시 돌리고, 커널 설정·툴체인·드라이버 Makefile을 바꿨으면 CI 값으로 inputs.sh를 고칩니다"
   fi
 }
