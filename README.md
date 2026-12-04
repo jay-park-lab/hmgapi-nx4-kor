@@ -293,6 +293,9 @@ cp mod/icons/icon_night.png app/res/drawable-night-hdpi/ic_launcher.png
 
 **PC 시험**
 - `sh tests/mod-test.sh`: `mod.json`(뺀 것 포함), 앱 메뉴 타일 그림과 앱 아이콘, 서비스 래퍼, 삭제 전 정리, 상태 판정(공식 무선 모드·훅·프로젝션 AP·Wi-Fi 부품·USB Wi-Fi 동글), [지금 재부팅]·[동글 켜기] 요청, 동글 부팅 서비스, USB 설치기(공식 무선 모드 설치, 옛 2.0.x 되돌리기, map 만들기·확인, 계획 읽기와 적용, 진행 기록), 지우기(HMG-API를 먼저 지운 경우, `UNINSTALL-ALL` 포함), 공식 무선 모드 받기(`fetch-wireless.sh`), 관리 앱의 `ReportTest`, 한국 카플레이 길안내의 판단(`TbtGateTest`), 뒷좌석 벨트 조회 기록(`BeltLogTest`, `RearBeltTest`, #126), 카플레이 채널 넘기기 다시 부르기(`Iap2HandoverTest`, #131), 정적 검사. `HMGAPI_SRC`에 HMG-API 소스를 주면 빌드와 HMG-API 엔진(PC) 설치·계획·지우기, 차종 제한(NX4.KOR 260902만)까지 봅니다. `ANDROID_HOME`도 있으면 `hooks.jar`를 진짜로 만들고 곧 회전 그림 판단과 곧 회전 거리(`NearFitTest`)도 돌립니다. 이 모드는 HMG-API 1.1.0 이상을 요구하므로 `HMGAPI_SRC`도 v1.1.0 이상이어야 합니다(낮으면 엔진이 설치를 거절하고 테스트가 실패로 알림).
+  - 끝에 영역별 걸린 시간(초, ok 수)과 영역 파일 후보([#124](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/124))별 합을 내고, 끝 줄은 "모두 통과(ok N개)" 또는 "실패 N개(ok M개)"입니다(건너뛴 것이 있으면 skip 수도).
+  - 테스트 폴더는 `TMPDIR`(없으면 `/tmp`) 아래에 만들고 끝나면 지웁니다(`KEEP=1`이면 남김).
+  - 여러 테스트(다른 세션·리뷰어·워크트리)를 같은 `HMGAPI_SRC`로 함께 돌려도 됩니다. HMG-API `tools/mkmodpkg.sh`가 `HMGAPI_SRC/out`의 고정 경로에 쓰므로, `scripts/build.sh`는 빌드 한 번씩 `HMGAPI_SRC/out/.nx4-kor-test.lock` 잠금을 쥐고 돌고 다른 테스트는 기다립니다(죽은 테스트가 남긴 잠금은 치움).
 - 에뮬레이터: 관리 앱을 1920x720 에뮬레이터에 띄워 상태별 화면과 [지금 재부팅] 흐름을 봅니다. 준비와 순서는 [`docs/emulator-test.md`](docs/emulator-test.md).
 - QEMU 동글 테스트: PC에 꽂은 USB Wi-Fi 동글을 QEMU 가상 머신(같은 판 3.18.24 커널)으로 넘겨, 우리 드라이버·패치로 드라이버 올리기, 채널 표, 2.4GHz·5GHz AP, 뽑기를 봅니다(`sh scripts/qemu-dongle-test.sh`). 준비와 결과는 [`docs/qemu-dongle-test.md`](docs/qemu-dongle-test.md).
 
