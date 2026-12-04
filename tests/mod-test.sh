@@ -88,7 +88,7 @@ fi
 
 # 저장소 체크아웃의 모습: HEAD, 상태 줄, HEAD와 다른 파일(고친 것·새 것)마다 내용 체크섬. 바뀌면 어느 줄이 바뀌었는지로 무엇이
 # 바뀌었는지 보인다(이미 고친 파일을 더 고친 것은 그 파일의 내용 줄). git이 아니면 비교를 건너뛴다. --no-optional-locks: 같은
-# 체크아웃의 git 명령(사용자의 커밋 등)과 index 잠금으로 부딪치지 않게. 영역이 끝날 때마다 한 번(git 넷과 cksum 하나, 0.1초 안)
+# 체크아웃의 git 명령(사용자의 커밋 등)과 index 잠금으로 부딪치지 않게. 영역이 끝날 때마다 한 번(git 다섯·cksum·find, 0.1초 안)
 snap() {
   echo "HEAD $(git --no-optional-locks -C "$B" rev-parse HEAD)"
   git --no-optional-locks -C "$B" status --porcelain --untracked-files=all | sed 's/^/상태 /'
