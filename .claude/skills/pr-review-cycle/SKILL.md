@@ -207,8 +207,10 @@ PR 에 첫 줄이 `(자동 리뷰 — ` 로 시작하는 리뷰가 이미 있으
 ## 5. 수정과 재리뷰
 
 1. **수정** — 바뀐 범위에 맞춰 검증한다.
-   - 늘: `sh tests/mod-test.sh` 가 "모두 통과". `.env.local` 에 `HMGAPI_SRC` 가 있으면 빌드와 HMG-API 엔진
-     시험까지 돈다. "skip 빌드·HMG-API 엔진 시험" 이 나오면 PR 본문의 확인 절에 그렇게 적는다.
+   - 늘: `sh tests/mod-test.sh`(영역 인자 없이 모든 영역)가 "모두 통과". 고치는 중에는 고친 영역만(`sh tests/mod-test.sh <영역>`) 돌려도
+     되지만, 커밋·재리뷰 전에는 모든 영역을 돌린다. 테스트를 옮기거나 영역을 바꿨으면 `--each` 도 돌린다(`docs/development.md`
+     "테스트"). `.env.local` 에 `HMGAPI_SRC` 가 있으면 빌드와 HMG-API 엔진 시험(`engine`·`fit`·`build` 영역)까지 돈다. 그 영역의
+     "skip" 줄이 나오면 PR 본문의 확인 절에 그렇게 적는다.
      워크트리에는 `.env.local` 이 없으므로 `NX4_ENV_FILE=<메인 체크아웃>/.env.local sh tests/mod-test.sh` 처럼 메인
      체크아웃의 것을 가리킨다(`scripts/build-app.sh` 도 같다). 주지 않으면 빌드·엔진 시험이 "skip" 된다.
    - `app/` 를 바꿨으면: `sh scripts/build-app.sh` 가 끝까지 되는지(`ReportTest` 는 `mod-test.sh` 가 돌린다).
