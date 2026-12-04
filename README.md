@@ -58,7 +58,7 @@
 | HMG-API(1.1.0 이상) | 훅, 이 차의 map, 순정 핫스팟 기능, 프로젝션 AP |
 | 공식 무선 모드 `wireless-carplay-aa`(2.2.0 이상) | 무선 카플레이·안드로이드 오토, 계기판·HUD 길안내. 고치지 않고 NX4에는 "Install anyway"(`--any-car`)로 넣습니다 |
 | HMG-API 모드 `nx4-kor` | 관리 앱과 서비스 `launch`(화면이 열릴 때 `bin/status.sh`로 상태 파일을 새로 씀), 서비스 `nochip`(Wi-Fi 칩이 없는 차에서만 HMG-API가 운전 내내 30초마다 Wi-Fi를 다시 켜려는 것을 멈춤, 2.1.2-beta.4부터), 한국 카플레이 길안내 훅(`hooks.jar`, DiPO 안, 그리고 곧 회전 게이지 막대만 순정 내비 안), 카플레이 채널 넘기기 다시 부르기(순정 iAP2 서버 안, [#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131)), 카플레이 차선(같은 서버 안에서 순정 iAP2 라이브러리를 메모리에서만 바꿈, [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)). 시스템 파일·Wi-Fi 설정을 바꾸지 않습니다 |
-| 한국 카플레이 길안내 | 공식 무선 모드는 카플레이 안내 중 자기 아이콘 표에 없는 것(차선 유지, 각도 없는 "약간 좌회전" 등)을 계기판에 보내지 않아, 앞 안내(예: 좌회전 0 m)에서 멈출 수 있습니다. 이 모드가 Korea Projection의 보정(HMG-Seogaemo 차선 그림 포함)으로 모든 안내에 화살표를 주고 1초마다 다시 보내, 공식 모드가 보내는 값을 그것으로 바꿉니다([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67), [`docs/design.md`](docs/design.md) "한국 카플레이 길안내"). 곧 회전 큰 그림의 거리 게이지는 계기판이 순정 내비의 단속 정보 프레임에서 그리므로, 그 막대 칸만 폰 막대로 바꿉니다(단속 카메라·제한속도는 그대로, [#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96)). 공식 모드가 iAP2를 카플레이 채널로 넘기다(무선 카플레이 세션마다 한 번: 카플레이 채널로 iAP2가 처음 들어올 때나 그 전에 블루투스가 끊길 때) 순정 iAP2 서버의 예외로 실패하면, 그 연결을 다시 불러 길안내가 그 세션 동안 끊기지 않게 합니다([#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131), `kor_tbt`와 상관없음). 순정 iAP2 서버는 폰이 보내는 차선 안내를 라이브러리 안에서 버리므로, 그 라이브러리의 여섯 곳을 메모리에서만 바꿔(파일은 그대로, 이 차의 순정 라이브러리일 때만) 차선이 계기판에 나오게 합니다([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90), `docs/design.md` "카플레이 차선") 카플레이 그림이 멈추거나 검게 남으면(디코더 실패·화면 시간 초과) 폰에 키 프레임을 요청해 돌아오게 합니다([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122), 설정 `cp_key_frame`, `kor_tbt`와 상관없음) |
+| 한국 카플레이 길안내 | 공식 무선 모드는 카플레이 안내 중 자기 아이콘 표에 없는 것(차선 유지, 각도 없는 "약간 좌회전" 등)을 계기판에 보내지 않아, 앞 안내(예: 좌회전 0 m)에서 멈출 수 있습니다. 이 모드가 Korea Projection의 보정(HMG-Seogaemo 차선 그림 포함)으로 모든 안내에 화살표를 주고 1초마다 다시 보내, 공식 모드가 보내는 값을 그것으로 바꿉니다([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67), [`docs/design.md`](docs/design.md) "한국 카플레이 길안내"). 곧 회전 큰 그림의 거리 게이지는 계기판이 순정 내비의 단속 정보 프레임에서 그리므로, 그 막대 칸만 폰 막대로 바꿉니다(단속 카메라·제한속도는 그대로, [#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96)). 공식 모드가 iAP2를 카플레이 채널로 넘기다(무선 카플레이 세션마다 한 번: 카플레이 채널로 iAP2가 처음 들어올 때나 그 전에 블루투스가 끊길 때) 순정 iAP2 서버의 예외로 실패하면, 그 연결을 다시 불러 길안내가 그 세션 동안 끊기지 않게 합니다([#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131), `kor_tbt`와 상관없음). 순정 iAP2 서버는 폰이 보내는 차선 안내를 라이브러리 안에서 버리므로, 그 라이브러리의 여섯 곳을 메모리에서만 바꿔(파일은 그대로, 이 차의 순정 라이브러리일 때만) 차선이 계기판에 나오게 합니다([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90), `docs/design.md` "카플레이 차선"). 카플레이 그림이 멈추거나 검게 남으면(디코더 실패·화면 시간 초과) 폰에 키 프레임을 요청해 돌아오게 합니다([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122), 설정 `cp_key_frame`, `kor_tbt`와 상관없음) |
 | 관리 앱 | "NX4 KOR"(`io.github.jayparklab.nx4kor`). 앱 메뉴에 타일이 생깁니다 |
 | USB 설치기 | `usb/troubleShooter` |
 
@@ -152,7 +152,7 @@
 
 ## HMG-API 앱의 설정
 
-NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 넷입니다.
+NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 다섯입니다.
 
 | 설정 | 기본 | 하는 일 |
 |---|---|---|
