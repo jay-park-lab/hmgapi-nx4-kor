@@ -48,7 +48,7 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 ## 지금 걸린 지점
 
 - **공식 무선 모드 2.2.0: 41곳**(`replace` 21, `change` 6, `observe` 14). 39곳은 메서드이고, 2곳은 필드(`iap2.init_info.use_vehicle_information`, `iap2.init_info.use_vehicle_status`, `change`)입니다.
-- **이 모드: 11곳.** 공식 모드가 순정 내비에서 `replace`하는 길안내 8곳에 DiPO에서 `change`(`framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_turn_list_new`, `update_lane_info`, `update_tp_destination_name`, `update_tp_crossroad_name`, `update_tp_turn_list`), `dipo.iap2_proxy.stop_route_guidance`에 `observe`(공식 모드도 `observe`), 그리고 순정 iAP2 서버의 `iap2.service.receive_connect`·`receive_disconnect`에 `observe`입니다(카플레이 채널 넘기기 다시 부르기, [#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131). 공식 모드는 이 둘을 `Points.call`로 부르기만 하고 훅으로 걸지 않음). 그 밖에 map 밖의 이름 훅이 순정 내비에 2개, HSCAN을 쓰는 앱 프로세스마다 HSCAN의 `$Stub.onTransact` 1개와 `$Stub$Proxy`의 뒷좌석 조회 메서드(찾은 수만큼, 읽기만, #126)가 있습니다(위).
+- **이 모드: 13곳.** 공식 모드가 순정 내비에서 `replace`하는 길안내 8곳에 DiPO에서 `change`(`framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_turn_list_new`, `update_lane_info`, `update_tp_destination_name`, `update_tp_crossroad_name`, `update_tp_turn_list`), `dipo.iap2_proxy.stop_route_guidance`에 `observe`(공식 모드도 `observe`), 그리고 순정 iAP2 서버의 `iap2.service.receive_connect`·`receive_disconnect`에 `observe`(카플레이 채널 넘기기 다시 부르기, [#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131). 공식 모드는 이 둘을 `Points.call`로 부르기만 하고 훅으로 걸지 않음), 같은 프로세스의 `framework.runtime.load`·`load_library`에 `observe`입니다(차선 안내가 든 `libiap2session.so`가 올라오는 때를 보고 그 메모리를 바꿈, [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90). HMG-API도 이 둘에 네이티브 패치용 훅을 검). 그 밖에 map 밖의 이름 훅이 순정 내비에 2개, HSCAN을 쓰는 앱 프로세스마다 HSCAN의 `$Stub.onTransact` 1개와 `$Stub$Proxy`의 뒷좌석 조회 메서드(찾은 수만큼, 읽기만, #126)가 있습니다(위).
 - **HMG-API 자체: 메서드 33곳**(1.1.0 소스의 `Points.hook` 호출에서 찾음). 앱 메뉴 타일, 스플릿 화면, 별(★) 키, 프로젝션 AP, 카플레이·안드로이드 오토 세션 등에 씁니다. 그중 5곳은 공식 모드도 `observe`로 겁니다.
 - 2026-11-30 차 기록에서 훅이 켜진 것을 볼 수 있습니다: `zygote: hooked ActivityThread.handleBindApplication`, `launcher: hooked menu list and entry resources`, `[nx4-kor] navigation (NX4 KOR): phone turn bar goes into the stock trap frame (2 hooks)`, `[wireless-carplay-aa] Phone Projection menu hook in com.android.btsettings`, `mods: 2 launcher entries, 1 star key actions, 2 with hooks`.
 
@@ -69,7 +69,7 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 | 마. AIDL 인터페이스의 메서드 | 54 | 걸 수 없음 |
 
 - **직접 훅 대상은 79곳입니다.**
-  - 가를 거는 곳: HMG-API만 28, HMG-API와 공식 모드 5, 공식 모드만 25, 공식 모드와 이 모드 9, 이 모드만 2입니다.
+  - 가를 거는 곳: HMG-API만 26, HMG-API와 공식 모드 5, HMG-API와 이 모드 2, 공식 모드만 25, 공식 모드와 이 모드 9, 이 모드만 2입니다.
   - 실차 기록이 있는 곳은 4곳입니다: `framework.navigation_cluster`의 `update_tbt_info`, `update_tbt_sub_info_b`, `update_tbt_sub_info_2c`, `update_tp_crossroad_name`. 2026-11-26 Logs 탭에 공식 모드의 값을 이 모드가 바꿨다는 줄이 남았습니다.
 - **추가 확인 78곳은 걸어 본 공개 코드도 실차 기록도 없는 곳입니다.** 처음 쓸 때는 테스트 훅으로, HMG-API가 거절하지 않는지와 그 메서드가 실제로 불리는지를 봅니다.
   - 다(정적 메서드)는 추상일 수 없어 HMG-API가 거절하지 않습니다. 그래도 불리는지는 걸어 봐야 압니다.
@@ -122,8 +122,8 @@ NX4 map은 HMG-API에 없습니다. HMG-API가 이 차의 파일로 만든 map(`
 | `framework.network_management_service.start_access_point` | `NetworkManagementService.startAccessPoint(WifiConfiguration, String)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/ProjectionAp.java#L40) |
 | `framework.resources.get_drawable` | `Resources.getDrawable(int)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/HmgApi.java#L376) |
 | `framework.resources.get_text` | `Resources.getText(int)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/HmgApi.java#L393) |
-| `framework.runtime.load` | `Runtime.load(String, ClassLoader)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/NativePatch.java#L92) |
-| `framework.runtime.load_library` | `Runtime.loadLibrary(String, ClassLoader)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/NativePatch.java#L91) |
+| `framework.runtime.load` | `Runtime.load(String, ClassLoader)` | HMG-API, 이 모드 observe | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/NativePatch.java#L92), [이 모드](../hooks/src/io/github/jayparklab/nx4kor/hook/Iap2Lanes.java#L102) |
+| `framework.runtime.load_library` | `Runtime.loadLibrary(String, ClassLoader)` | HMG-API, 이 모드 observe | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/NativePatch.java#L91), [이 모드](../hooks/src/io/github/jayparklab/nx4kor/hook/Iap2Lanes.java#L101) |
 | `framework.window_manager_service.intercept_key` | `WindowManagerService.interceptKey(KeyEvent)` | HMG-API | [HMG-API](https://github.com/Open-HMG/HMG-API/blob/v1.1.0/core/runtime/java/hmgapi/hook/Input.java#L119) |
 | `gpm.navigation_status.init` | `NavigationStatus.init(int, long, int, Protos$NavigationStatusService$InstrumentClusterType, int, int, int)` | 공식 모드 change | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/Wireless.java#L259) |
 | `gpm.navigation_status.next_turn` | `NavigationStatus.navigationNextTurnCallback(String, int, int, byte[], int, int)` | 공식 모드 observe | [공식 모드](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/blob/v2.2.0/wireless-carplay-aa/src/hmgapi/mods/wireless/Wireless.java#L303) |

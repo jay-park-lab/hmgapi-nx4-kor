@@ -18,6 +18,14 @@
       "description": "With Korean turn-by-turn on: a turn farther than the near-turn distance (600 m, expressway exits 1050 m) shows the same road picture with the distance bar full, not the turn icon in a box (a long straight stretch too, as the straight-ahead picture, with the next road's name); the bar shrinks from there as before. At a turn change, the icon box no longer flashes between two pictures. Destinations, waypoints, the start and ferries keep their icon. Off: far turns as the icon box (Korea Projection's way)."
     },
     {
+      "key": "kor_tbt_lanes",
+      "type": "toggle",
+      "default": true,
+      "apply": "restart",
+      "title": "CarPlay lanes on the cluster",
+      "description": "With Korean turn-by-turn on: the stock iAP2 server drops the phone's lane guidance, so this mod changes six places of its library (libiap2session.so) in memory, never the file, when the iAP2 server starts, and the cluster gets the lanes (TMAP, Naver, Kakao). Only for this car's stock library; anything else changes nothing and leaves one line in the log. Off: lanes stay off, as stock. A change takes a reboot."
+    },
+    {
       "key": "kor_tbt_log",
       "type": "toggle",
       "default": false,

@@ -88,6 +88,8 @@ want = {"dipo.iap2_proxy.stop_route_guidance": "observe"}
 want.update({"framework.navigation_cluster." + p: "change" for p in nc})
 # 넘기기 다시 부르기(#131): iAP2 서버의 receive_connect·receive_disconnect는 observe만(공식 모드는 Points.call로 부르고 선언하지 않음)
 want.update({"iap2.service.receive_connect": "observe", "iap2.service.receive_disconnect": "observe"})
+# 차선 들이기(#90): iAP2 서버에서 libiap2session.so가 올라오는 것을 런타임 load·load_library로 본다(observe만, 결과를 바꾸지 않음)
+want.update({"framework.runtime.load": "observe", "framework.runtime.load_library": "observe"})
 assert h["points"] == want, h["points"]
 assert set(h) == {"jar", "entry", "points"}, h
 assert "replace" not in h["points"].values()
@@ -101,12 +103,15 @@ check "빠진 것: 한국 포크 무선 모드(레시피·libleafiaaac.so·patch
 # kor_tbt_log(#77, 2026-11-26 사용자 결정): 켜고 끄는 설정으로 두고 기본은 끔(2.1.2-beta.2부터). KorTbt가 settingBoolean에
 # 주는 기본값도 settings.json과 같아야 한다(설정 파일이 없을 때 같은 뜻)
 # kor_tbt_far_big(#89, 2026-11-27 사용자 결정): 먼 회전도 큰 그림, 기본 켬. 끄면 KP처럼 먼 회전 칸
-check "settings.json: 한국 길안내(kor_tbt, 기본 켬), 먼 회전도 큰 그림(kor_tbt_far_big, 기본 켬), 진단 줄(kor_tbt_log, 기본 끔)만, 다시 시작해 적용. KorTbt의 기본값도 같음" 'python3 - "$PKG" "$B/hooks/src/io/github/jayparklab/nx4kor/hook" <<PY
+# kor_tbt_lanes(#90, 2026-12-04): 카플레이 차선, 기본 켬. 끄면 iAP2 라이브러리를 바꾸지 않음(순정처럼 차선 없음)
+check "settings.json: 한국 길안내(kor_tbt, 기본 켬), 먼 회전도 큰 그림(kor_tbt_far_big, 기본 켬), 카플레이 차선(kor_tbt_lanes, 기본 켬), 진단 줄(kor_tbt_log, 기본 끔)만, 다시 시작해 적용. KorTbt·Iap2Lanes의 기본값도 같음" 'python3 - "$PKG" "$B/hooks/src/io/github/jayparklab/nx4kor/hook" <<PY
 import json, os, sys
 s = json.load(open(os.path.join(sys.argv[1], "settings.json")))
 assert s["version"] == 1
 got = [(x["key"], x["type"], x["default"], x["apply"]) for x in s["settings"]]
-assert got == [("kor_tbt", "toggle", True, "restart"), ("kor_tbt_far_big", "toggle", True, "restart"), ("kor_tbt_log", "toggle", False, "restart")], got
+assert got == [("kor_tbt", "toggle", True, "restart"), ("kor_tbt_far_big", "toggle", True, "restart"), ("kor_tbt_lanes", "toggle", True, "restart"), ("kor_tbt_log", "toggle", False, "restart")], got
+lanes = open(os.path.join(sys.argv[2], "Iap2Lanes.java")).read()
+assert "SETTING = \"kor_tbt_lanes\";" in lanes and "m.settingBoolean(SETTING, true)" in lanes and "m.settingBoolean(\"kor_tbt\", true)" in lanes
 part = open(os.path.join(sys.argv[2], "dipo", "KorTbt.java")).read()
 assert "settingBoolean(\"kor_tbt_log\", false)" in part
 assert "turns.farBig = m.settingBoolean(\"kor_tbt_far_big\", true);" in part
@@ -211,7 +216,7 @@ check "hooks 소스(#96, PR #98 리뷰 2·3·5): KorTbt가 모드 끔·비켜 �
 if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/trapbar
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/trapbar $(find $B/tests/tools/trapbar -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/dipo/PhoneBarOut.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java > $T/trapbar.err 2>&1
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/dipo/PhoneBarOut.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java $HK/Iap2Lanes.java > $T/trapbar.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/trapbar io.github.jayparklab.nx4kor.hook.TrapBarTest > $T/trapbar.out 2>&1
   check "TrapBar(#96, 곧 회전 게이지) $(grep -c '^ok ' $T/trapbar.out)개: 순정 내비의 단속 정보 프레임 두 판에 훅, kor_tbt를 끄면 아무것도 안 함, 폰 안내 중 막대 칸만 폰 막대(카메라 칸 그대로), 200ms 간격, NONE·3분 끊김·폰 안내 끝이면 순정 막대, 끼어든 순정 호출, 로그 30줄, 모드를 끄면 순정 그대로·방송은 NONE, 처음 방송·처음 순정 호출 한 줄씩, DiPO PhoneBarOut과 이름·값·간격이 같고 방송 이름으로 끝에서 끝까지 닿음" \
     'tail -n 1 $T/trapbar.out | grep -qx ok && ! grep -q "^FAIL" $T/trapbar.out' || cat $T/trapbar.err $T/trapbar.out
@@ -231,7 +236,7 @@ if command -v javac >/dev/null 2>&1; then
   # 클래스를 줌, PR #129 리뷰 1) 서비스 쪽(Stub.onTransact)과 부르는 쪽(Stub$Proxy) 호출을 훅이 걸린 순정처럼 부른다
   mkdir -p $T/rearbelt
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/rearbelt $(find $B/tests/tools/trapbar/stubs $B/tests/tools/rearbelt -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java > $T/rearbelt.err 2>&1
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java $HK/Iap2Lanes.java > $T/rearbelt.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/rearbelt io.github.jayparklab.nx4kor.hook.RearBeltTest > $T/rearbelt.out 2>&1
   check "RearBelt(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/rearbelt.out)개: zygote의 boot 클래스로더로 못 찾으면 까닭을 적은 한 줄(지점 없음·클래스 없음), HSCAN 라이브러리가 있는 앱에서만 프로세스마다 한 번 찾아 걸고(없는 앱은 줄 없음, boot에 있으면 zygote에서 한 번), 뒷좌석 조회가 없으면 한 줄만(있는 벨트 이름), 있으면 onTransact와 Proxy의 뒷좌석 5개에만 훅, 같은 바인더 스레드의 중첩 호출은 바깥 조회를 건드리지 않음, 서비스 쪽은 부른 pid·uid와 응답에서 읽은 값(응답 위치·내용 그대로, 예외 머리면 null), 부르는 쪽은 순정 결과 그대로 숫자로, 같은 값 1분에 한 줄, HMG-API 앱에서 모드를 끄면 기록 없음" \
     'tail -n 1 $T/rearbelt.out | grep -qx ok && ! grep -q "^FAIL" $T/rearbelt.out' || cat $T/rearbelt.err $T/rearbelt.out
@@ -247,7 +252,7 @@ check "hooks 소스(#126): 진입 클래스가 zygoteInit와 appLoaded(kor_tbt�
 if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/iap2h
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/iap2h $(find $B/tests/tools/trapbar/stubs $B/tests/tools/iap2handover -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java > $T/iap2h.err 2>&1
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java $HK/Iap2Lanes.java > $T/iap2h.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/iap2h io.github.jayparklab.nx4kor.hook.Iap2HandoverTest > $T/iap2h.out 2>&1
   check "Iap2Handover(#131, 카플레이 채널 넘기기 다시 부르기) $(grep -c '^ok ' $T/iap2h.out)개: iAP2 서버(com.tcc.iap2server)에서만 kor_tbt와 상관없이 한 번 걸고(receive_disconnect를 먼저), 넘기기가 되면 줄 없음, 남의 receive_connect(5)가 던지면 같은 서비스에 0.3·1·3초 뒤(최대 3번, 4.3초) 다시 부르고 순정 예외·몇 번째인지·첫 실패부터 걸린 시간을 적음, 우리 호출은 남의 호출로 치지 않음, 그사이 receive_disconnect(5)·다른 receive_connect(공식 re-attach, USB)면 그만둠(공식과 둘이 붙이지 않음), 그사이 다시 던지면 새로 셈, component 4·receive_disconnect(4)는 건드리지 않음, HMG-API 앱에서 끄면 부르지 않음, 프로세스마다 60줄" \
     'tail -n 1 $T/iap2h.out | grep -qx ok && ! grep -q "^FAIL" $T/iap2h.out' || cat $T/iap2h.err $T/iap2h.out
@@ -256,6 +261,20 @@ else
 fi
 check "hooks 소스(#131): 진입 클래스가 iAP2 서버에서 kor_tbt를 보기 전에 Iap2Handover를 검(못 걸면 한 줄), 두 지점을 mod.hook(observe 선언)으로만 걸고(그만두는 receive_disconnect를 먼저: 하나가 못 걸려도 그만두는 길 없이 다시 부르지 않음) 결과·예외·인자를 바꾸지 않음, 다시 부르기는 메인 Looper의 Handler에서 Points.call로, 기다림 0.3·1·3초" \
   'grep -q "Iap2Handover.install(mod, app);" $HK/Nx4KorHooks.java && [ "$(grep -n "Iap2Handover.install(mod, app);" $HK/Nx4KorHooks.java | cut -d: -f1)" -lt "$(grep -n "settingBoolean(\"kor_tbt\"" $HK/Nx4KorHooks.java | head -n 1 | cut -d: -f1)" ] && grep -q "IAP2 = \"com.tcc.iap2server\"" $HK/Iap2Handover.java && grep -q "m.hook(cl, CONNECT, new MethodHook()" $HK/Iap2Handover.java && grep -q "m.hook(cl, DISCONNECT, new MethodHook()" $HK/Iap2Handover.java && [ "$(grep -n "m.hook(cl, DISCONNECT, new MethodHook()" $HK/Iap2Handover.java | cut -d: -f1)" -lt "$(grep -n "m.hook(cl, CONNECT, new MethodHook()" $HK/Iap2Handover.java | cut -d: -f1)" ] && ! grep -qE "setResult|setThrowable|args\[[0-9]+\] *=[^=]|Hooks\.|findAndHook" $HK/Iap2Handover.java && grep -q "new Handler(Looper.getMainLooper())" $HK/Iap2Handover.java && grep -q "Points.call(cl, CONNECT, s, Integer.valueOf(CARPLAY))" $HK/Iap2Handover.java && grep -q "WAITS = { 300L, 1000L, 3000L }" $HK/Iap2Handover.java'
+# #90(2026-12-04): 순정 libiap2session.so는 차선 안내(0x5204)를 라이브러리 안에서 버린다. iAP2 서버에서 그 라이브러리의 여섯 곳을
+# 메모리에서만 바꿔(파일은 그대로) DiPO까지 오게 한다. 가짜 /proc/self/maps·ELF·메모리로 진입 클래스부터 돌린다(차 라이브러리는 쓰지 않음)
+if command -v javac >/dev/null 2>&1; then
+  mkdir -p $T/iap2lanes
+  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/iap2lanes $(find $B/tests/tools/trapbar/stubs $B/tests/tools/iap2lanes -name '*.java') \
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java $HK/Iap2Lanes.java > $T/iap2lanes.err 2>&1
+  java -Dfile.encoding=UTF-8 -cp $T/iap2lanes io.github.jayparklab.nx4kor.hook.Iap2LanesTest > $T/iap2lanes.out 2>&1
+  check "Iap2Lanes(#90, 카플레이 차선 들이기) $(grep -c '^ok ' $T/iap2lanes.out)개: iAP2 서버에서만 런타임 load·load_library를 걸고 라이브러리가 올라온 뒤 한 번만 봄, 이 차 라이브러리(md5)·HMG-API 앱에서 켜짐·kor_tbt·kor_tbt_lanes일 때만, 여섯 곳이 모두 라이브러리 자리(코드 읽기+실행, 데이터 읽기+쓰기)에 있고 순정 바이트일 때만 씀(아니면 하나도 안 쓰고 까닭 한 줄), 파일 위치를 메모리 주소로 바꿈(데이터는 0x1000 뒤), 코드는 HMG-API 쓰개로·데이터는 그냥 저장으로, 차선 줄(0x5202 → 0x5204)은 맨 끝(중간에 못 쓰면 그대로), 다 쓴 뒤 읽어 확인, 이미 바뀌었으면 그대로, 던지지 않음" \
+    'tail -n 1 $T/iap2lanes.out | grep -qx ok && ! grep -q "^FAIL" $T/iap2lanes.out' || cat $T/iap2lanes.err $T/iap2lanes.out
+else
+  skip "Iap2Lanes 테스트(javac 없음)"
+fi
+check "hooks 소스(#90): 진입 클래스가 iAP2 서버에서 Iap2Handover 다음에 Iap2Lanes를 검(못 걸면 한 줄), 런타임 load·load_library를 mod.hook(observe 선언)으로만 걸고 결과·예외·인자를 바꾸지 않음, 파일은 쓰지 않음, 이 차 라이브러리 md5, 차선 줄(0x30c80)을 맨 끝에 씀" \
+  'grep -q "Iap2Lanes.install(mod, app);" $HK/Nx4KorHooks.java && [ "$(grep -n "Iap2Handover.install(mod, app);" $HK/Nx4KorHooks.java | cut -d: -f1)" -lt "$(grep -n "Iap2Lanes.install(mod, app);" $HK/Nx4KorHooks.java | cut -d: -f1)" ] && grep -q "m.hook(null, LOAD_LIBRARY, after);" $HK/Iap2Lanes.java && grep -q "m.hook(null, LOAD, after);" $HK/Iap2Lanes.java && [ "$(grep -c "m.hook(" $HK/Iap2Lanes.java)" = 2 ] && ! grep -qE "setResult|setThrowable|args\[[0-9]+\] *=[^=]|Hooks\.|findAndHook|FileOutputStream|RandomAccessFile" $HK/Iap2Lanes.java && grep -q "LIB_MD5 = \"fc7cb675b46a44bd893a1edc054c5e71\";" $HK/Iap2Lanes.java && grep "new Spot(0x" $HK/Iap2Lanes.java | tail -n 1 | grep -q "new Spot(0x30c80, 4,"'
 check "lib.sh: 모드 id·HMG-API 최소 판이 mod.json과 같음, 공식 무선 모드 최소 판, env.sh의 NX4_MOD_ID도 같음, 앱 Report의 최소 판도 같음" \
   'grep -q "^MOD_ID=\${NX4_MOD_ID:-nx4-kor}$" $PKG/svc/lib.sh && grep -q "^HMG_MIN=1.1.0$" $PKG/svc/lib.sh && grep -q "^WM_ID=wireless-carplay-aa$" $PKG/svc/lib.sh && grep -q "^WM_MIN=2.2.0$" $PKG/svc/lib.sh && grep -q "^NX4_MOD_ID=nx4-kor$" $PKG/svc/env.sh && grep -q "MIN_HMGAPI = \"1.1.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java && grep -q "MIN_WIRELESS = \"2.2.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java'
 check "launch·req 서비스 이름 = 앱이 부르는 이름, 관리 앱이 넘기는 기능 목록 파일 = status.sh가 읽는 곳(#82)" \
@@ -2839,8 +2858,8 @@ if [ -n "$HMGAPI_SRC" ]; then
   javac --release 8 -Xlint:-options -nowarn -cp $T/eh -d $T/eh $B/tests/tools/HookPlanCheck.java 2>/dev/null
   hpc() { java -cp $T/eh HookPlanCheck "$1" $B/tests/fixtures/wireless-carplay-aa-2.2.0-hooks.json $B/tests/fixtures/nx4-map-points.txt > $T/hp.out 2>&1; echo $? > $T/hp.rc; }
   hpc $PKG/mod.json
-  check "HMG-API 훅 계획: NX4 map에서 이 모드와 공식 무선 모드 2.2.0이 함께 올라옴(거부 없음, 순서 nx4-kor 다음 wireless-carplay-aa, 계기판 8곳 change와 replace 함께, Stop은 observe 둘, iAP2 서버 receive_connect·receive_disconnect는 이 모드만(#131))" \
-    '[ "$(cat $T/hp.rc)" = 0 ] && grep -qx "order \[nx4-kor, wireless-carplay-aa\]" $T/hp.out && [ "$(grep -c "^hooks    framework.navigation_cluster.update_[a-z0-9_]*: nx4-kor (change), wireless-carplay-aa (replace) share it$" $T/hp.out)" = 8 ] && grep -qx "hooks    dipo.iap2_proxy.stop_route_guidance: nx4-kor (observe), wireless-carplay-aa (observe) share it" $T/hp.out && ! grep -q "won.t load" $T/hp.out && ! grep -q "iap2.service.receive_" $T/hp.out && grep -qx "iap2.service.receive_connect" $B/tests/fixtures/nx4-map-points.txt && grep -qx "iap2.service.receive_disconnect" $B/tests/fixtures/nx4-map-points.txt' || cat $T/hp.out
+  check "HMG-API 훅 계획: NX4 map에서 이 모드와 공식 무선 모드 2.2.0이 함께 올라옴(거부 없음, 순서 nx4-kor 다음 wireless-carplay-aa, 계기판 8곳 change와 replace 함께, Stop은 observe 둘, iAP2 서버 receive_connect·receive_disconnect는 이 모드만(#131), 런타임 load·load_library도 모드 중에는 이 모드만(#90))" \
+    '[ "$(cat $T/hp.rc)" = 0 ] && grep -qx "order \[nx4-kor, wireless-carplay-aa\]" $T/hp.out && [ "$(grep -c "^hooks    framework.navigation_cluster.update_[a-z0-9_]*: nx4-kor (change), wireless-carplay-aa (replace) share it$" $T/hp.out)" = 8 ] && grep -qx "hooks    dipo.iap2_proxy.stop_route_guidance: nx4-kor (observe), wireless-carplay-aa (observe) share it" $T/hp.out && ! grep -q "won.t load" $T/hp.out && ! grep -q "iap2.service.receive_" $T/hp.out && grep -qx "iap2.service.receive_connect" $B/tests/fixtures/nx4-map-points.txt && grep -qx "iap2.service.receive_disconnect" $B/tests/fixtures/nx4-map-points.txt && ! grep -q "framework.runtime." $T/hp.out && grep -qx "framework.runtime.load" $B/tests/fixtures/nx4-map-points.txt && grep -qx "framework.runtime.load_library" $B/tests/fixtures/nx4-map-points.txt' || cat $T/hp.out
   # 이 테스트가 막아야 할 것을 막는지: 우리가 계기판 한 곳을 replace로 걸면 공식 모드가 통째로 꺼진다
   python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); m["hooks"]["points"]["framework.navigation_cluster.update_tbt_info"]="replace"; json.dump(m, open(sys.argv[2],"w"))' $PKG/mod.json $T/mod-replace.json
   hpc $T/mod-replace.json
@@ -2872,8 +2891,8 @@ PY'
     DD=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -t/ -k1 -V | tail -n 1)dexdump
     if [ -x "$DD" ]; then
       "$DD" $T/hooks.jar 2>/dev/null | sed -n "s/^ *Class descriptor *: '\(.*\)'$/\1/p" > $T/hooks.classes
-      check "  hooks.jar 덱스에는 우리 클래스만(HMG-API 런타임·iAP2 스텁 없음), 진입 클래스와 DiPO 부분, 동글 서비스의 AP 도구(ApTool), 뒷좌석 벨트 조회 기록(RearBelt·BeltLog, #126), 넘기기 다시 부르기(Iap2Handover, #131)가 있음" \
-        '[ -s $T/hooks.classes ] && ! grep -v "^Lio/github/jayparklab/nx4kor/hook/" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Nx4KorHooks;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/KorTbt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/ApTool;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/RearBelt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/BeltLog;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Iap2Handover;" $T/hooks.classes' || cat $T/hooks.classes
+      check "  hooks.jar 덱스에는 우리 클래스만(HMG-API 런타임·iAP2 스텁 없음), 진입 클래스와 DiPO 부분, 동글 서비스의 AP 도구(ApTool), 뒷좌석 벨트 조회 기록(RearBelt·BeltLog, #126), 넘기기 다시 부르기(Iap2Handover, #131), 차선 들이기(Iap2Lanes·dipo/LaneRaw, #90)가 있음" \
+        '[ -s $T/hooks.classes ] && ! grep -v "^Lio/github/jayparklab/nx4kor/hook/" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Nx4KorHooks;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/KorTbt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/CpTurnsFit;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/ApTool;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/RearBelt;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/BeltLog;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Iap2Handover;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/Iap2Lanes;" $T/hooks.classes && grep -qx "Lio/github/jayparklab/nx4kor/hook/dipo/LaneRaw;" $T/hooks.classes' || cat $T/hooks.classes
     fi
     # KP 2.4.10에서 더해진 곧 회전 그림 판단(회전교차로 32, 각도 없는 진입 램프, 지하차도·고가)과 CpIcons를 PC에서 돌린다(PR #74 리뷰 6).
     # hooks/src를 build-hooks.sh와 같은 클래스 경로(android.jar, HMG-API 런타임·스텁, iAP2 스텁)로 컴파일한다
@@ -2887,7 +2906,7 @@ PY'
       $J -cp "$AJ" -d $F/stubs $(find "$B/hooks/stubs" -name '*.java')
       $J -cp "$AJ:$F/rt:$F/rtstubs:$F/stubs" -d $F/classes $(find "$B/hooks/src" -name '*.java') $B/tests/tools/NearFitTest.java
       java -cp "$AJ:$F/rt:$F/rtstubs:$F/stubs:$F/classes" io.github.jayparklab.nx4kor.hook.dipo.NearFitTest ) > $T/fit.out 2>&1
-    check "  곧 회전 그림(KP 2.4.10)과 곧 회전 거리 $(grep -c '^ok ' $T/fit.out)개: 회전교차로 32는 오른쪽 통행·출구 각도 있을 때만(들어가기 6은 그대로), 각도 없는 진입 램프는 오른쪽 진입 모양, 지하차도 46(좌·우)·고가 44(왼쪽만)는 시설 낱말이 있고 부정·옆길 낱말이 없을 때만, CpIcons, 곧 회전 거리(near() 직접: 일반 600m, 나갈 때 650m, 고속도로 출구 1050m, 막대 60m마다), 먼 회전도 큰 그림(#89: D 밖 막대 90, 미루기는 계기판 그대로, 묵은 거리는 새 회전 그림, 목적지는 아이콘, 끄면 KP), 거리 없음·첫 미루기도 그림(#109), 종류만 바뀐 같은 회전은 처음 거리·D를 이어 감(#108), 같은 출구를 번호만 바꿔 다시 보내도(54 → 57, 620 → 620) 같은 자리로 이어 감(#108, 허용 거리 경계 포함), 회전 없음(0)에 나가는 길 각도가 오면 그 각도의 그림(157도부터 유턴 그림)이고 각도가 없거나 출발(11·18)이면 각도가 와도 아이콘(#136)" \
+    check "  곧 회전 그림(KP 2.4.10)과 곧 회전 거리 $(grep -c '^ok ' $T/fit.out)개: 회전교차로 32는 오른쪽 통행·출구 각도 있을 때만(들어가기 6은 그대로), 각도 없는 진입 램프는 오른쪽 진입 모양, 지하차도 46(좌·우)·고가 44(왼쪽만)는 시설 낱말이 있고 부정·옆길 낱말이 없을 때만, CpIcons, 곧 회전 거리(near() 직접: 일반 600m, 나갈 때 650m, 고속도로 출구 1050m, 막대 60m마다), 먼 회전도 큰 그림(#89: D 밖 막대 90, 미루기는 계기판 그대로, 묵은 거리는 새 회전 그림, 목적지는 아이콘, 끄면 KP), 거리 없음·첫 미루기도 그림(#109), 종류만 바뀐 같은 회전은 처음 거리·D를 이어 감(#108), 같은 출구를 번호만 바꿔 다시 보내도(54 → 57, 620 → 620) 같은 자리로 이어 감(#108, 허용 거리 경계 포함), 회전 없음(0)에 나가는 길 각도가 오면 그 각도의 그림(157도부터 유턴 그림)이고 각도가 없거나 출발(11·18)이면 각도가 와도 아이콘(#136), 날 차선(#90: LaneRaw가 길이·id 묶음을 읽고 맞지 않으면 null, laneFrame이 번호·8차로까지·못 읽은 차선이면 메시지를 버리고 한 줄, 묶인 차선(13)은 그대로, 강조 각도의 방향이 차선 화살표에 없으면 경로 위 화살표로 맨 앞(TMAP·카카오 직진), 네이버 꼴은 그대로)" \
       'tail -n 1 $T/fit.out | grep -qx ok && ! grep -q "^FAIL" $T/fit.out' || cat $T/fit.out
   else
     skip "hooks.jar 빌드·곧 회전 그림 테스트(NearFitTest)(ANDROID_HOME 없음): 빌드 시험은 자리만 채운 hooks.jar로 봄"

@@ -1,7 +1,7 @@
 package hmgapi.hook;
 // From StopDragon/HMG-API korea-build ebca56f3824a2234e48b336abda927d7a635e243, mods/wireless-carplay-aa/tools/trapbar/stubs/hmgapi/hook/ModContext.java
 // (Korea Projection, AGPL-3.0): a PC test stub for TrapBarTest (#96). Modified by NX4 KOR: enabled() is the test's
-// (on), so the mod turned off in the HMG-API app can be tested (PR #98 review 2).
+// (on), so the mod turned off in the HMG-API app can be tested (PR #98 review 2); md5() gives the test's value (#90).
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,6 +29,11 @@ public final class ModContext {
     public boolean on = true;
 
     public boolean enabled() { return on; }
+
+    /** 시험용(#90, Iap2Lanes): md5(path)가 돌려줄 값(파일을 읽지 않음) */
+    public static String md5Value;
+
+    public static String md5(String path) { return md5Value; }
 
     public boolean settingBoolean(String key, boolean fallback) {
         Boolean v = settings.get(key);
