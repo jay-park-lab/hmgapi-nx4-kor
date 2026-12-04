@@ -358,6 +358,50 @@ final class Report {
         return d == null || d.isEmpty() || "none".equals(d) ? "?" : d;
     }
 
+    // --- [무선 다시 붙이기] (#122, 2026-12-04 사용자 결정) ---
+    // [동글 켜기]와 같은 길: 앱 폴더에 reconnect.req를 쓰고 HMG-API 서비스 req를 부르면 root(status.sh --take)가 받아
+    // svc/reconnect.sh --now를 띄운다. 그것이 블루투스와 무선 연결용 Wi-Fi(프로젝션 AP)를 껐다 켜고(hooks.jar의 ReconnectTool),
+    // 폰이 다시 붙는지 60초까지 본 뒤 결과(id·boot·code·tool·cp)를 RCRES 파일에 남긴다. 상태 파일의 rc_btn=yes(공식 무선 모드가
+    // 프로젝션 AP를 요청함)일 때만 보인다. 자동으로는 돌지 않는다
+    static final String RC_CONFIRM = "무선 카플레이가 멈췄거나 다시 붙지 않을 때 누르세요. 블루투스와 무선 연결용 Wi-Fi를 잠깐 껐다 켭니다. 통화 중이면 통화가 끊깁니다. 1분쯤 걸립니다.";
+    static final String RC_SENT = "블루투스와 무선 연결용 Wi-Fi를 껐다 켜는 중입니다…(1분쯤)";
+    static final String RC_WRITE_FAILED = "다시 붙이기 요청을 저장하지 못했습니다. 다시 눌러 주세요.";
+    static final String RC_TIMEOUT = "다시 붙이기 결과를 받지 못했습니다. 관리 앱을 다시 열어 표를 확인하고, 안 되면 재부팅해 주세요.";
+    /** 결과를 기다리는 최대 시간(초). root 쪽은 껐다 켜기 35(ReconnectTool) + 폰 기다림 60 + 앱·서비스 띄우기로 2분 안 */
+    static final long RC_WAIT = 120;
+
+    /** [무선 다시 붙이기]를 보일지: busybox가 도는 내비이고 상태 파일이 rc_btn=yes */
+    boolean reconnectButton() { return !nobb() && yes("rc_btn"); }
+
+    /**
+     * root가 남긴 [무선 다시 붙이기] 결과(res)에서 내 요청(reqId)에 대한 안내. 이번 부팅의 내 요청이 아니거나 아직 답이 없으면 null.
+     * code: ok(붙음, cp=누른 뒤 초) · nocp(다시 켰지만 폰이 아직) · noap · nobt · client(차의 Wi-Fi가 다른 Wi-Fi에) ·
+     * noproj · busy(다시 붙이기나 동글 작업이 도는 중) · old·bad(요청을 받지 못함) · fail
+     */
+    static String rcAnswer(Report res, String boot, long reqId) {
+        if (boot == null || boot.trim().isEmpty() || reqId <= 0) return null;
+        if (!boot.trim().equals(res.get("boot").trim()) || !String.valueOf(reqId).equals(res.get("id").trim())) return null;
+        String c = res.get("code").trim();
+        if (c.isEmpty()) return null;
+        if ("ok".equals(c)) {
+            String s = res.get("cp").trim();
+            return "무선 카플레이가 다시 붙었습니다" + (s.matches("[0-9]+") ? "(" + s + "초)." : ".");
+        }
+        if ("nocp".equals(c)) return "블루투스와 무선 연결용 Wi-Fi를 다시 켰습니다. 아이폰이 아직 붙지 않았으면 아이폰의 블루투스를 껐다 켜 보세요.";
+        if ("noap".equals(c)) return "무선 연결용 Wi-Fi가 다시 켜지지 않았습니다. 1~2분 뒤 표를 확인하고, 안 되면 재부팅해 주세요.";
+        if ("nobt".equals(c)) return "블루투스가 다시 켜지지 않았습니다. 순정 설정에서 블루투스를 켜거나 재부팅해 주세요.";
+        if ("client".equals(c)) return "차의 Wi-Fi가 다른 Wi-Fi에 연결돼 있어 하지 않았습니다.";
+        if ("noproj".equals(c)) return "공식 무선 모드가 무선 연결용 Wi-Fi를 요청하지 않아 하지 않았습니다.";
+        if ("busy".equals(c)) return "다시 붙이기나 동글 작업이 이미 도는 중입니다. 잠시 뒤 다시 눌러 주세요.";
+        if ("old".equals(c) || "bad".equals(c)) return "다시 붙이기 요청을 받지 못했습니다. 다시 눌러 주세요.";
+        return "다시 붙이지 못했습니다(" + c + "). 재부팅해 주세요.";
+    }
+
+    /** 결과가 좋은 소식인가(폰이 다시 붙음). 아니면 노란 띠로 보인다 */
+    static boolean rcGood(Report res) {
+        return "ok".equals(res.get("code").trim());
+    }
+
     /** 표의 "USB Wi-Fi 동글" 칸: 안 꽂힘, 또는 "<드라이버> (<vid:pid>), 드라이버 걸림·안 걸림" */
     String dongleCell() {
         String d = get("dongle").trim();

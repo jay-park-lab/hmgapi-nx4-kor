@@ -260,6 +260,10 @@ dgreset; echo "500.00 1.00" > $T/duptime; echo "bcmdhd 1234567 0 - Live 0xbf0000
 check "  순정의 포기한 줄이 링 버퍼에서 밀려났어도 nochip.sh의 이번 부팅 칩 없음 기록이 있으면 순정을 내림, AP를 띄우면 그 기록을 지움(관리 앱이 실제 AP를 봄, #107)" \
   'grep -qx "rmmod bcmdhd live" $T/mcalls && [ "$(dgv code)" = ok ] && [ ! -e $T/unochip.dg ] && grep -q "동글로 AP를 띄워 이번 부팅의 칩 없음 기록을 지움" $T/dg.out' || cat $T/dg.out
 rm -f $T/unochip.dg
+# [동글 켜기]·다시 붙음(dongle.sh --now·--auto)은 [무선 다시 붙이기](#122)가 도는 동안 하지 않는다(AP를 둘이 함께 만지지 않게)
+dgreset; mkdir -p $T/dw $T/dproc/4242; echo "4242 test-boot-id" > $T/dw/reconnect.pid; dgnow 777020 PROC=$T/dproc
+check "dongle.sh --now: [무선 다시 붙이기](같은 부팅의 reconnect.pid, 살아 있음)가 돌면 하지 않고 code=busy, dongle.pid를 쥐지 않음" \
+  '[ "$(dgv code)" = busy ] && [ ! -s $T/mcalls ] && [ ! -e $T/dw/dongle.pid ] && grep -q "\[무선 다시 붙이기\]가 도는 중(pid 4242)" $T/dg.out' || cat $T/dg.out
 rm -f $T/ps.out
 # lib.sh dongle_present(nochip·관리 앱 판정): 만든 곳 패턴(0bda·2357) 밖이어도 이 묶음의 드라이버가 받는 USB ID면 동글로 봄(PR #99 리뷰 2)
 dgreset; rm -rf $T/dusb/4-1; usbdev $T/dusb 4-1 0b05 1841; echo "0b05:1841 rtl88x2bu" >> $DA/drivers/usb-ids.txt

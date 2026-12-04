@@ -1,7 +1,7 @@
 #!/bin/sh
 # 에뮬레이터에 NX4 KOR 관리 앱용 가짜 상태 파일을 넣는다(시나리오 하나). adb root가 되어 있어야 한다.
 #   sh tests/emu/scen.sh <시나리오>
-#   시나리오: ready | connected | installing | reboot | failed | nowireless | nowifipart | dongleoff | donglegone | nocar | nobb | hint | bootguard | bootguard2
+#   시나리오: ready | connected | reconnect | installing | reboot | failed | nowireless | nowifipart | dongleoff | donglegone | nocar | nobb | hint | bootguard | bootguard2
 # 차에서는 bin/status.sh(상태), USB 설치기(진행·알림)가 쓰는 파일이다. 힌트는 2.0.x 서비스가 쓰던 것(2.1.0에는 쓰는 곳 없음, 앱은 그대로 읽음).
 # 방법은 docs/emulator-test.md.
 B=$(cd "$(dirname "$0")/../.." && pwd)
@@ -67,6 +67,10 @@ case $S in
     prog 100 done "무선 카플레이·안드로이드 오토 준비됨." "" > $D/prog ;;
   connected)
     { base; echo "cp_conn=1"; echo "state=done"; verdict connected 0 "무선 카플레이 연결됨" no "설치: 끝남" "무선 Wi-Fi: 켜짐(HMG-API)" "폰 연결: 카플레이 1대 연결됨"; } > $D/status
+    prog 100 done "무선 카플레이·안드로이드 오토 준비됨." "" > $D/prog ;;
+  reconnect)
+    # 공식 무선 모드가 프로젝션 AP를 요청한 내비(#122): [지금 재부팅] 바로 위의 [무선 다시 붙이기]
+    { base; echo "cp_conn=1"; echo "state=done"; echo "rc_btn=yes"; verdict connected 0 "무선 카플레이 연결됨" no "설치: 끝남" "무선 Wi-Fi: 켜짐(HMG-API)" "폰 연결: 카플레이 1대 연결됨"; } > $D/status
     prog 100 done "무선 카플레이·안드로이드 오토 준비됨." "" > $D/prog ;;
   installing)
     { base | noap | sed -e 's/^hooks=on/hooks=off/' -e 's/^hookmap=verified/hookmap=none/'; echo "cp_conn=0"; echo "state=run"

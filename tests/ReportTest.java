@@ -374,6 +374,29 @@ public class ReportTest {
             // 동글을 뺐어도(donglegone) 순정 자리의 드라이버는 재부팅 전까지 남는다. 표는 꽂힌 동글만 보고 "안 꽂힘"
             && "안 꽂힘".equals(Report.parse("dongle=none\ndongle_on=rtl8831bu\ndongle_used=yes\n").dongleCell())
             && !Report.parse("dongle_btn=no\n").dongleButton() && !Report.parse("support=nobb\ndongle_btn=yes\n").dongleButton());
+        // [무선 다시 붙이기](#122): 결과 해석, 버튼을 보일 때
+        Report rok = Report.parse("id=950\nboot=boot-A\ncode=ok\ntool=down in 1250 ms, projection AP on in 2500 ms\ncp=23\n");
+        check("무선 다시 붙이기: ok면 좋은 소식과 걸린 초(cp), cp가 숫자가 아니면 초 없이, 이번 부팅의 내 요청이 아니거나 코드가 없으면 답 없음",
+            "무선 카플레이가 다시 붙었습니다(23초).".equals(Report.rcAnswer(rok, "boot-A", 950)) && Report.rcGood(rok)
+            && "무선 카플레이가 다시 붙었습니다.".equals(Report.rcAnswer(Report.parse("id=950\nboot=boot-A\ncode=ok\ncp=?\n"), "boot-A", 950))
+            && "무선 카플레이가 다시 붙었습니다.".equals(Report.rcAnswer(Report.parse("id=950\nboot=boot-A\ncode=ok\n"), "boot-A", 950))
+            && Report.rcAnswer(rok, "boot-A", 951) == null && Report.rcAnswer(rok, "boot-B", 950) == null
+            && Report.rcAnswer(Report.parse("id=950\nboot=boot-A\n"), "boot-A", 950) == null && Report.rcAnswer(rok, null, 950) == null
+            && Report.rcAnswer(rok, "boot-A", 0) == null);
+        check("  코드마다 안내: nocp(아이폰 블루투스 껐다 켜기)·noap·nobt·client·noproj·busy·old·bad, 모르는 코드는 코드와 함께 재부팅 안내, ok가 아니면 좋은 소식 아님",
+            Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=nocp\n"), "b", 9).equals("블루투스와 무선 연결용 Wi-Fi를 다시 켰습니다. 아이폰이 아직 붙지 않았으면 아이폰의 블루투스를 껐다 켜 보세요.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=noap\n"), "b", 9).startsWith("무선 연결용 Wi-Fi가 다시 켜지지 않았습니다.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=nobt\n"), "b", 9).startsWith("블루투스가 다시 켜지지 않았습니다.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=client\n"), "b", 9).contains("다른 Wi-Fi에 연결돼 있어")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=noproj\n"), "b", 9).contains("요청하지 않아")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=busy\n"), "b", 9).contains("이미 도는 중")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=old\n"), "b", 9).equals(Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=bad\n"), "b", 9))
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=fail\n"), "b", 9).equals("다시 붙이지 못했습니다(fail). 재부팅해 주세요.")
+            && !Report.rcGood(Report.parse("id=9\nboot=b\ncode=nocp\n")));
+        check("  버튼은 rc_btn=yes·busybox 있을 때만, 확인 창은 통화가 끊긴다고 알림, 결과 기다림 120초(껐다 켜기 35 + 폰 기다림 60보다 김)",
+            Report.parse("support=ok\nrc_btn=yes\n").reconnectButton() && !Report.parse("rc_btn=no\n").reconnectButton()
+            && !Report.parse("").reconnectButton() && !Report.parse("support=nobb\nrc_btn=yes\n").reconnectButton()
+            && Report.RC_CONFIRM.contains("통화 중이면 통화가 끊깁니다") && Report.RC_WAIT == 120 && Report.RC_WAIT > 35 + 60);
         // --- 관리 앱이 root에 넘기는 순정 기능 목록(features.txt, #82) ---
         String ft = Report.featText(" boot-A\n", new String[] { "com.hkmc.software.wifihotspot", null, "", "bad\nname", "android.hardware.wifi" });
         check("기능 목록: 첫 줄 boot=<이번 부팅>, 이름마다 feature:<이름>(pm list features 꼴), 이름 없음·빈 이름·줄바꿈 든 이름은 뺌",

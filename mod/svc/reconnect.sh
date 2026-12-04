@@ -1,0 +1,94 @@
+#!/system/bin/sh
+# 관리 앱 [무선 다시 붙이기](#122, 2026-12-04 사용자 결정): 무선 카플레이가 멈췄을 때(그림·소리가 끊김, 끊긴 뒤 폰이 다시 붙지 않음)
+# 차를 껐다 켜지 않고 다시 붙인다. 버튼을 눌렀을 때만 돈다(자동으로 돌지 않음, 상주 없음).
+#   sh svc/reconnect.sh --now <요청 id>
+# 서비스 req(bin/status.sh --take, #82)가 요청을 받아 따로(setsid) 띄운다. 줄은 ap.log에 남는다(--take가 출력을 거기로 보냄).
+#   1. 공식 무선 모드가 프로젝션 AP를 요청하지 않았으면(lib.sh proj_asked) 하지 않는다(noproj).
+#      다른 다시 붙이기나 동글 작업(svc/dongle.sh의 dongle.pid)이 이번 부팅에 돌고 있으면 하지 않는다(busy).
+#   2. 지금 붙어 있는 무선 카플레이 연결의 폰 쪽 주소를 적어 둔다(lib.sh cp_count peers): 멈춘 옛 연결이 남아 있어도 다시 붙은
+#      것으로 치지 않게.
+#   3. hooks.jar의 ReconnectTool(Android의 블루투스·Wi-Fi 서비스로): 블루투스 끄기(설정은 켠 채), 프로젝션 AP 끄기, 둘 다 꺼지길
+#      기다림(10초까지), AP 켜기(15초까지), 블루투스 켜기(10초까지). 블루투스는 AP가 어떻든 다시 켠다. 처음부터 꺼져 있던 블루투스는
+#      두고, 차의 Wi-Fi 클라이언트가 켜져 있으면(주차 중 집 Wi-Fi) 아무것도 하지 않는다(client). 도구는 35초 안에 끝난다.
+#   4. AP와 블루투스가 다시 켜졌으면 폰이 새로 붙는지 NX4_RC_WATCH번(기본 60) NX4_RC_POLL초(기본 1)마다 본다(ok·nocp).
+#      AP가 켜져 있었는데 다시 켜지지 않았으면 HMG-API 지기의 이번 부팅 기록(wifi/ap.boot·ap.fail)을 지워 지기가 다시 띄우게 한다.
+#   5. 결과를 쓰기 바로 앞에 상태 파일을 새로 쓰고(bin/status.sh --once, #111), 결과를 ${RCRES}에(644, 관리 앱이 읽음) 쓴다:
+#      id, boot, code(ok·nocp·noap·nobt·client·noproj·busy·fail), tool(도구의 한 줄), cp(누른 뒤 붙기까지 초).
+# 하지 않는 것: 프로젝션 끊기, 소리 끄기, 앱 다시 띄우기, 폰에 다시 붙으라는 요청(connectPP), 차의 Wi-Fi 클라이언트 끄기,
+# 통화 중인지 보기(관리 앱의 확인 창이 "통화 중이면 통화가 끊깁니다"라고 알림). 차에서 확인할 것은 docs/design.md에 있다.
+. ${NX4_APP:-${HMGAPI_MOD_DIR:-/data/hmgapi/mods/nx4-kor}}/svc/env.sh
+. $NX4_APP/svc/lib.sh
+WATCH=${NX4_RC_WATCH:-60}
+POLL=${NX4_RC_POLL:-1}
+# 블루투스와 AP를 껐다 켜는 도구(hooks.jar의 io.github.jayparklab.nx4kor.hook.ReconnectTool). PC 테스트는 NX4_RCTOOL로 바꾼다
+rctool() {
+  if [ -n "$NX4_RCTOOL" ]; then $NX4_RCTOOL "$@"
+  else CLASSPATH=$NX4_APP/hooks.jar app_process /system/bin io.github.jayparklab.nx4kor.hook.ReconnectTool "$@"; fi
+}
+say() { log_ts; echo "$_LT NX4 KOR 다시 붙이기: $*"; }
+# 상태 파일만 새로 쓴다(bin/status.sh --once). PC 테스트는 NX4_STATUS_CMD로 바꾼다
+st_once() {
+  if [ -n "$NX4_STATUS_CMD" ]; then $NX4_STATUS_CMD
+  else APP=$NX4_APP sh $NX4_APP/bin/status.sh --once; fi
+}
+[ "$1" = --now ] || { say "쓰는 법: reconnect.sh --now <요청 id>"; exit 0; }
+RQ=$2
+case "$RQ" in ''|*[!0-9]*) say "요청 id가 없음: 하지 않음"; exit 0 ;; esac
+TOOL=; CPS=
+# 결과(관리 앱이 읽음). 결과를 쓰기 바로 앞에 상태 파일을 새로 쓴다: 관리 앱이 결과와 같은 때의 AP·연결 수로 표를 그리게(#111)
+rc_done() {
+  [ "$1" = busy ] || st_once </dev/null >/dev/null 2>&1
+  # 묶음의 끝은 :(참): 마지막 [ -n "$CPS" ]가 거짓이어도 chmod·mv로 넘어가게
+  ( umask 022; { echo "id=$RQ"; echo "boot=$(boot_id)"; echo "code=$1"; [ -n "$TOOL" ] && echo "tool=$TOOL"; [ -n "$CPS" ] && echo "cp=$CPS"; :; } > $RCRES.tmp \
+      && $BB chmod 644 $RCRES.tmp && $BB mv -f $RCRES.tmp $RCRES ) 2>/dev/null
+  [ "$1" = busy ] || rm -f $W/reconnect.pid
+  exit 0
+}
+# 1. 한 번에 하나만(다시 붙이기끼리, 동글 작업과도): "<pid> <boot_id>"
+( umask 077; mkdir -p $W ) 2>/dev/null
+if lock_alive $W/reconnect.pid; then say "다른 다시 붙이기가 도는 중(pid $LK_PID): 하지 않음"; rc_done busy; fi
+if lock_alive $W/dongle.pid; then say "동글 작업이 도는 중(pid $LK_PID): 하지 않음"; rc_done busy; fi
+echo "$$ $(boot_id)" > $W/reconnect.pid 2>/dev/null
+boot_secs; S0=$_U
+say "[무선 다시 붙이기] 요청 $RQ(부팅 뒤 ${_U:-?}초)"
+proj_asked $WM_ID || { say "공식 무선 모드가 프로젝션 AP를 요청하지 않음: 하지 않음"; rc_done noproj; }
+# 2. 지금 붙어 있는 연결(폰 쪽 주소:포트). 낱말 사이 빈칸 하나로
+P0=$(echo $(cp_count peers))
+A0=no; ap_on && A0=yes
+say "누르기 전: 카플레이 연결 $(set -- $P0; echo $#)개, hostapd $([ $A0 = yes ] && echo 돎 || echo 없음)"
+# 3. 블루투스와 AP 껐다 켜기
+_o=$(rctool reconnect 2>&1); _r=$?
+TOOL=$(echo "$_o" | $BB tr '\n' ' ' | $BB sed 's/ *$//')
+say "블루투스·AP 껐다 켜기: ${TOOL:-출력 없음}(종료 코드 $_r)"
+case $_r in
+  0) ;;
+  1)
+    # 켜져 있던 AP를 우리가 껐는데 다시 켜지지 않음: 지기는 이번 부팅에 띄웠다고 적어 두어 다시 보지 않는다. 기록을 지워 지기가
+    # 다시 띄우게 한다(지기는 10초마다 봄, svc/dongle.sh와 같음)
+    if [ $A0 = yes ] && ! ap_on; then
+      rm -f $HMGWIFI/ap.boot $HMGWIFI/ap.fail
+      say "AP가 다시 켜지지 않아 HMG-API 지기의 이번 부팅 기록(ap.boot)을 지움: 지기가 다시 띄움"
+    fi
+    rc_done noap ;;
+  3) rc_done nobt ;;
+  4) rc_done client ;;
+  *) rc_done fail ;;
+esac
+# 4. 폰이 새로 붙는지 본다(누르기 전에 붙어 있던 연결은 세지 않음)
+new_cp() {
+  for _p in $(cp_count peers); do
+    case " $P0 " in *" $_p "*) ;; *) return 0 ;; esac
+  done
+  return 1
+}
+_i=0
+while ! new_cp; do
+  _i=$((_i+1))
+  if [ $_i -gt "$WATCH" ]; then say "폰이 다시 붙지 않음(${WATCH}번 봄)"; rc_done nocp; fi
+  sleep $POLL
+done
+boot_secs
+# 부팅 뒤 초(boot_secs는 숫자가 아니면 빈 값)를 못 읽었으면 ?
+CPS='?'; [ -n "$S0" ] && [ -n "$_U" ] && CPS=$((_U - S0))
+say "무선 카플레이가 다시 붙음(누른 뒤 ${CPS}초)"
+rc_done ok

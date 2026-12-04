@@ -393,7 +393,8 @@ check "  hook/disable이 있거나 hook/enable이 없으면(횟수가 멈춘 옛
 rm -f $T/ps.out $T/features
 
 part "k status.sh --take 요청"
-# status.sh --take: 관리 앱이 [지금 재부팅]·[동글 켜기]를 누르면 요청 파일(앱 개인 폴더의 reboot.req·dongle.req)을 쓰고
+# status.sh --take: 관리 앱이 [지금 재부팅]·[동글 켜기]·[무선 다시 붙이기]를 누르면 요청 파일(앱 개인 폴더의 reboot.req·dongle.req·
+# reconnect.req)을 쓰고
 # 서비스 req(svc/req.sh)를 부른다. req는 status.sh --take를 한 번 돌리고 끝난다(감시자 없음, #82). 여기서는 요청마다 바로 돌린다
 RW=$T/rw; rm -rf $RW; mkdir -p $RW/w $RW/bk $RW/proc
 printf '#!/bin/sh\necho reboot >> %s/rbcalls\nexit 1\n' $RW > $T/bin/fakereboot; chmod +x $T/bin/fakereboot
@@ -401,6 +402,7 @@ echo "100.00 50.00" > $RW/uptime
 rtake() { (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$RW/w BK=$RW/bk PROG=$RW/prog NOTICE=$RW/notice BOOT_ID=$T/bootid UPTIME=$RW/uptime PROC=$RW/proc STATUS=$RW/status.txt \
    NX4_RBREQ=$RW/reboot.req RBRES=$RW/rbres NX4_REBOOT=$T/bin/fakereboot NX4_SYNC=true NX4_RB_WAIT=1 NX4_APLOG=$RW/ap.log \
    HOOKSTARTS=$RW/hook/starts HMGINST=$RW/inst NX4_DMESG=$RW/dmesg NX4_DGREQ=$RW/dongle.req DGRES=$RW/dgres NX4_STATUS_CMD=true WIFI_SEEN=$RW/noseen SDIO=$RW/nosdio \
+   NX4_RCREQ=$RW/reconnect.req RCRES=$RW/rcres WIFIASKS=$RW/nowifiasks \
    sh $TP/bin/status.sh --take) >> $RW/take.out 2>&1; echo $? > $RW/take.rc; }
 rbreq() { echo "$1 $2 $3" > $RW/reboot.req.tmp; mv -f $RW/reboot.req.tmp $RW/reboot.req; rtake; }
 # 요청이 없으면 아무것도 하지 않고 바로 끝난다(상태 파일도 쓰지 않음: 화면을 열 때의 launch와 따로). 판정까지 내려가면
@@ -478,8 +480,102 @@ check "  40초보다 오래된 요청 → code=old" 'grep -qx "id=6003" $RW/dgre
 # 그대로 돌리기만 해 결과로는 가를 수 없어 코드로 본다(PR #135 리뷰 2)
 check "  dongle.sh --now는 busybox setsid로 따로 띄움(서비스 req를 다시 불러도 멈추지 않음)" \
   'grep -qF "\$BB setsid sh \$APP/svc/dongle.sh --now" $TP/bin/status.sh'
+# [무선 다시 붙이기](#122): --take가 reconnect.req를 받아 svc/reconnect.sh --now <id>를 따로(setsid) 띄운다. 이 상태 파일에는
+# 프로젝션 AP 요청이 없어 reconnect.sh는 도구를 부르지 않고 noproj로 답한다(도구까지 가는 길은 아래 구간 "k2")
+rcwait() { _k=0; until grep -qx "id=$1" $RW/rcres 2>/dev/null || [ $_k -ge 100 ]; do /bin/sleep 0.1; _k=$((_k+1)); done; }
+rcreq() { echo "$1 $2 $3" > $RW/reconnect.req.tmp; mv -f $RW/reconnect.req.tmp $RW/reconnect.req; rtake; rcwait $1; }
+c0=$(rbn); rcreq 7001 test-boot-id 95
+check "status.sh --take: 이번 부팅의 새 [무선 다시 붙이기] 요청을 받아 reconnect.sh --now <id>를 띄움(결과 id·code, 요청 지움, ap.log에 줄), 재부팅·동글 켜기는 하지 않음" \
+  'grep -qx "id=7001" $RW/rcres && grep -qx "code=noproj" $RW/rcres && [ ! -f $RW/reconnect.req ] && grep -q "관리 앱에서 무선 다시 붙이기 요청" $RW/ap.log && grep -q "공식 무선 모드가 프로젝션 AP를 요청하지 않음" $RW/ap.log && [ "$(rbn)" = $c0 ] && ! grep -qx "id=7001" $RW/dgres' || { cat $RW/rcres $RW/ap.log; }
+rcreq 7002 other-boot 95
+check "  [무선 다시 붙이기] 지난 부팅의 요청 → code=bad" 'grep -qx "id=7002" $RW/rcres && grep -qx "code=bad" $RW/rcres && grep -q "무선 다시 붙이기 요청 거절: 이번 부팅의 새 요청이 아님" $RW/ap.log' || cat $RW/rcres
+rcreq 7003 test-boot-id 30
+check "  [무선 다시 붙이기] 40초보다 오래된 요청 → code=old" 'grep -qx "id=7003" $RW/rcres && grep -qx "code=old" $RW/rcres' || cat $RW/rcres
+echo "7004 test-boot-id 95" > $RW/reconnect.req; echo "6004 test-boot-id 95" > $RW/dongle.req; rtake; rcwait 7004; dgwait 6004
+check "  [동글 켜기]·[무선 다시 붙이기] 요청이 함께 있으면 둘 다 받아 각각 답함(겹치는지는 두 스크립트의 잠금이 봄)" \
+  'grep -qx "id=7004" $RW/rcres && grep -qx "id=6004" $RW/dgres && [ ! -f $RW/reconnect.req ] && [ ! -f $RW/dongle.req ]' || { cat $RW/rcres $RW/dgres; }
+check "  reconnect.sh --now도 busybox setsid로 따로 띄움" \
+  'grep -qF "\$BB setsid sh \$APP/svc/reconnect.sh --now" $TP/bin/status.sh'
 rm -f $T/bin/setsid
 # 감시자는 없다(#82): status.sh에 --watch·끝 시각 파일이 남지 않고, 관리 앱은 요청 뒤 서비스 req를 부른다
 check "  감시자 없음: status.sh에 --watch 인자·끝 시각 파일이 없고 서비스 req(svc/req.sh)는 status.sh --take를 돌림, 관리 앱은 요청 파일을 쓴 뒤 서비스 req를 부르고 감시자 파일을 보지 않음" \
   '! grep -q "= --watch" $TP/bin/status.sh && ! grep -qE "WATCHF|watch\.until|watch-?txt" $TP/bin/status.sh && grep -q "^exec sh \$NX4_APP/bin/status.sh --take$" $TP/svc/req.sh && grep -q "svcStart(\"req\")" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java && ! grep -qE "WATCHF|nx4-kor-watch" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java'
+part "k2 reconnect.sh --now(무선 다시 붙이기)"
+# [무선 다시 붙이기](#122, 2026-12-04): 관리 앱 버튼 → status.sh --take(위 구간) → svc/reconnect.sh --now <id>. 블루투스·프로젝션 AP
+# 껐다 켜기는 hooks.jar의 ReconnectTool이 한다(그 도구의 테스트는 static 영역). 여기서는 도구를 가짜(NX4_RCTOOL)로 둔다
+# lib.sh cp_count peers: 센 연결의 폰 쪽 주소:포트(16진)를 한 줄씩(7000번 ESTABLISHED이고 wlan0 주소인 것만), 인자가 없으면 수 그대로
+RA=$T/ra; rm -rf $RA; mkdir -p $RA/procnet $RA/net
+echo "fe800000000000000000000000000001 03 40 20 80 wlan0" > $RA/procnet/if_inet6
+CPA="  0: 000080FE000000000000000001000000:1B58 000080FE000000000000000002000000:C350 01 00000000:00000000 00:00000000 00000000 0 0 1"
+CPB="  1: 000080FE000000000000000001000000:1B58 000080FE000000000000000002000000:C351 01 00000000:00000000 00:00000000 00000000 0 0 1"
+printf '%s\n' "  sl  local_address                         remote_address                        st" "$CPA" \
+  "  2: 000080FE000000000000000001000000:1B58 000080FE000000000000000002000000:C352 06 00000000:00000000 00:00000000 00000000 0 0 1" \
+  "  3: 000080FE000000000000000001000000:0050 000080FE000000000000000002000000:C353 01 00000000:00000000 00:00000000 00000000 0 0 1" > $RA/procnet/tcp6
+_cpn=$(env PATH=$P0 BB=$T/bin/bb APP=$TP PROCNET=$RA/procnet SYSNET=$RA/net sh -c '. $APP/svc/lib.sh; cp_count')
+_cpp=$(env PATH=$P0 BB=$T/bin/bb APP=$TP PROCNET=$RA/procnet SYSNET=$RA/net sh -c '. $APP/svc/lib.sh; cp_count peers')
+_cpe=$(env PATH=$P0 BB=$T/bin/bb APP=$TP PROCNET=$RA/nothing SYSNET=$RA/net sh -c '. $APP/svc/lib.sh; cp_count peers; echo "[$(cp_count)]"')
+check "lib.sh cp_count peers(#122): 센 연결(7000번 ESTABLISHED, wlan0 주소)의 폰 쪽 주소:포트만 한 줄씩(TIME_WAIT·다른 포트는 빼고), 수(cp_count)는 그대로 1, 파일이 없으면 peers는 빈 출력·수는 0" \
+  '[ "$_cpn" = 1 ] && [ "$_cpp" = "000080FE000000000000000002000000:C350" ] && [ "$_cpe" = "[0]" ]' || echo "  [$_cpn] [$_cpp] [$_cpe]"
+# svc/reconnect.sh --now. 가짜 도구(fakerctool): 부른 것을 적고, RC_EXIT로 끝나며, RC_NEWCP면 폰이 새로 붙은 것처럼 새 연결 줄을 더함,
+# RC_LATE면 스크립트가 도구의 결과 줄을 남긴 뒤(폰 기다림 중) 붙음, RC_UP이면 그때 부팅 뒤 초, RC_APGONE이면 hostapd가 내려간 채
+cat > $T/bin/fakerctool <<E
+#!/bin/sh
+echo "rctool \$*" >> $RA/calls
+[ -n "\$RC_UP" ] && echo "\$RC_UP 1.00" > $RA/uptime
+[ -n "\$RC_APGONE" ] && : > $T/ps.out
+[ -n "\$RC_NEWCP" ] && echo "$CPB" >> $RA/procnet/tcp6
+[ -n "\$RC_LATE" ] && ( _w=0; until grep -q "껐다 켜기:" $RA/out 2>/dev/null || [ \$_w -ge 200 ]; do /bin/sleep 0.05; _w=\$((_w+1)); done; echo "$CPB" >> $RA/procnet/tcp6 ) >/dev/null 2>&1 &
+echo "\${RC_LINE:-down in 1250 ms, projection AP on in 2500 ms (AP was 13, Bluetooth was 12), Bluetooth on in 1500 ms (asked 1 time)}"
+exit \${RC_EXIT:-0}
+E
+# 가짜 상태 쓰기(bin/status.sh --once 자리): 불린 때 결과 파일이 이미 있었는지를 적는다(#111)
+cat > $T/bin/rcstatus <<E
+#!/bin/sh
+echo "status rcres=\$([ -e $RA/rcres ] && echo yes || echo no)" >> $RA/status.calls
+E
+chmod +x $T/bin/fakerctool $T/bin/rcstatus
+rcreset() {
+  rm -rf $RA; mkdir -p $RA/procnet $RA/net $RA/h/state $RA/h/wifi $RA/w $RA/proc
+  echo "projection wireless-carplay-aa" > $RA/h/state/wifi.txt
+  echo "fe800000000000000000000000000001 03 40 20 80 wlan0" > $RA/procnet/if_inet6
+  : > $RA/procnet/tcp6; : > $RA/calls
+  echo "500.00 1.00" > $RA/uptime
+  echo "1234 root 0:00 hostapd -e /data/misc/wifi/entropy.bin /data/misc/wifi/hostapd.conf" > $T/ps.out
+}
+rcnow() { _rn=$1; shift; (env PATH=$P0 BB=$T/bin/bb NX4_APP=$TP NX4_ROOT=$RA/root W=$RA/w BOOT_ID=$T/bootid UPTIME=$RA/uptime PROC=$RA/proc HMGDATA=$RA/h \
+   PROCNET=$RA/procnet SYSNET=$RA/net RCRES=$RA/rcres NX4_RCTOOL=$T/bin/fakerctool NX4_STATUS_CMD=$T/bin/rcstatus NX4_RC_WATCH=3 NX4_RC_POLL=0.1 \
+   "$@" sh $TP/svc/reconnect.sh --now $_rn) > $RA/out 2>&1; echo $? > $RA/rc; }
+rcv() { awk -F= -v k="$1" '$1 == k { print substr($0, length(k) + 2) }' $RA/rcres; }
+rcreset; echo "$CPA" > $RA/procnet/tcp6; rcnow 8001 RC_NEWCP=1 RC_UP=523
+check "reconnect.sh --now: 프로젝션 AP 요청이 있으면 도구(ReconnectTool reconnect)를 한 번 부르고, 누르기 전에 없던 연결이 생기면 code=ok·cp=누른 뒤 초(23)·tool=도구의 줄, 결과 id·boot(644), 다 끝나면 잠금(reconnect.pid)을 지움" \
+  '[ "$(cat $RA/rc)" = 0 ] && [ "$(cat $RA/calls)" = "rctool reconnect" ] && [ "$(rcv id)" = 8001 ] && [ "$(rcv boot)" = test-boot-id ] && [ "$(rcv code)" = ok ] && [ "$(rcv cp)" = 23 ] && [ "$(rcv tool)" = "down in 1250 ms, projection AP on in 2500 ms (AP was 13, Bluetooth was 12), Bluetooth on in 1500 ms (asked 1 time)" ] && [ "$(ls -l $RA/rcres | cut -c1-10)" = "-rw-r--r--" ] && [ ! -e $RA/w/reconnect.pid ] && grep -q "누르기 전: 카플레이 연결 1개, hostapd 돎" $RA/out && grep -q "무선 카플레이가 다시 붙음(누른 뒤 23초)" $RA/out' || { cat $RA/out $RA/rcres; }
+check "  결과를 쓰기 바로 앞에 상태 파일을 한 번 새로 씀(#111)" '[ "$(cat $RA/status.calls)" = "status rcres=no" ]' || cat $RA/status.calls
+rcreset; echo "$CPA" > $RA/procnet/tcp6; rcnow 8002
+check "  누르기 전의 연결(멈춘 옛 연결)만 남아 있으면 붙은 것으로 치지 않고 NX4_RC_WATCH번 본 뒤 code=nocp" \
+  '[ "$(rcv code)" = nocp ] && [ -z "$(rcv cp)" ] && grep -q "폰이 다시 붙지 않음(3번 봄)" $RA/out' || { cat $RA/out $RA/rcres; }
+rcreset; rcnow 8003 RC_LATE=1 NX4_RC_WATCH=200
+check "  도구가 끝난 뒤 폰을 기다리는 동안 새로 붙어도 code=ok" '[ "$(rcv code)" = ok ] && [ "$(rcv cp)" = 0 ]' || { cat $RA/out $RA/rcres; }
+rcreset; cat $T/bootid > $RA/h/wifi/ap.boot; cat $T/bootid > $RA/h/wifi/ap.fail; rcnow 8004 RC_EXIT=1 RC_APGONE=1 RC_LINE="down in 1250 ms, projection AP didn't come on in 15000 ms (state 12)"
+check "  AP가 다시 켜지지 않으면(도구 1) code=noap, 켜져 있던 AP가 내려간 채면 HMG-API 지기의 이번 부팅 기록(ap.boot·ap.fail)을 지워 다시 띄우게 함, 폰은 기다리지 않음" \
+  '[ "$(rcv code)" = noap ] && [ ! -e $RA/h/wifi/ap.boot ] && [ ! -e $RA/h/wifi/ap.fail ] && grep -q "지기가 다시 띄움" $RA/out && ! grep -q "폰이 다시 붙지 않음" $RA/out && [ "$(rcv tool)" = "down in 1250 ms, projection AP didn'"'"'t come on in 15000 ms (state 12)" ]' || { cat $RA/out $RA/rcres; }
+rcreset; : > $T/ps.out; cat $T/bootid > $RA/h/wifi/ap.boot; rcnow 8005 RC_EXIT=1
+check "  누르기 전에 AP가 없었으면 code=noap이어도 지기 기록을 지우지 않음(우리가 끈 것이 아님)" '[ "$(rcv code)" = noap ] && [ -e $RA/h/wifi/ap.boot ] && grep -q "hostapd 없음" $RA/out' || cat $RA/out
+rcreset; rcnow 8006 RC_EXIT=3
+check "  블루투스가 다시 켜지지 않으면(도구 3) code=nobt" '[ "$(rcv code)" = nobt ]' || cat $RA/out
+rcreset; rcnow 8007 RC_EXIT=4 RC_LINE="the car's own Wi-Fi client is on or set to restore: nothing done"
+check "  차의 Wi-Fi 클라이언트가 켜져 있으면(도구 4) code=client, 도구의 줄을 결과에" '[ "$(rcv code)" = client ] && grep -q "^tool=the car" $RA/rcres' || cat $RA/out
+rcreset; rcnow 8008 RC_EXIT=5 RC_LINE="nothing done: ClassNotFoundException: android.os.ServiceManager"
+check "  서비스를 못 찾으면(도구 5) code=fail" '[ "$(rcv code)" = fail ] && grep -q "(종료 코드 5)" $RA/out' || cat $RA/out
+rcreset; : > $RA/h/state/wifi.txt; rcnow 8009
+check "  공식 무선 모드의 프로젝션 AP 요청이 없으면 도구를 부르지 않고 code=noproj" '[ "$(rcv code)" = noproj ] && [ ! -s $RA/calls ] && [ ! -e $RA/w/reconnect.pid ]' || cat $RA/out
+rcreset; mkdir -p $RA/proc/4242; echo "4242 test-boot-id" > $RA/w/reconnect.pid; rcnow 8010
+check "  다른 다시 붙이기(같은 부팅의 reconnect.pid, 살아 있음)가 돌면 도구를 부르지 않고 code=busy, 그 잠금은 둠, 상태 파일도 쓰지 않음" \
+  '[ "$(rcv code)" = busy ] && [ ! -s $RA/calls ] && grep -qx "4242 test-boot-id" $RA/w/reconnect.pid && [ ! -e $RA/status.calls ]' || cat $RA/out
+rcreset; mkdir -p $RA/proc/4242; echo "4242 test-boot-id" > $RA/w/dongle.pid; rcnow 8011
+check "  동글 작업(같은 부팅의 dongle.pid, 살아 있음)이 돌면 code=busy" '[ "$(rcv code)" = busy ] && [ ! -s $RA/calls ] && grep -q "동글 작업이 도는 중(pid 4242)" $RA/out' || cat $RA/out
+rcreset; echo "4242 other-boot" > $RA/w/reconnect.pid; echo "4243 test-boot-id" > $RA/w/dongle.pid; rcnow 8012 RC_NEWCP=1
+check "  지난 부팅의 잠금·죽은 pid의 잠금은 보지 않음" '[ "$(rcv code)" = ok ]' || cat $RA/out
+rcreset; rcnow ""
+check "  요청 id가 없으면 아무것도 하지 않음(결과 없음)" '[ "$(cat $RA/rc)" = 0 ] && [ ! -e $RA/rcres ] && [ ! -s $RA/calls ]' || cat $RA/out
+rm -f $T/ps.out
 area_end

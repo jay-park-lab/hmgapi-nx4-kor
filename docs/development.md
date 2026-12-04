@@ -66,10 +66,10 @@ area_end
 
 | 영역 | 코드 경로 | 걸리는 시간·필요한 것 |
 |---|---|---|
-| `static` | `mod/mod.json`, `hooks/src/`(소스 검사), `tests/tools/`의 작은 JVM 테스트(`TbtGate`·`TrapBar`·`BeltLog`·`RearBelt`·`Iap2Handover`), `app/`의 `Report`(`ReportTest`), 저장소의 셸 파일 전체(구문, 맨 `printf`, 고정 `/tmp`, `$VAR` 뒤 한글), 이 테스트 규칙(`tests/`) | 몇 초, `javac` 없으면 JVM 테스트는 skip |
+| `static` | `mod/mod.json`, `hooks/src/`(소스 검사), `tests/tools/`의 작은 JVM 테스트(`TbtGate`·`TrapBar`·`BeltLog`·`RearBelt`·`Iap2Handover`·`ReconnectTool`), `app/`의 `Report`(`ReportTest`), 저장소의 셸 파일 전체(구문, 맨 `printf`, 고정 `/tmp`, `$VAR` 뒤 한글), 이 테스트 규칙(`tests/`) | 몇 초, `javac` 없으면 JVM 테스트는 skip |
 | `install` | `usb/troubleShooter`, `mod/svc/launch.sh`, `mod/svc/env.sh`, `mod/bin/uninstall.sh` | 1분 안 |
 | `diag` | `mod/svc/diag.sh` | 1분 안 |
-| `status` | `mod/scripts/preun.sh`, `mod/bin/status.sh`, `mod/svc/lib.sh`, `mod/svc/nochip.sh`, `mod/svc/req.sh`, `app/`의 `StatusActivity`가 읽는 판정 | 1분 남짓 |
+| `status` | `mod/scripts/preun.sh`, `mod/bin/status.sh`, `mod/svc/lib.sh`, `mod/svc/nochip.sh`, `mod/svc/req.sh`, `mod/svc/reconnect.sh`, `app/`의 `StatusActivity`가 읽는 판정 | 1분 남짓 |
 | `dongle` | `mod/svc/dongle.sh`, `preun.sh`의 동글 부분 | 1분 남짓 |
 | `fetch` | `scripts/fetch-busybox.sh`, `scripts/fetch-wireless.sh` | 몇 초 |
 | `drivers` | `drivers/`, `scripts/driver-source.sh`, `scripts/build-driver.sh`, `scripts/qemu-dongle-test.sh`, `tests/qemu/`, `.github/workflows/drivers.yml`, `release.yml`의 커널 뼈대 사본 확인 | 1분 안 |

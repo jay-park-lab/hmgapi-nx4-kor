@@ -27,7 +27,7 @@ USB로 설치하다 멈추거나, 설치 뒤 관리 앱이 빨강·노랑일 때
 | USB `HMGAPI/install.log` | HMG-API 설치기가 한 일 | 아니오 |
 | USB `NX4/diag/<시각>/` | USB를 꽂고 관리 앱에서 [USB 진단 기록 모으기]를 눌러 저장한 기록. 아래 adb 줄의 기록(`logs/`), HMG-API Car Report와 상태, `/system/lib` 파일의 이름·md5, 내비 판, 동글 준비 정보(커널 설정·USB 장치, `dongle/`), 순정 iAP2 라이브러리·앱 사본과 관련 파일 목록, 안드로이드 기록 중 순정 iAP2·길안내 줄(`iap2/`, `logcat-iap2.txt`, 차선 안내 원인 [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)), 뒷좌석 벨트 경고를 살필 순정 차량 서비스의 숫자 값(`micom-dumpsys.txt`)과 순정 framework 파일 사본(`framework/`, [#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126)) 등입니다. 담는 것은 [`design.md`](design.md) "진단 기록". 기록을 이슈에 올릴 때 `iap2/`·`framework/`는 순정 바이너리이므로 빼 주세요 | 아니오 |
 | 관리 앱 화면 | 오른쪽 칸의 판정·안내와 왼쪽 칸의 요약·상태표. 사진으로 남겨 두면 좋습니다. 앱 메뉴의 NX4 KOR 타일로 엽니다. 타일이 없으면(HMG-API 훅이 꺼졌거나, HMG-API가 이 모드의 훅을 거절함) 같은 USB로 Update OTA를 다시 누릅니다(다시 설치하지 않고 관리 앱만 엶) | 아니오 |
-| `/data/nx4-kor/logs/ap.log` | 관리 앱의 [지금 재부팅]·[동글 켜기] 요청(서비스 req)의 기록 | 예 |
+| `/data/nx4-kor/logs/ap.log` | 관리 앱의 [지금 재부팅]·[동글 켜기]·[무선 다시 붙이기] 요청(서비스 req)의 기록. [무선 다시 붙이기]는 `NX4 KOR 다시 붙이기:` 줄(누르기 전 연결 수, 껐다 켜기 결과 한 줄, 다시 붙기까지 초) | 예 |
 | `/data/hmgapi/logs/hmgapi/wifi.log` | HMG-API가 무선 연결용 Wi-Fi(프로젝션 AP)를 띄운 기록(`projection AP: …` 줄). 2.1.2-beta.4부터 USB 진단 기록의 `logs/hmgapi-wifi.log` | 예 |
 | `/data/local/tmp/nx4-kor/` | map 만들기·확인·적용 출력(`map-car.txt`, `verify-map.txt`, `plan.txt`, `mod-apply.txt`) | 예 |
 | `/data/hmgapi/logs/hmgapi/log.log`(256KB를 넘으면 `log.log.1`로 넘김) | HMG-API 기록. HMG-API 앱 Logs 탭과 같은 것으로, 이 모드의 `[nx4-kor]` 줄(뒷좌석 벨트·SBR 조회 기록 `rear belt (NX4 KOR, #126): …`, 카플레이 채널 넘기기 다시 부르기 `iAP2 server (NX4 KOR, #131): …` 포함)과 `kor_tbt_log`의 `CarPlay diag: …` 줄이 있습니다. 2.2.0-beta.2부터 USB 진단 기록의 `logs/hmgapi-log.log`·`hmgapi-log.log.1` | 예 |
@@ -101,7 +101,21 @@ HMG-API 설치기가 멈추면 USB의 `HMGAPI/install.log` 맨 아래 `FAIL:` �
 | HMG-API가 무선 연결용 Wi-Fi를 켜는 중입니다 (`apwait`) | 1~2분 뒤 화면을 다시 엽니다. 켜는 것은 이 모드가 아니라 HMG-API이고, 관리 앱은 부팅 뒤 5분까지 기다립니다. Wi-Fi 부품이 없는 차는 2.1.2-beta.4부터 바로 "부품 없음"이 나오고, 커널 기록이 밀려나 그것을 못 본 때만 5분 동안 이렇게 나옵니다 |
 | 무선 연결용 Wi-Fi가 지금 꺼져 있습니다 (`apoff`) / HMG-API가 무선 연결용 Wi-Fi를 켜지 못했습니다·켜지 않았습니다 (`apfail`) | 폰을 연결해 보고, 안 되면 재부팅합니다. 같으면 adb로 `/data/hmgapi/logs/hmgapi/wifi.log`를 봅니다 |
 | 지원하지 않는 HMG-API 버전입니다 (`oldhmgapi`) / HMG-API가 없습니다 (`nohmgapi`) | HMG-API(1.1.0 이상)가 든 2.2.0 이후 릴리스 USB로 다시 누릅니다. 2.1.0을 쓰던 차(HMG-API rc.8)나 2.1.1~2.1.2를 쓰던 차(rc.10), 따로 rc.9를 넣은 차도 같은 방법으로 올립니다. NEMESIS가 깔린 차는 이 저장소의 USB 대신 HMG-API 릴리스(NEMESIS Manager용 `hmgapi-<판>-nemesis.zip`, USB 묶음, update zip)로 올립니다([#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75): 2.1.2 이후 USB는 멈추고 2.1.1 USB는 NX4 KOR까지 설치함) |
-| 연결됨·준비됨(시안 글자)인데 폰이 붙지 않음 | USB를 뺐는지 봅니다. 폰의 Wi-Fi 설정에서 차 네트워크를 지우고 다시 연결해 봅니다 |
+| 연결됨·준비됨(시안 글자)인데 폰이 붙지 않음 | USB를 뺐는지 봅니다. 폰의 Wi-Fi 설정에서 차 네트워크를 지우고 다시 연결해 봅니다. 무선 카플레이가 쓰다가 멈췄거나 끊긴 뒤 다시 붙지 않으면 관리 앱 [무선 다시 붙이기]를 눌러 봅니다(아래) |
+
+### [무선 다시 붙이기]의 안내
+
+[무선 다시 붙이기]([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122))는 공식 무선 모드가 프로젝션 AP를 요청한 내비에서 [지금 재부팅] 바로 위에 보입니다. 누르면 블루투스와 무선 연결용 Wi-Fi를 잠깐 껐다 켜고 폰이 새로 붙는지 1분쯤 기다린 뒤, 버튼 위에 결과를 보입니다. 통화 중이면 통화가 끊깁니다. 자세한 것은 [`design.md`](design.md) "무선 다시 붙이기".
+
+| 안내(문구 요지) | 할 일 |
+|---|---|
+| 무선 카플레이가 다시 붙었습니다(N초) | 없습니다 |
+| 블루투스와 무선 연결용 Wi-Fi를 다시 켰습니다. 아이폰이 아직 붙지 않았으면… | 아이폰의 블루투스를 껐다 켭니다. 그래도 붙지 않으면 내비를 재부팅합니다 |
+| 무선 연결용 Wi-Fi가 다시 켜지지 않았습니다 | 1~2분 뒤 관리 앱을 다시 엽니다(HMG-API가 다시 띄움). "무선 연결용 Wi-Fi" 칸이 그대로 꺼져 있으면 재부팅합니다 |
+| 블루투스가 다시 켜지지 않았습니다 | 순정 설정에서 블루투스를 켜거나 재부팅합니다 |
+| 차의 Wi-Fi가 다른 Wi-Fi에 연결돼 있어 하지 않았습니다 | 위 `wificlient`와 같습니다. 아무것도 바꾸지 않았습니다 |
+| 다시 붙이기나 동글 작업이 이미 도는 중입니다 / 요청을 받지 못했습니다 | 잠시 뒤 다시 누릅니다 |
+| 다시 붙이지 못했습니다(코드) / 결과를 받지 못했습니다 | 재부팅합니다. `/data/nx4-kor/logs/ap.log`(USB 진단 기록 `logs/ap.log`)의 `NX4 KOR 다시 붙이기:` 줄을 남겨 [#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122)에 알려 주세요 |
 
 ### HMG-API 앱을 열 수 없을 때
 

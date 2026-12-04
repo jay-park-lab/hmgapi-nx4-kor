@@ -55,6 +55,12 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     static final String DG_WAIT_NAME = "dongle.wait";
     /** root(svc/dongle.sh --now, 받지 않으면 status.sh --take)가 남기는 [동글 켜기] 결과(id·boot·code·usb·drv, 644) */
     static final String DGRES = "/data/local/tmp/nx4-kor-dongle-result.txt";
+    /** [무선 다시 붙이기] 요청 파일 이름(앱 개인 폴더, #122). root 쪽(svc/lib.sh RCREQ)과 같아야 한다. 꼴은 reboot.req와 같다 */
+    static final String RC_NAME = "reconnect.req";
+    /** [무선 다시 붙이기] 기다림 기록(dongle.wait와 같은 쓰임: root가 요청을 받자마자 지워도 기다림을 이어 감) */
+    static final String RC_WAIT_NAME = "reconnect.wait";
+    /** root(svc/reconnect.sh --now, 받지 않으면 status.sh --take)가 남기는 [무선 다시 붙이기] 결과(id·boot·code·tool·cp, 644) */
+    static final String RCRES = "/data/local/tmp/nx4-kor-reconnect-result.txt";
 
     final Handler handler = new Handler();
     /** 화면 부품(그릴 때마다 지금 화면 크기로 새로 만든다) */
@@ -70,6 +76,12 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     TextView dongleBtn;
     TextView diagBtn;
     long dgEl, dgId;
+    /**
+     * [무선 다시 붙이기] 버튼(상태 파일이 rc_btn=yes일 때만, #122), 요청을 보낸 때(부팅 뒤 밀리초, 0이면 없음)와 그 id.
+     * [동글 켜기]와 둘 다 AP를 만지므로 한쪽을 기다리는 동안 다른 쪽 버튼도 막는다(syncButtons)
+     */
+    TextView reconnectBtn;
+    long rcEl, rcId;
     /**
      * USB 진단 기록 띠(버튼 위, [지금 재부팅]·[동글 켜기] 안내 칸과 따로). 진단 화면을 닫아도 진행(%)을 1초마다, 끝나면 결과를 보인다
      * (2026-12-03 사용자 결정). diagWatch: 이 화면에서 진단 화면을 열었거나 이번 부팅의 진단이 도는 것을 봄.
@@ -90,12 +102,12 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
      */
     String reShow;
     int reShowBg, reShowFg;
-    /** 띄운 확인 창이 무엇인가(확인 창의 버튼을 이 화면이 받으므로): 1 재부팅, 2 동글 켜기 */
+    /** 띄운 확인 창이 무엇인가(확인 창의 버튼을 이 화면이 받으므로): 1 재부팅, 2 동글 켜기, 3 무선 다시 붙이기 */
     int dialogFor;
     /** 기다리는 재부팅 요청의 id(요청 파일 첫 칸). 결과 파일과 맞춰 본다 */
     long rbId;
-    /** 서비스 req를 부르지 못한 요청의 id(재부팅·동글 켜기, 0이면 없음). 그 요청은 답을 기다리지 않고 바로 끝낸다(askRoot) */
-    long rbNoSend, dgNoSend;
+    /** 서비스 req를 부르지 못한 요청의 id(재부팅·동글 켜기·무선 다시 붙이기, 0이면 없음). 그 요청은 답을 기다리지 않고 바로 끝낸다(askRoot) */
+    long rbNoSend, dgNoSend, rcNoSend;
     /**
      * 이어진 install·sysw 거절 기록 파일(앱 폴더, "<boot_id> <처음 거절 부팅 뒤 초> <마지막 거절 부팅 뒤 초>").
      * 파일로 두어 화면을 다시 열어도 이어진다. 앱을 지우면 함께 지워진다
@@ -206,9 +218,9 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     }
 
     /**
-     * 요청 파일(reboot.req·dongle.req)을 쓴 뒤 HMG-API 서비스 "req"(svc/req.sh → status.sh --take, 한 번 돌고 끝남)를 불러
+     * 요청 파일(reboot.req·dongle.req·reconnect.req)을 쓴 뒤 HMG-API 서비스 "req"(svc/req.sh → status.sh --take, 한 번 돌고 끝남)를 불러
      * root가 받게 한다(#82). 화면 스레드 밖에서 부른다. hmgapid가 있는데 받지 않았으면(종료 코드가 0이 아님) 그 요청(what 1 재부팅,
-     * 2 동글 켜기, id)은 답이 오지 않으므로 다음 1초 확인에서 기다림을 끝낸다. hmgapid가 없으면(에뮬레이터 테스트) 부르지 않고
+     * 2 동글 켜기, 3 무선 다시 붙이기, id)은 답이 오지 않으므로 다음 1초 확인에서 기다림을 끝낸다. hmgapid가 없으면(에뮬레이터 테스트) 부르지 않고
      * 기다린다(tests/emu/watch.sh가 대신 답함)
      */
     void askRoot(final int what, final long id) {
@@ -221,6 +233,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
                     @Override
                     public void run() {
                         if (what == 1) rbNoSend = id;
+                        else if (what == 3) rcNoSend = id;
                         else dgNoSend = id;
                     }
                 });
@@ -262,7 +275,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         resumed = true;
         // 진단 화면을 닫고 돌아왔거나 진단이 도는 중에 관리 앱을 열면 진단 띠를 이어 그린다
         boolean diag = !watching && diagTick();
-        if (watching || rbEl > 0 || dgEl > 0 || diag) {
+        if (watching || rbEl > 0 || dgEl > 0 || rcEl > 0 || diag) {
             handler.removeCallbacks(this);
             handler.postDelayed(this, 1000);
         }
@@ -283,6 +296,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             boolean more = false;
             if (rbEl > 0 && rebootTick()) more = true;
             if (dgEl > 0 && dongleTick()) more = true;
+            if (rcEl > 0 && reconnectTick()) more = true;
             // 진단 띠는 화면이 보일 때만(재부팅·동글 기다림 때문에 가려진 동안에도 이 갱신이 돌 수 있음, PR #134 리뷰 6)
             if (diagWatch && resumed && diagTick()) more = true;
             if (more) {
@@ -386,7 +400,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         // 메모리의 값으로 이어 간다(PR #100 리뷰 8)
         long keepRb = rbEl, keepRbId = rbId;
         bar = null; pctText = null; stageText = null; timeText = null; noticeText = null; hintText = null; rebootBtn = null; rbEl = 0;
-        msgText = null; dongleBtn = null; dgEl = 0; diagText = null;
+        msgText = null; dongleBtn = null; dgEl = 0; diagText = null; reconnectBtn = null; rcEl = 0;
         Report r = Report.parse(read(STATUS));
         Report p = Report.parse(read(PROG));
         ui = new Ui(this);
@@ -482,6 +496,13 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             right.addView(dongleBtn, new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
         }
 
+        // [무선 다시 붙이기](#122, 2026-12-04 사용자 결정)는 공식 무선 모드가 프로젝션 AP를 요청한 내비에서만 [지금 재부팅] 바로 위에
+        // 둔다(보조 버튼. 재부팅 전에 먼저 해 볼 것)
+        if (r.reconnectButton()) {
+            reconnectBtn = ui.button("무선 다시 붙이기", false, this);
+            right.addView(reconnectBtn, new LinearLayout.LayoutParams(-1, ui.px(Ui.BTN_H)));
+        }
+
         // [지금 재부팅]은 늘 둔다(오른쪽 칸 아래 주 버튼 블록). 누르면 확인 창을 띄우고(운행 중에도 막지 않음), root가 설치 중·마무리 중이면 거절한다.
         // busybox를 실행하지 못한 내비(nobb)는 status.sh --take가 요청을 받지 못하고 끝나므로 버튼이 없다.
         if (!r.nobb()) {
@@ -510,16 +531,29 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         long[] dgq = Report.rbParse(read(dgw.getPath()), boot);
         if (dgq != null && dongleBtn != null && el >= dgq[1] && (el - dgq[1]) / 1000 < Report.DG_WAIT) {
             dgEl = dgq[1]; dgId = dgq[0];
-            dongleBtn.setEnabled(false);
             if (rbEl == 0) showMsg(Report.DG_SENT, Ui.MSG_BG, Color.WHITE);
             handler.removeCallbacks(this);
             handler.postDelayed(this, 1000);
         } else if (dgw.exists()) {
             try { dgw.delete(); } catch (Exception ignored) { }
         }
-        // 방금 받은 [동글 켜기] 결과나 재부팅 답 안내(dongleTick·rebootTick): 상태를 새로 읽어 다시 그린 화면에 한 번 다시 올린다(PR #100 리뷰 6·9)
+        // 남은 [무선 다시 붙이기] 기다림(reconnect.wait): [동글 켜기]와 같다. 둘이 함께 남았으면(앞 판에서 두 버튼을 함께 누름)
+        // 동글 쪽만 이어 가고 이것은 지운다(둘은 서로 막음)
+        File rcw = new File(getFilesDir(), RC_WAIT_NAME);
+        long[] rcq = Report.rbParse(read(rcw.getPath()), boot);
+        if (rcq != null && reconnectBtn != null && dgEl == 0 && el >= rcq[1] && (el - rcq[1]) / 1000 < Report.RC_WAIT) {
+            rcEl = rcq[1]; rcId = rcq[0];
+            if (rbEl == 0) showMsg(Report.RC_SENT, Ui.MSG_BG, Color.WHITE);
+            handler.removeCallbacks(this);
+            handler.postDelayed(this, 1000);
+        } else if (rcw.exists()) {
+            try { rcw.delete(); } catch (Exception ignored) { }
+        }
+        syncButtons();
+        // 방금 받은 [동글 켜기]·[무선 다시 붙이기] 결과나 재부팅 답 안내(dongleTick·reconnectTick·rebootTick): 상태를 새로 읽어 다시 그린
+        // 화면에 한 번 다시 올린다(PR #100 리뷰 6·9)
         if (reShow != null) {
-            if (rbEl == 0 && dgEl == 0) showMsg(reShow, reShowBg, reShowFg);
+            if (rbEl == 0 && dgEl == 0 && rcEl == 0) showMsg(reShow, reShowBg, reShowFg);
             reShow = null;
         }
         setContentView(root);
@@ -554,15 +588,26 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
                 .show();
             return;
         }
+        if (v == reconnectBtn) {
+            dialogFor = 3;
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("무선 다시 붙이기")
+                .setMessage(Report.RC_CONFIRM)
+                .setPositiveButton("다시 붙이기", this)
+                .setNegativeButton("취소", this)
+                .show();
+            return;
+        }
         finish();
     }
 
-    /** 확인 창의 버튼: 띄운 창에 따라 재부팅이나 동글 켜기를 요청한다(취소는 닫기만) */
+    /** 확인 창의 버튼: 띄운 창에 따라 재부팅·동글 켜기·무선 다시 붙이기를 요청한다(취소는 닫기만) */
     @Override
     public void onClick(android.content.DialogInterface d, int which) {
         d.dismiss();
         if (which != android.content.DialogInterface.BUTTON_POSITIVE) return;
         if (dialogFor == 2) requestDongle();
+        else if (dialogFor == 3) requestReconnect();
         else requestReboot();
     }
 
@@ -571,6 +616,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
      * 띄우고(동글 드라이버를 순정 자리에 걸고, 먼저 올라 있는 순정 bcmdhd를 내리고, 무선 연결용 Wi-Fi를 다시 켬) 그것이 결과를 DGRES에 남긴다
      */
     void requestDongle() {
+        // [무선 다시 붙이기]를 기다리는 중이면 하지 않는다(버튼은 막혀 있음. 확인 창을 띄운 뒤 다른 쪽이 시작된 경우)
+        if (rcEl > 0) return;
         long el = android.os.SystemClock.elapsedRealtime();
         String line = Report.rbLine(el, boot);
         // 기다림 기록을 먼저 쓴다(root가 요청을 받아 지운 뒤에도 화면이 기다림을 이어 가게, PR #100 리뷰 1)
@@ -580,7 +627,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             return;
         }
         dgEl = el; dgId = el; dgNoSend = 0;
-        if (dongleBtn != null) dongleBtn.setEnabled(false);
+        syncButtons();
         showMsg(Report.DG_SENT, Ui.MSG_BG, Color.WHITE);
         askRoot(2, el);
         handler.removeCallbacks(this);
@@ -598,7 +645,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         dgEl = 0; dgNoSend = 0;
         try { new File(getFilesDir(), DG_NAME).delete(); } catch (Exception ignored) { }
         try { new File(getFilesDir(), DG_WAIT_NAME).delete(); } catch (Exception ignored) { }
-        if (dongleBtn != null) dongleBtn.setEnabled(true);
+        syncButtons();
         // 재부팅 기다림 중이면 그 안내를 덮지 않는다
         if (rbEl > 0) return false;
         if (ans == null) { reShow = Report.DG_TIMEOUT; reShowBg = Ui.WARN; reShowFg = Color.BLACK; }
@@ -614,6 +661,65 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             showStatus();
         } else {
             // 답이 없거나(시간 초과) 상태를 새로 쓰지 않는 답이면 hmgapid로 새로 쓰게 하고 바뀌면 다시 그린다
+            kickEl = 0;
+            kickStatus();
+        }
+        return false;
+    }
+
+    /** [동글 켜기]·[무선 다시 붙이기]: 둘 중 하나를 기다리는 동안 둘 다 막는다(둘 다 무선 연결용 Wi-Fi를 껐다 켬) */
+    void syncButtons() {
+        boolean idle = dgEl == 0 && rcEl == 0;
+        if (dongleBtn != null) dongleBtn.setEnabled(idle);
+        if (reconnectBtn != null) reconnectBtn.setEnabled(idle);
+    }
+
+    /**
+     * [무선 다시 붙이기](#122): 앱은 reconnect.req를 쓰고 서비스 req를 부른다(askRoot). root(status.sh --take)가 받아
+     * svc/reconnect.sh --now를 띄우고(블루투스와 무선 연결용 Wi-Fi를 껐다 켜고 폰이 다시 붙는지 봄) 그것이 결과를 RCRES에 남긴다
+     */
+    void requestReconnect() {
+        if (dgEl > 0) return;
+        long el = android.os.SystemClock.elapsedRealtime();
+        String line = Report.rbLine(el, boot);
+        // 기다림 기록을 먼저 쓴다(root가 요청을 받아 지운 뒤에도 화면이 기다림을 이어 가게)
+        if (!writeText(new File(getFilesDir(), RC_WAIT_NAME), line) || !writeText(new File(getFilesDir(), RC_NAME), line)) {
+            try { new File(getFilesDir(), RC_WAIT_NAME).delete(); } catch (Exception ignored) { }
+            showMsg(Report.RC_WRITE_FAILED, Ui.WARN, Color.BLACK);
+            return;
+        }
+        rcEl = el; rcId = el; rcNoSend = 0;
+        syncButtons();
+        showMsg(Report.RC_SENT, Ui.MSG_BG, Color.WHITE);
+        askRoot(3, el);
+        handler.removeCallbacks(this);
+        handler.postDelayed(this, 1000);
+    }
+
+    /** [무선 다시 붙이기] 결과 기다림. 더 기다려야 하면 true. 결과가 오거나 RC_WAIT초가 지나면 안내를 보이고 상태를 다시 읽는다 */
+    boolean reconnectTick() {
+        long el = android.os.SystemClock.elapsedRealtime();
+        if (el < rcEl) rcEl = el;
+        Report res = Report.parse(read(RCRES));
+        String ans = Report.rcAnswer(res, boot, rcId);
+        // 서비스 req를 부르지 못한 요청이면(askRoot) 답이 오지 않으므로 기다리지 않는다
+        if (ans == null && rcNoSend != rcId && (el - rcEl) / 1000 < Report.RC_WAIT) return true;
+        rcEl = 0; rcNoSend = 0;
+        try { new File(getFilesDir(), RC_NAME).delete(); } catch (Exception ignored) { }
+        try { new File(getFilesDir(), RC_WAIT_NAME).delete(); } catch (Exception ignored) { }
+        syncButtons();
+        // 재부팅 기다림 중이면 그 안내를 덮지 않는다
+        if (rbEl > 0) return false;
+        if (ans == null) { reShow = Report.RC_TIMEOUT; reShowBg = Ui.WARN; reShowFg = Color.BLACK; }
+        else if (Report.rcGood(res)) { reShow = ans; reShowBg = Ui.MSG_BG; reShowFg = Color.WHITE; }
+        else { reShow = ans; reShowBg = Ui.WARN; reShowFg = Color.BLACK; }
+        showMsg(reShow, reShowBg, reShowFg);
+        // busy·old·bad는 root가 상태 파일을 새로 쓰지 않고 답한다([동글 켜기]와 같음)
+        String c = res.get("code").trim();
+        if (ans != null && !"busy".equals(c) && !"old".equals(c) && !"bad".equals(c)) {
+            // root(svc/reconnect.sh --now)가 결과를 쓰기 바로 앞에 상태 파일을 새로 썼으므로 다시 읽어 그린다(표의 AP·연결 수가 결과와 맞게)
+            showStatus();
+        } else {
             kickEl = 0;
             kickStatus();
         }
