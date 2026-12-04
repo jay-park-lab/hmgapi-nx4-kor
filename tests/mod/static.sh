@@ -226,7 +226,7 @@ if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/iap2lanes
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/iap2lanes $(find $B/tests/tools/trapbar/stubs $B/tests/tools/iap2lanes -name '*.java') \
     $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java $HK/Iap2Lanes.java > $T/iap2lanes.err 2>&1
-  java -Dfile.encoding=UTF-8 -cp $T/iap2lanes io.github.jayparklab.nx4kor.hook.Iap2LanesTest > $T/iap2lanes.out 2>&1
+  java -Dfile.encoding=UTF-8 -Djava.io.tmpdir=$T/iap2lanes -cp $T/iap2lanes io.github.jayparklab.nx4kor.hook.Iap2LanesTest > $T/iap2lanes.out 2>&1
   check "Iap2Lanes(#90, 카플레이 차선 들이기) $(grep -c '^ok ' $T/iap2lanes.out)개: iAP2 서버에서만 런타임 load·load_library를 걸고 라이브러리가 올라온 뒤 한 번만 봄, 이 차 라이브러리(md5)·HMG-API 앱에서 켜짐·kor_tbt·kor_tbt_lanes일 때만, 여섯 곳이 모두 라이브러리 자리(코드 읽기+실행, 데이터 읽기+쓰기)에 있고 순정 바이트일 때만 씀(아니면 하나도 안 쓰고 까닭 한 줄), 파일 위치를 메모리 주소로 바꿈(데이터는 0x1000 뒤), 코드는 HMG-API 쓰개로·데이터는 그냥 저장으로, 차선 줄(0x5202 → 0x5204)은 맨 끝(중간에 못 쓰면 그대로), 다 쓴 뒤 읽어 확인, 이미 바뀌었으면 그대로, 던지지 않음" \
     'tail -n 1 $T/iap2lanes.out | grep -qx ok && ! grep -q "^FAIL" $T/iap2lanes.out' || cat $T/iap2lanes.err $T/iap2lanes.out
 else
