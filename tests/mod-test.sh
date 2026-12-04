@@ -2531,8 +2531,9 @@ EOF
 chmod +x $DS/kcbin/gh
 kcrun() { rm -f $DS/kc.args; (cd $B && env PATH=$DS/kcbin:$PATH GH_REPO=o/r KC_ARGS=$DS/kc.args KC_RC="$1" KC_OUT="$2" bash -eo pipefail $DS/kc-release.sh) > $DS/kc.out 2>&1; echo $?; }
 KCD=sha256:$(. $DI; echo $KERNEL_SHA256)
-check "커널 뼈대 사본 확인(release check job과 drivers 워크플로의 같은 step, #102): 그 릴리스 자산의 digest가 KERNEL_SHA256이면 통과, 자산이 없거나 digest가 다르거나 gh가 실패하면 멈춤" \
-  '[ -s $DS/kc-release.sh ] && cmp -s $DS/kc-release.sh $DS/kc-drivers.sh && [ "$(kcrun 0 $KCD)" = 0 ] && grep -qF "api repos/o/r/releases/tags/$(. $DI; echo $MOBIS_SRC_TAG) " $DS/kc.args && grep -qF "== \"$(. $DI; echo $KERNEL_COPY_URL)\"" $DS/kc.args && [ "$(kcrun 0 "")" = 1 ] && grep -q "커널 뼈대 사본(.*)이 릴리스에 없거나 sha256이 다릅니다(digest: 없음)" $DS/kc.out && [ "$(kcrun 0 sha256:0000)" = 1 ] && grep -q "(digest: sha256:0000)" $DS/kc.out && [ "$(kcrun 1 $KCD)" = 1 ] && grep -q "(digest: 없음)" $DS/kc.out' || { cat $DS/kc-release.sh; cat $DS/kc.args $DS/kc.out; }
+# GH_REPO는 일부러 다른 값(o/r)으로 둔다: 워크플로를 돌린 저장소가 아니라 사본 주소의 저장소를 읽어야 함(fork의 push 실행, PR #139 리뷰 5)
+check "커널 뼈대 사본 확인(release check job과 drivers 워크플로의 같은 step, #102): 사본 주소의 저장소·태그에서 읽어 그 자산의 digest가 KERNEL_SHA256이면 통과, 자산이 없거나 digest가 다르거나 gh가 실패하면 멈춤" \
+  '[ -s $DS/kc-release.sh ] && cmp -s $DS/kc-release.sh $DS/kc-drivers.sh && [ "$(kcrun 0 $KCD)" = 0 ] && grep -qF "api repos/jay-park-lab/hmgapi-nx4-kor/releases/tags/$(. $DI; echo $MOBIS_SRC_TAG) " $DS/kc.args && grep -qF "== \"$(. $DI; echo $KERNEL_COPY_URL)\"" $DS/kc.args && [ "$(kcrun 0 "")" = 1 ] && grep -q "커널 뼈대 사본(.*)이 릴리스에 없거나 sha256이 다릅니다(digest: 없음)" $DS/kc.out && [ "$(kcrun 0 sha256:0000)" = 1 ] && grep -q "(digest: sha256:0000)" $DS/kc.out && [ "$(kcrun 1 $KCD)" = 1 ] && grep -q "(digest: 없음)" $DS/kc.out' || { cat $DS/kc-release.sh; cat $DS/kc.args $DS/kc.out; }
 # --- scripts/qemu-dongle-test.sh(docs/qemu-dongle-test.md): QEMU에서 동글 테스트. 진짜 빌드·QEMU는 동글과 Docker가 있는 PC에서만
 # 돌린다. 여기서는 인자·멈춤, 가짜 docker로 빌드 두 단계(같은 볼륨·이미지, 이 테스트 폴더, 드라이버), 가짜 qemu로 넘기는 인자와 기록을 본다
 QX=$T/qx; mkdir -p $QX/bin $QX/noqemu $QX/out

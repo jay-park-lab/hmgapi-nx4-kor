@@ -108,12 +108,13 @@ jobs:
       - name: 커널 뼈대 사본 확인
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           set -eu
           . drivers/inputs.sh
+          # 저장소와 태그는 사본 주소에서 꺼낸다. 워크플로를 돌린 저장소(fork의 push 실행 등)가 아니라 사본이 있는 곳을 본다(PR #139 리뷰 5)
           R=${KERNEL_COPY_URL%/*}
-          D=$(gh api "repos/$GH_REPO/releases/tags/${R##*/}" --jq ".assets[] | select(.browser_download_url == \"$KERNEL_COPY_URL\") | .digest") || D=
+          P=${KERNEL_COPY_URL#https://github.com/}
+          D=$(gh api "repos/${P%%/releases/*}/releases/tags/${R##*/}" --jq ".assets[] | select(.browser_download_url == \"$KERNEL_COPY_URL\") | .digest") || D=
           [ "$D" = "sha256:$KERNEL_SHA256" ] \
             || { echo "::error::대응 소스가 가리키는 커널 뼈대 사본($KERNEL_COPY_URL)이 릴리스에 없거나 sha256이 다릅니다(digest: ${D:-없음}). drivers/README.md \"커널 소스 자산\"대로 올려 주세요"; exit 1; }
           echo "커널 뼈대 사본: $KERNEL_COPY_URL ($D)"
