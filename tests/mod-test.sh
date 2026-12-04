@@ -2359,6 +2359,8 @@ drv_inputs_ok() (
   echo "$RTL88X2BU_COMMIT" | grep -qx '[0-9a-f]\{40\}' || exit 1
   echo "$RTL8831BU_COMMIT" | grep -qx '[0-9a-f]\{40\}' || exit 1
   [ "$MOBIS_SRC_URL" = "https://github.com/jay-park-lab/hmgapi-nx4-kor/releases/download/$MOBIS_SRC_TAG/$MOBIS_SRC_FILE" ] || exit 1
+  # 커널 뼈대 사본(#102)은 같은 릴리스에 kernel.org와 같은 파일 이름으로
+  [ "$KERNEL_COPY_URL" = "https://github.com/jay-park-lab/hmgapi-nx4-kor/releases/download/$MOBIS_SRC_TAG/${KERNEL_URL##*/}" ] || exit 1
   case "$MOBIS_SRC_TAG" in v*) exit 1 ;; esac
   case "$MOBIS_ZIP_URL" in https://www.mobis.com/*) ;; *) exit 1 ;; esac
 )
@@ -2372,7 +2374,7 @@ drv_docs_ok() (
       $MOBIS_DEFCONFIG $MOBIS_SRC_TAG $MOBIS_SRC_FILE $MOBIS_DIR; do
     grep -q "$v" $B/drivers/README.md || { echo "drivers/README.md에 없음: $v"; exit 1; }
   done
-  for v in $RTL88X2BU_COMMIT $RTL8831BU_COMMIT $MOBIS_ZIP_SHA256 $MOBIS_SRC_TAG $MOBIS_DIR; do
+  for v in $RTL88X2BU_COMMIT $RTL8831BU_COMMIT $MOBIS_ZIP_SHA256 $MOBIS_SRC_TAG $MOBIS_DIR $KERNEL_SHA256; do
     grep -q "$v" $B/NOTICE.md || { echo "NOTICE.md에 없음: $v"; exit 1; }
   done
 )
@@ -2383,7 +2385,7 @@ drv_noref_ok() {
 }
 check "drivers: 빌드 스크립트 구문(bash -n·sh -n)" \
   'bash -n $B/drivers/build-in-container.sh && bash -n $B/drivers/lib.sh && bash -n $B/drivers/kernel/prepare.sh && sh -n $B/scripts/build-driver.sh && sh -n $B/drivers/config-sum.sh && bash -n $DI'
-check "drivers/inputs.sh: 바깥 자료마다 https 주소와 sha256(또는 커밋), 커널 소스 자산은 이 저장소 릴리스(v가 아닌 태그), 원본은 mobis.com" 'drv_inputs_ok'
+check "drivers/inputs.sh: 바깥 자료마다 https 주소와 sha256(또는 커밋), 커널 소스 자산과 커널 뼈대 사본(#102)은 이 저장소의 같은 릴리스(v가 아닌 태그), 원본은 mobis.com" 'drv_inputs_ok'
 check "drivers: GPL-2.0 전문(drivers/COPYING), build-driver.sh는 빌드 날짜를 LC_ALL=C·UTC로, drivers/를 바꾼 마지막 커밋 시각에서" \
   'head -2 $B/drivers/COPYING | grep -q "GNU GENERAL PUBLIC LICENSE" && grep -q "Version 2, June 1991" $B/drivers/COPYING && [ "$(grep -o "LC_ALL=C TZ=UTC date" $B/scripts/build-driver.sh | grep -c .)" = 4 ] && [ "$(grep -o "date -[rd]" $B/scripts/build-driver.sh | grep -c .)" = 4 ] && grep -q "log -1 --format=%ct -- drivers scripts/build-driver.sh" $B/scripts/build-driver.sh && grep -q "fetch-depth: 0" $B/.github/workflows/drivers.yml'
 check "drivers/rtl88x2bu: 패치는 번호 차례(0001 보호, 0002 HAL 맞춤)이고 -p1 꼴, nx4 빌드는 모듈 이름 bcmdhd·iface_name을 ifname으로 받음" \
@@ -2501,8 +2503,8 @@ dsrun
 if [ -z "$(cd $B && git status --porcelain -- drivers scripts/build-driver.sh scripts/local-env.sh)" ]; then
   rm -rf $DS/x; mkdir -p $DS/x; tar -xzf $DS/out/src.tar.gz -C $DS/x 2>/dev/null
   DR=$DS/x/hmgapi-nx4-kor-driver-source
-  check "driver-source.sh: 원본 드라이버 둘을 고정 커밋 그대로(그 뒤 커밋이 아님), 이 저장소의 drivers/·build-driver.sh(지금 커밋), SOURCE.txt(원본 주소·커밋, 저장소 커밋, 커널 소스 자산·kernel.org·툴체인의 sha256, 빌드 방법)" \
-    '[ "$(cat $DS/run.rc)" = 0 ] && grep -qx "/\* src a \*/" $DR/rtl88x2bu-$(cat $DS/a.c1)/x.c && grep -qx "/\* src b \*/" $DR/rtl8831bu-$(cat $DS/b.c1)/x.c && cmp -s $DR/nx4-kor/drivers/rtl88x2bu/0002-nx4-hal.diff $B/drivers/rtl88x2bu/0002-nx4-hal.diff && cmp -s $DR/nx4-kor/drivers/COPYING $B/drivers/COPYING && cmp -s $DR/nx4-kor/scripts/build-driver.sh $B/scripts/build-driver.sh && grep -q "커밋 $(cat $DS/a.c1) 그대로" $DR/SOURCE.txt && grep -q "hmgapi-nx4-kor 커밋 $(cd $B && git rev-parse HEAD) 의 drivers/" $DR/SOURCE.txt && grep -q "$(. $B/drivers/inputs.sh; echo $MOBIS_SRC_SHA256)" $DR/SOURCE.txt && grep -q "$(. $B/drivers/inputs.sh; echo $KERNEL_SHA256)" $DR/SOURCE.txt && grep -q "$(. $B/drivers/inputs.sh; echo $TOOLCHAIN_SHA256)" $DR/SOURCE.txt && grep -q "sh scripts/build-driver.sh" $DR/SOURCE.txt' || { cat $DS/run.out; ls -R $DS/x | head -30; }
+  check "driver-source.sh: 원본 드라이버 둘을 고정 커밋 그대로(그 뒤 커밋이 아님), 이 저장소의 drivers/·build-driver.sh(지금 커밋), SOURCE.txt(원본 주소·커밋, 저장소 커밋, 커널 소스 자산·커널 뼈대 사본(#102)과 원래 출처 kernel.org·툴체인의 sha256, 빌드 방법)" \
+    '[ "$(cat $DS/run.rc)" = 0 ] && grep -qx "/\* src a \*/" $DR/rtl88x2bu-$(cat $DS/a.c1)/x.c && grep -qx "/\* src b \*/" $DR/rtl8831bu-$(cat $DS/b.c1)/x.c && cmp -s $DR/nx4-kor/drivers/rtl88x2bu/0002-nx4-hal.diff $B/drivers/rtl88x2bu/0002-nx4-hal.diff && cmp -s $DR/nx4-kor/drivers/COPYING $B/drivers/COPYING && cmp -s $DR/nx4-kor/scripts/build-driver.sh $B/scripts/build-driver.sh && grep -q "커밋 $(cat $DS/a.c1) 그대로" $DR/SOURCE.txt && grep -q "hmgapi-nx4-kor 커밋 $(cd $B && git rev-parse HEAD) 의 drivers/" $DR/SOURCE.txt && grep -q "$(. $B/drivers/inputs.sh; echo $MOBIS_SRC_SHA256)" $DR/SOURCE.txt && grep -q "$(. $B/drivers/inputs.sh; echo $KERNEL_SHA256)" $DR/SOURCE.txt && grep -qF "$(. $B/drivers/inputs.sh; echo $KERNEL_COPY_URL)" $DR/SOURCE.txt && grep -qF "$(. $B/drivers/inputs.sh; echo $KERNEL_URL)" $DR/SOURCE.txt && grep -q "$(. $B/drivers/inputs.sh; echo $TOOLCHAIN_SHA256)" $DR/SOURCE.txt && grep -q "sh scripts/build-driver.sh" $DR/SOURCE.txt' || { cat $DS/run.out; ls -R $DS/x | head -30; }
   # 묶음만으로 빌드할 수 있게: build-driver.sh가 읽는 local-env.sh, .ko에 들어가는 빌드 날짜·시각(build-driver.sh와 같은 값, PR #101 리뷰 2)
   DST=$(cd $B && git log -1 --format=%ct -- drivers scripts/build-driver.sh)
   DSD=$(LC_ALL=C TZ=UTC date -r "$DST" '+%b %e %Y' 2>/dev/null || LC_ALL=C TZ=UTC date -d "@$DST" '+%b %e %Y')
@@ -2550,6 +2552,24 @@ check "  릴리스 워크플로가 이 묶음을 만들어(SOURCE.txt 확인) �
   'grep -q "sh scripts/driver-source.sh \"out/hmgapi-nx4-kor-\$V-driver-source.tar.gz\"" $B/.github/workflows/release.yml && grep -q "nx4/out/hmgapi-nx4-kor-\${{ needs.check.outputs.version }}-driver-source.tar.gz" $B/.github/workflows/release.yml && grep -q "gh release create \"\$TAG\" \"\$F1\" \"\$F2\" \"\$F3\"" $B/.github/workflows/release.yml && grep -q "hmgapi-nx4-kor-\$V-driver-source.tar.gz" $B/scripts/build.sh'
 check "  SOURCE.txt 확인은 목록을 파일로 받은 뒤 찾음(tar | grep -q는 pipefail에서 SIGPIPE로 멈춤, PR #101 리뷰 1), PC 빌드의 SOURCE.txt는 driver-source.sh로 만들어 함께 주라고 적음" \
   '! grep -q "tar -tzf .*| *grep" $B/.github/workflows/release.yml && grep -q "tar -tzf \"out/hmgapi-nx4-kor-\$V-driver-source.tar.gz\" > " $B/.github/workflows/release.yml && grep -q "릴리스가 아닌 PC 빌드면" $B/scripts/build.sh'
+# 대응 소스가 먼저 가리키는 커널 뼈대 사본이 릴리스에 있는지(#102, PR #139 리뷰 1): release check job과 drivers 워크플로의 같은 step을
+# 그대로 꺼내 가짜 gh로(워크플로와 같은 bash -eo pipefail, 저장소 맨 위에서) 돌린다. 인터넷은 쓰지 않는다
+for w in release drivers; do
+  awk '/name: 커널 뼈대 사본 확인$/ { f = 1 } f && /run: \|$/ { r = 1; next } r && /^$/ { next } r && !/^          / { exit } r { sub(/^          /, ""); print }' $B/.github/workflows/$w.yml > $DS/kc-$w.sh
+done
+mkdir -p $DS/kcbin
+cat > $DS/kcbin/gh <<'EOF'
+#!/bin/sh
+echo "$*" > "$KC_ARGS"
+[ "$KC_RC" = 0 ] || { echo "gh: HTTP 404" >&2; exit "$KC_RC"; }
+[ -z "$KC_OUT" ] || echo "$KC_OUT"
+EOF
+chmod +x $DS/kcbin/gh
+kcrun() { rm -f $DS/kc.args; (cd $B && env PATH=$DS/kcbin:$PATH GH_REPO=o/r KC_ARGS=$DS/kc.args KC_RC="$1" KC_OUT="$2" bash -eo pipefail $DS/kc-release.sh) > $DS/kc.out 2>&1; echo $?; }
+KCD=sha256:$(. $DI; echo $KERNEL_SHA256)
+# GH_REPO는 일부러 다른 값(o/r)으로 둔다: 워크플로를 돌린 저장소가 아니라 사본 주소의 저장소를 읽어야 함(fork의 push 실행, PR #139 리뷰 5)
+check "커널 뼈대 사본 확인(release check job과 drivers 워크플로의 같은 step, #102): 사본 주소의 저장소·태그에서 읽어 그 자산의 digest가 KERNEL_SHA256이면 통과, 자산이 없거나 digest가 다르거나 gh가 실패하면 멈춤" \
+  '[ -s $DS/kc-release.sh ] && cmp -s $DS/kc-release.sh $DS/kc-drivers.sh && [ "$(kcrun 0 $KCD)" = 0 ] && grep -qF "api repos/jay-park-lab/hmgapi-nx4-kor/releases/tags/$(. $DI; echo $MOBIS_SRC_TAG) " $DS/kc.args && grep -qF "== \"$(. $DI; echo $KERNEL_COPY_URL)\"" $DS/kc.args && [ "$(kcrun 0 "")" = 1 ] && grep -q "커널 뼈대 사본(.*)이 릴리스에 없거나 sha256이 다릅니다(digest: 없음)" $DS/kc.out && [ "$(kcrun 0 sha256:0000)" = 1 ] && grep -q "(digest: sha256:0000)" $DS/kc.out && [ "$(kcrun 1 $KCD)" = 1 ] && grep -q "(digest: 없음)" $DS/kc.out' || { cat $DS/kc-release.sh; cat $DS/kc.args $DS/kc.out; }
 # --- scripts/qemu-dongle-test.sh(docs/qemu-dongle-test.md): QEMU에서 동글 테스트. 진짜 빌드·QEMU는 동글과 Docker가 있는 PC에서만
 # 돌린다. 여기서는 인자·멈춤, 가짜 docker로 빌드 두 단계(같은 볼륨·이미지, 이 테스트 폴더, 드라이버), 가짜 qemu로 넘기는 인자와 기록을 본다
 QX=$T/qx; mkdir -p $QX/bin $QX/noqemu $QX/out

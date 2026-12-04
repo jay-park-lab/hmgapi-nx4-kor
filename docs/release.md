@@ -9,6 +9,7 @@
    - 태그의 판(`v`를 뗀 것)이 `mod/mod.json` `version`, `app/AndroidManifest.xml` `versionName`과 같은지 봅니다. 베타는 `-beta.<n>`까지 같아야 합니다(`v2.0.4-beta.2` ↔ `2.0.4-beta.2`, `git-flow.md` 규칙 4). 숫자에 앞자리 0이 있는 태그(`v2.0.4-beta.02`)는 받지 않습니다. 2.0.3-beta.1까지는 꼬리를 빼고 비교했습니다.
    - 정식 태그의 커밋이 `main`에 있는지, 베타 태그의 커밋이 `release/` 브랜치나 `main`에 있는지 봅니다.
    - 같은 태그의 릴리스가 이미 있는지 봅니다(아래 "같은 태그로 다시 만들지 않습니다").
+   - 동글 드라이버 대응 소스가 먼저 가리키는 커널 뼈대 사본(`drivers/inputs.sh` `KERNEL_COPY_URL`)이 그 릴리스에 `KERNEL_SHA256`과 같은 digest로 있는지 봅니다([#102](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/102), [`drivers/README.md`](../drivers/README.md) "커널 소스 자산"). drivers 워크플로에도 같은 확인이 있습니다.
    - JDK 21(Temurin), HMG-API `v1.1.0`(커밋 `03e6f25`), mksh를 준비해 `sh tests/mod-test.sh`를 빌드·HMG-API 엔진 시험까지 돌립니다. 시험은 임시 키를 쓰고, 배포 키를 쓰는 job과 다른 러너에서 돕니다.
      - `ANDROID_HOME`은 비웁니다. 러너 이미지에 미리 있는 SDK(판을 고정하지 않음)로 `hooks.jar`를 만들지 않으려는 것입니다. 그래서 이 job의 빌드 시험은 자리만 채운 `hooks.jar`로 보고, `hooks.jar`를 진짜로 만드는 시험(`scripts/build-hooks.sh`, 덱스 클래스 확인)은 건너뜁니다(`skip hooks.jar 빌드`). 진짜 `hooks.jar`는 4의 `build` job이 고정한 SDK로 만듭니다. PC에서는 `.env.local`의 `ANDROID_HOME`으로 그 시험까지 돕니다.
      - mksh는 러너의 apt로 설치합니다. apt가 멈출 때가 있어(v2.1.0-beta.1 첫 실행이 20분 멈춰 취소됨) 저장소에서 받는 명령(목록 갱신, 내려받기)마다 90초까지만 기다리고, 모두 3번까지 시도합니다. 설치 자체는 끊지 않습니다. 실패하면 어느 명령이 왜 실패했는지 경고로 남습니다. 그래도 이 단계가 실패하면 러너의 apt 저장소 쪽 문제일 수 있으니 실행을 다시 돌립니다(Actions의 **Re-run jobs**, 또는 `gh run rerun <실행 id>`). 릴리스가 아직 올라가지 않았으므로 같은 태그로 다시 돌려도 됩니다.

@@ -4,6 +4,10 @@
 # 커널 뼈대: kernel.org 3.18.24. 모비스 커널 소스에는 맨 위 Makefile·Kconfig, scripts/ 같은 빌드 뼈대가 빠져 있어 이것으로 채운다
 KERNEL_URL=https://cdn.kernel.org/pub/linux/kernel/v3.x/linux-3.18.24.tar.xz
 KERNEL_SHA256=ed54cf8c3ac6b95fc17b07b3a236bc42719c96fee08fe696cabfb5b8e07f8c1b
+# 그 사본: 위 파일을 고치지 않고 이 저장소의 고정 릴리스(아래 내비 커널 소스 자산과 같은 곳)에 둔 것(#102). .ko에 커널 헤더의
+# 인라인 코드가 들어가므로 대응 소스를 남의 서버에만 기대지 않으려고 둔다. 대응 소스 안내(SOURCE.txt)가 먼저 가리키고, 빌드는 위
+# kernel.org에서 받는다(같은 sha256)
+KERNEL_COPY_URL=https://github.com/jay-park-lab/hmgapi-nx4-kor/releases/download/src-mobis-avnt5w-r9/linux-3.18.24.tar.xz
 
 # 내비 커널 소스: 현대모비스가 GPL로 공개한 AVNT STD G50 WIDE(R9) 오픈소스 묶음의 커널 폴더 AVNT5W_TCC803XKK_kernel/.
 # 원본 묶음(628MB, 커널 말고 다른 것도 들어 있음)은 https://www.mobis.com/kr/tech/rnd.do#open 에서 받는다. 빌드마다 원본을

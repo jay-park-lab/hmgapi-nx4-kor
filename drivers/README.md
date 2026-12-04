@@ -163,7 +163,7 @@ USB 진단의 `dongle/dmesg-usb-wifi.txt`에서 `rtl8831bu: role-stop` 줄을 �
 | 파일 | `mobis-avnt5w-r9-kernel.tar.xz`(102,365,660바이트, sha256 `f72306a8…`) |
 | 안의 것 | `AVNT5W_TCC803XKK_kernel/` 그대로(파일 30,048개, 툴체인 묶음 포함) |
 | 원본과 같은지 | 푼 폴더의 값(`lib.sh` `tree_sum`: 모든 파일의 sha256과 경로)이 원본 묶음에서 푼 것과 같은 `14aa37f7…`. 빌드는 받을 때마다 이 값을 봅니다 |
-| 함께 올린 것 | 모비스 고지 원본 `OSB_202606110414354220.zip`(그대로), 출처를 적은 릴리스 설명 |
+| 함께 올린 것 | 모비스 고지 원본 `OSB_202606110414354220.zip`(그대로), kernel.org 커널 뼈대 사본 `linux-3.18.24.tar.xz`(그대로, sha256 `ed54cf8c…`, 2026-12-04 [#102](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/102)), 출처를 적은 릴리스 설명 |
 | 라이선스 | GPL-2.0(Linux Kernel). 원본 저작권은 Hyundai Mobis·Telechips 등에게 있습니다 |
 
 자산은 원본에서 다시 만들 수 있습니다(누구나 원본과 같은지 확인할 수 있게).
@@ -173,12 +173,13 @@ sh scripts/build-driver.sh --src-asset
 ```
 
 - 모비스 원본 묶음을 받아 sha256(`e7533517…`)을 확인하고, `AVNT5W_TCC803XKK_kernel/`만 꺼내 폴더 값을 확인한 뒤, 이름 차례·시각·소유자를 고정해 묶습니다(`tar --sort=name`, `xz -9` 한 스레드). 결과는 `out/drivers/src/`입니다.
-- 자산을 바꿀 일이 생기면(모비스가 새 판을 냄 등) 새 태그로 올리고 `inputs.sh`의 `MOBIS_*` 값과 이 표를 고칩니다. 올린 자산은 바꾸지 않습니다.
+- 자산을 바꿀 일이 생기면(모비스가 새 판을 냄 등) 새 태그로 올리고 `inputs.sh`의 `MOBIS_*`·`KERNEL_COPY_URL` 값과 이 표를 고칩니다. 커널 뼈대 사본(아래)도 새 태그에 함께 올립니다(`KERNEL_COPY_URL`은 `MOBIS_SRC_TAG`와 같은 릴리스여야 함, `tests/mod-test.sh`). 올린 자산은 바꾸지 않습니다.
 
   ```sh
-  gh release create src-mobis-avnt5w-r9 out/drivers/src/mobis-avnt5w-r9-kernel.tar.xz <고지 zip> --target <커밋> --prerelease --latest=false --title "<제목>" --notes-file <설명>
+  gh release create src-mobis-avnt5w-r9 out/drivers/src/mobis-avnt5w-r9-kernel.tar.xz <고지 zip> linux-3.18.24.tar.xz --target <커밋> --prerelease --latest=false --title "<제목>" --notes-file <설명>
   ```
 
+- 커널 뼈대 사본은 kernel.org의 `linux-3.18.24.tar.xz`를 받아 sha256(`inputs.sh` `KERNEL_SHA256`)을 확인한 뒤 그대로 올렸습니다(`gh release upload src-mobis-avnt5w-r9 linux-3.18.24.tar.xz`). `.ko`에 커널 헤더의 인라인 코드가 들어가므로 대응 소스를 남의 서버에만 기대지 않으려는 것이고, 빌드는 지금처럼 kernel.org에서 받습니다(`inputs.sh` `KERNEL_COPY_URL`은 대응 소스 안내만 씀, #102). 그래서 사본이 빠지거나 지워져도 빌드로는 드러나지 않아, release 워크플로 `check` job과 drivers 워크플로의 "커널 뼈대 사본 확인"이 그 릴리스 자산의 digest가 `sha256:<KERNEL_SHA256>`인지 봅니다(없거나 다르면 실패).
 - `v*`가 아닌 태그라 release 워크플로(모드 배포)는 돌지 않습니다. 다만 모드 릴리스의 `--generate-notes`가 바로 앞 릴리스부터 변경을 세므로, 이 자산 뒤 첫 모드 릴리스의 노트 범위를 확인합니다([`docs/release.md`](../docs/release.md)).
 
 ## 빌드
@@ -233,7 +234,7 @@ docker context use colima
 
 | 자료 | 위치 | 확인 |
 |---|---|---|
-| 커널 뼈대 | kernel.org `linux-3.18.24.tar.xz` | sha256 `ed54cf8c…7f8c1b` |
+| 커널 뼈대 | kernel.org `linux-3.18.24.tar.xz`(고치지 않은 사본: 이 저장소 릴리스 `src-mobis-avnt5w-r9`, 대응 소스 안내가 가리킴) | sha256 `ed54cf8c…7f8c1b` |
 | 내비 커널 소스 | 이 저장소 릴리스 `src-mobis-avnt5w-r9`의 `mobis-avnt5w-r9-kernel.tar.xz`(원본: 현대모비스 AVNT STD G50 WIDE R9 묶음, sha256 `e7533517…`) | 파일 sha256 `f72306a8…`, 푼 폴더 값 `14aa37f7…` |
 | 커널 설정 | 내비 커널 소스의 `tcc803x_wide_pe_common_defconfig`를 조정 | 설정 값 `b2d52267…`(차 설정과 같음) |
 | 툴체인 | 내비 커널 소스의 `toolchain/arm-eabi-4.7.tar.gz` | sha256 `76960066…` |
@@ -254,8 +255,8 @@ docker context use colima
 - 드라이버 원본: cilynx/rtl88x2bu(Realtek 드라이버, GPL-2.0)
 - 드라이버 원본: hyeondg/rtl8831bu(Realtek 드라이버 v1.19.10). 저장소에 LICENSE 파일은 없고, 소스 머리말이 Realtek의 GPL-2.0("version 2 of the GNU General Public License")입니다. LICENSE 없는 개인 저장소라 사라질 수 있으므로, 4단계에서 `.ko`를 내보낼 때 이 커밋의 소스 사본을 모비스 커널 소스처럼 이 저장소의 릴리스 자산으로 둡니다(GPL-2.0 대응 소스, PR #81 리뷰 4, #48)
 - 내비 커널 소스: 현대모비스 AVNT STD G50 WIDE(R9) 오픈소스(Linux Kernel, GPL-2.0). 위 "커널 소스 자산"
-- 커널 뼈대: kernel.org Linux 3.18.24(GPL-2.0)
-- 모드에 `.ko`를 넣어 내보낼 때는 대응 소스를 함께 냅니다(GPL-2.0, #48 4단계). 릴리스마다 `scripts/driver-source.sh`가 만든 `hmgapi-nx4-kor-<판>-driver-source.tar.gz`를 릴리스 자산으로 올립니다. 담는 것은 원본 드라이버 둘(고정 커밋 그대로), 이 폴더와 `scripts/build-driver.sh`(그 커밋), `SOURCE.txt`입니다. `SOURCE.txt`에는 넣지 않은 커널 소스 자산·kernel.org·툴체인의 위치와 sha256, 빌드 방법을 적습니다. 모드의 `drivers/SOURCE.txt`가 이 자산을 가리킵니다.
+- 커널 뼈대: kernel.org Linux 3.18.24(GPL-2.0). 고치지 않은 사본을 위 "커널 소스 자산"의 릴리스에도 둡니다([#102](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/102))
+- 모드에 `.ko`를 넣어 내보낼 때는 대응 소스를 함께 냅니다(GPL-2.0, #48 4단계). 릴리스마다 `scripts/driver-source.sh`가 만든 `hmgapi-nx4-kor-<판>-driver-source.tar.gz`를 릴리스 자산으로 올립니다. 담는 것은 원본 드라이버 둘(고정 커밋 그대로), 이 폴더와 `scripts/build-driver.sh`(그 커밋), `SOURCE.txt`입니다. `SOURCE.txt`에는 넣지 않은 커널 소스 자산·커널 뼈대 사본(원래 출처 kernel.org)·툴체인의 위치와 sha256, 빌드 방법을 적습니다. 모드의 `drivers/SOURCE.txt`가 이 자산을 가리킵니다.
 
 ## 차에서 확인할 것
 

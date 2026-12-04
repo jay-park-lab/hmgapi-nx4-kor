@@ -82,9 +82,10 @@ NX4 KOR는 GNU AGPL-3.0입니다(`LICENSE`). 아래는 다른 프로젝트에서
 - 내비 커널 소스: 현대모비스가 GPL에 따라 공개한 AVNT STD G50 WIDE(R9) 오픈소스(https://www.mobis.com/kr/tech/rnd.do#open)의 커널 폴더 `AVNT5W_TCC803XKK_kernel/`(Linux Kernel, GPL-2.0, 저작권 Hyundai Mobis·Telechips 등). 드라이버를 내비 커널과 같은 트리로 빌드하는 데 씁니다.
   - 원본 묶음은 sha256 `e7533517e65fb0af24a989ea4a7877cffcb29bed02a21c99b9277b1668c3bb20`입니다. 그 커널 폴더를 고치지 않고 묶어 이 저장소의 릴리스 `src-mobis-avnt5w-r9`에 모비스 고지 원본(`OSB_202606110414354220.zip`)과 함께 올려 두고, 빌드는 그것을 받습니다(`drivers/README.md` "커널 소스 자산"). 저장소에는 넣지 않습니다.
   - 그 안의 툴체인 묶음 `toolchain/arm-eabi-4.7.tar.gz`(GCC 4.7, GPL)로 컴파일합니다.
-- 커널 뼈대: kernel.org `linux-3.18.24`(GPL-2.0). 모비스 커널 폴더에 없는 맨 위 `Makefile`·`scripts/` 등을 채웁니다. 빌드할 때 받습니다.
+- 커널 뼈대: kernel.org `linux-3.18.24`(GPL-2.0). 모비스 커널 폴더에 없는 맨 위 `Makefile`·`scripts/` 등을 채웁니다. 빌드할 때 kernel.org에서 받습니다.
+  - `.ko`에 커널 헤더의 인라인 코드가 들어가므로, 고치지 않은 사본 `linux-3.18.24.tar.xz`(sha256 `ed54cf8c3ac6b95fc17b07b3a236bc42719c96fee08fe696cabfb5b8e07f8c1b`)를 위 릴리스 `src-mobis-avnt5w-r9`에도 둡니다(2026-12-04, #102).
 - 모드에 넣는 것(2.2.0): 빌드한 두 드라이버 `drivers/rtl88x2bu/bcmdhd.ko`·`drivers/rtl8831bu/bcmdhd.ko`와 각 빌드 정보(`bcmdhd.ko.txt`: 원본 커밋, 패치·커널·툴체인 sha256), GPL-2.0 전문 `drivers/COPYING`, 대응 소스 안내 `drivers/SOURCE.txt`(원본 드라이버 커밋, 이 저장소 `drivers/`의 커밋, 커널 소스 자산). 릴리스 워크플로가 같은 커밋에서 빌드해 넣습니다(`scripts/build.sh` `NX4_DRIVERS`).
-- 대응 소스: 릴리스마다 `hmgapi-nx4-kor-<판>-driver-source.tar.gz`를 릴리스 자산으로 함께 올립니다(`scripts/driver-source.sh`). 원본 드라이버 둘을 고정 커밋 그대로, 이 저장소의 `drivers/`와 `scripts/build-driver.sh`, 커널 소스·툴체인의 위치와 sha256(`SOURCE.txt`)을 담습니다. 커널 소스는 크기 때문에 넣지 않고 위 릴리스 `src-mobis-avnt5w-r9`와 kernel.org를 가리킵니다.
+- 대응 소스: 릴리스마다 `hmgapi-nx4-kor-<판>-driver-source.tar.gz`를 릴리스 자산으로 함께 올립니다(`scripts/driver-source.sh`). 원본 드라이버 둘을 고정 커밋 그대로, 이 저장소의 `drivers/`와 `scripts/build-driver.sh`, 커널 소스·툴체인의 위치와 sha256(`SOURCE.txt`)을 담습니다. 커널 소스는 크기 때문에 넣지 않고 위 릴리스 `src-mobis-avnt5w-r9`의 모비스 커널 폴더와 커널 뼈대 사본을 가리킵니다(뼈대의 원래 출처 kernel.org도 함께 적음).
 - 이 저장소가 쓴 것: 보호 패치 `drivers/rtl88x2bu/0001-nx4-protect.diff`·`drivers/rtl8831bu/0001-nx4-protect.diff`, 순정 HAL에 맞추는 패치 `drivers/rtl88x2bu/0002-nx4-hal.diff`·`drivers/rtl8831bu/0002-nx4-hal.diff`, 빌드 맞춤 `drivers/rtl8831bu/0003-nx4-build.diff`, 역할 정지 실패 진단 `drivers/rtl8831bu/0004-nx4-role-stop-diag.diff`, 분리 경고 고침 `drivers/rtl8831bu/0005-nx4-bcn-deinit.diff`·`drivers/rtl8831bu/0006-nx4-role-stop-removed.diff`, `drivers/kernel/prepare.sh`·`Dockerfile`·`inputs.sh`·`lib.sh`·`config-sum.sh`·`build-in-container.sh`(GPL-2.0), `scripts/build-driver.sh`(AGPL-3.0). 자세한 것은 `drivers/README.md`.
 
 ## BusyBox (GPL-2.0)
