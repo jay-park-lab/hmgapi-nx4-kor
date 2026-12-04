@@ -32,7 +32,10 @@ import java.util.TimeZone;
  *   resend    60 seeded random timelines of phone updates, refresh at the timer's edges (0.9 s, 2 s, 5 min), stop,
  *             source name changes and disconnect
  *   laneMsgs  3000 seeded random lane messages (lanes as groups and as bytes) through lanes()
- * The last three note every cluster call, log line and active() in order. Run with tests/tools/fitsame/shadow ahead of
+ *   scenes    set orders that turn on what the HUD list remembers (PR #148 review 2): lanes then a start of route, a
+ *             start first, a turn then starts, a route search then a start, a source name back to one just seen then
+ *             the same turn, a start, or no turn for 10 s
+ * The last four note every cluster call, log line and active() in order. Run with tests/tools/fitsame/shadow ahead of
  * android.jar and the HMG-API runtime on the class path (a Cluster and a ModContext that note what they get, SystemClock
  * at 0). -Dfitsame.dump=<dir> also writes each part's lines to <dir>/<part>.txt, to see where two builds differ.
  * Prints one line per part and "ok" at the end; exits 1 when a part differs.
@@ -46,6 +49,7 @@ public class FitSameTest {
         { "turns", "3e7b96706e73f3c0bc70293fadc6d7d0efc6e9dde826ea5ecc1177f6fddba1b8" },
         { "resend", "4e68ba53c9de3c334cb72cf4256ddd0d2ef7abd4f9088483a50dbe0ceffbed17" },
         { "laneMsgs", "0df0a8ee1d02130facbacf668ce5b12751b176daa6a5f5de701da28e64bb26b5" },
+        { "scenes", "0087190daf70482774039f01dab52404fa53864e6cb5fc3ac0fc355438f65881" },
     };
 
     static final List<String> out = new ArrayList<String>();
@@ -138,6 +142,7 @@ public class FitSameTest {
         ok &= same(turns());
         ok &= same(resend());
         ok &= same(laneMsgs());
+        ok &= same(scenes());
         if (!ok) System.exit(1);
         System.out.println("ok");
     }
@@ -395,6 +400,128 @@ public class FitSameTest {
                 p.line(s + " " + what);
                 p.step(f);
             }
+        }
+        return p;
+    }
+
+    // ---- HUD list scenes (PR #148 review 2)
+
+    /** a lane message with two lanes as groups: preferred straight on, right turn */
+    static Iap2NotiMsg twoLanes() {
+        Iap2NotiMsg m = new Iap2NotiMsg();
+        Iap2NotiMsg.Iap2ObjGroup a = new Iap2NotiMsg().getItemGroup(), b = new Iap2NotiMsg().getItemGroup();
+        a.add(1, 8, new int[] { 2 }).add(2, 5, new int[] { 0 }).add(3, 5, new int[] { 0 });
+        b.add(1, 8, new int[] { 1 }).add(2, 5, new int[] { 90 });
+        m.getItemGroup().add(1, 5, new int[] { 0 }).add(2, 13, new Iap2NotiMsg.Iap2ObjGroup[] { a, b });
+        return m;
+    }
+
+    /** the phone's update for turn index (state 1, source name or null), after the clock moved on by ms */
+    static void update(Part p, CpTurnsFit f, String label, long ms, int index, String source) {
+        f.clock += ms;
+        f.routeGuidance(guidance(COMP, 1, new int[] { index }, 300, "300", 4200, 1800000000L, source));
+        p.line(label);
+        p.step(f);
+    }
+
+    static void turnTo(Part p, CpTurnsFit f, String label, int index, int type, int exit) {
+        f.clock += 100L;
+        f.maneuver(maneuver(COMP, index, type, 0, 0, exit, 300, "다음 길"));
+        p.line(label);
+        p.step(f);
+    }
+
+    static void tick(Part p, CpTurnsFit f, long ms) {
+        f.clock += ms;
+        f.refresh();
+        p.line("refresh +" + ms);
+        p.step(f);
+    }
+
+    /**
+     * Set orders that turn on what the HUD list remembers between updates (HudList): an arrow of the app before may be
+     * up until something was sent or cleared, so a start of route (type 11) clears it once; a source name back to one
+     * just seen stops the resend but keeps what the HUD shows, so the same turn again isn't sent again. Each scene runs
+     * with the four debug / farBig settings.
+     */
+    static Part scenes() throws Exception {
+        Part p = new Part("scenes");
+        for (int i = 0; i < 4; i++) {
+            CpTurnsFit f = fit(i);
+            p.line("scene lanes, then start " + i);
+            f.lanes(twoLanes(), new LaneSession(i, out::add));
+            p.line("lanes");
+            p.step(f);
+            turnTo(p, f, "start", 0, 11, 0);
+            update(p, f, "update", 100L, 0, null);
+            update(p, f, "update again", 1000L, 0, null);
+            tick(p, f, 2000L);
+
+            f = fit(i);
+            p.line("scene start first " + i);
+            turnTo(p, f, "start", 0, 11, 0);
+            update(p, f, "update", 100L, 0, null);
+            tick(p, f, 2000L);
+
+            f = fit(i);
+            p.line("scene turn, start, start " + i);
+            turnTo(p, f, "right", 0, 2, 90);
+            update(p, f, "update", 100L, 0, null);
+            turnTo(p, f, "start", 1, 11, 0);
+            update(p, f, "update start", 100L, 1, null);
+            update(p, f, "update start again", 1000L, 1, null);
+            tick(p, f, 2000L);
+
+            f = fit(i);
+            p.line("scene lanes, search, start " + i);
+            f.lanes(twoLanes(), new LaneSession(i, out::add));
+            p.line("lanes");
+            p.step(f);
+            f.clock += 100L;
+            f.routeGuidance(guidance(COMP, CpTurnsFit.STATE_LOADING, null, -1, null, 0, 0L, null));
+            p.line("search");
+            p.step(f);
+            turnTo(p, f, "start", 0, 11, 0);
+            update(p, f, "update", 100L, 0, null);
+
+            f = fit(i);
+            p.line("scene name back, same turn " + i);
+            turnTo(p, f, "right", 0, 2, 90);
+            update(p, f, "update A", 100L, 0, "A");
+            update(p, f, "update B", 1000L, 0, "B");
+            turnTo(p, f, "right under B", 0, 2, 90);
+            update(p, f, "update B again", 100L, 0, "B");
+            update(p, f, "update A (back)", 1000L, 0, "A");
+            tick(p, f, 2000L);
+            turnTo(p, f, "right again", 0, 2, 90);
+            update(p, f, "update A again", 100L, 0, "A");
+            tick(p, f, 2000L);
+
+            f = fit(i);
+            p.line("scene name back, start " + i);
+            f.lanes(twoLanes(), new LaneSession(i, out::add));
+            p.line("lanes");
+            p.step(f);
+            turnTo(p, f, "right", 0, 2, 90);
+            update(p, f, "update A", 100L, 0, "A");
+            update(p, f, "update B", 1000L, 0, "B");
+            turnTo(p, f, "right under B", 0, 2, 90);
+            update(p, f, "update B again", 100L, 0, "B");
+            update(p, f, "update A (back)", 1000L, 0, "A");
+            turnTo(p, f, "start", 1, 11, 0);
+            update(p, f, "update start", 100L, 1, "A");
+
+            f = fit(i);
+            p.line("scene name back, no turn again " + i);
+            turnTo(p, f, "right", 0, 2, 90);
+            update(p, f, "update A", 100L, 0, "A");
+            update(p, f, "update B", 1000L, 0, "B");
+            turnTo(p, f, "right under B", 0, 2, 90);
+            update(p, f, "update B again", 100L, 0, "B");
+            update(p, f, "update A (back)", 1000L, 0, "A");
+            update(p, f, "update A, 5 s", 5000L, 0, "A");
+            update(p, f, "update A, 11 s", 6000L, 0, "A");
+            tick(p, f, 2000L);
         }
         return p;
     }
