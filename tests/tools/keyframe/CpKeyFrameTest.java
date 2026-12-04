@@ -106,6 +106,19 @@ public final class CpKeyFrameTest {
                 && missing.count("Korean turn-by-turn didn't start") == 1, "forceKeyFrame() not in the map: neither hooked, one error line, Korean turn-by-turn tried as before");
         CpKeyFrame.installed = false;
 
+        // one of the two points not there: the other isn't hooked either (no half-hooked part under a "didn't start" line,
+        // PR #144 review 2)
+        String[] each = { CpKeyFrame.SCREEN_TIMEOUT, CpKeyFrame.DECODE_FAILURE };
+        for (String gone : each) {
+            ModContext half = new ModContext();
+            Points.MISSING.add(gone);
+            new Nx4KorHooks().appLoaded(half, new LoadedApp(dipo, cl, null));
+            Points.MISSING.clear();
+            is(!ourPoints(half) && half.count("ERROR " + CpKeyFrame.LOG + "asking for a key frame didn't start") == 1,
+                    gone + " not in the map: the other point isn't hooked either, one error line");
+            CpKeyFrame.installed = false;
+        }
+
         // DiPO, kor_tbt off: hooked all the same, once, before the DiPO part; no thread yet
         final ModContext m = new ModContext();
         m.settings.put("kor_tbt", Boolean.FALSE);

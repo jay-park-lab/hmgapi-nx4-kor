@@ -25,7 +25,7 @@ import hmgapi.hook.Points;
  *
  * The three points are in the NX4 map but have never been hooked or called on this car (docs/hook-map.md), so every call
  * of the two gets a line (up to KeyFrameGate.LINES_MAX a process): the car's log tells whether they come and what
- * forceKeyFrame() answers. forceKeyFrame() is looked up first: without it nothing is hooked.
+ * forceKeyFrame() answers. All three are looked up first: without any of them nothing is hooked.
  *
  * Not tied to kor_tbt (the picture, not turn-by-turn), and not in DiPO's app part (it needs no DiPO class: the service
  * comes with the callback). Setting cp_key_frame off: nothing (for when the official wireless mod asks for key frames
@@ -58,8 +58,11 @@ final class CpKeyFrame {
         }
         mod = m;
         cl = app.classLoader;
-        // the call first (throws if it isn't there): without it the two hooks would only log
+        // all three first (each throws if it isn't there): without the call the two hooks would only log, and without the
+        // second point the first would stay hooked under a "didn't start" line (PR #144 review 2)
         Points.method(cl, FORCE_KEY_FRAME);
+        Points.method(cl, DECODE_FAILURE);
+        Points.method(cl, SCREEN_TIMEOUT);
         m.hook(cl, DECODE_FAILURE, new MethodHook() {
             @Override
             protected void afterHookedMethod(Param p) {
@@ -110,17 +113,11 @@ final class CpKeyFrame {
                 try {
                     result = ", forceKeyFrame() returned " + Points.call(cl, FORCE_KEY_FRAME, service);
                 } catch (Throwable t) {
-                    result = ", forceKeyFrame() threw " + why(t);
+                    // the stock exception under Points.call's wrapper, as Iap2Handover's (PR #144 review 4)
+                    result = ", forceKeyFrame() threw " + Iap2Handover.why(t);
                 }
             }
         }
         if (s.line()) mod.log(LOG + s.head + result + s.tail);
-    }
-
-    /** the stock exception: Points.call wraps it ("<point> threw") */
-    static String why(Throwable t) {
-        if (t instanceof IllegalStateException && t.getCause() != null && String.valueOf(t.getMessage()).endsWith(" threw")) t = t.getCause();
-        String s = t.getMessage();
-        return s == null ? t.getClass().getSimpleName() : t.getClass().getSimpleName() + ": " + s;
     }
 }

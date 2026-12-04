@@ -31,7 +31,7 @@
       "default": true,
       "apply": "restart",
       "title": "Bring a frozen CarPlay picture back (ask for a key frame)",
-      "description": "When DiPO reports a CarPlay decoder failure or a screen timeout (the stock app only logs both, and the picture can stay frozen or black while the sound goes on, until CarPlay is left and opened again), ask the iPhone for a new whole picture (a key frame). At most once every 2 seconds, never on a timer. Each report is logged (up to 100 lines a boot), so the log shows whether they come on this car. Works with Korean turn-by-turn off too. Turn it off if the official Wireless CarPlay + Android Auto mod asks for key frames itself (its picture recovery), so the two don't both ask."
+      "description": "When DiPO reports a CarPlay decoder failure or a screen timeout (the stock app only logs both, and the picture can stay frozen or black while the sound goes on, until CarPlay is left and opened again), ask the iPhone for a new whole picture (a key frame). At most once every 2 seconds, never on a timer. Each report is logged (up to 100 lines each time DiPO starts), so the log shows whether they come on this car. Works with Korean turn-by-turn off too. Turn it off if the official Wireless CarPlay + Android Auto mod asks for key frames itself (its picture recovery), so the two don't both ask."
     }
   ]
 }

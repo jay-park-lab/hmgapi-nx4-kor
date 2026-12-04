@@ -223,11 +223,11 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
   - 디코더 실패(종류 1 출력 없음, 2 시퀀스 헤더, 3 검은 화면)나 화면 시간 초과가 오면, 그 콜백이 온 `CarPlayService`에 `dipo.carplay.force_key_frame`(`forceKeyFrame()`)을 `Points.call`로 부릅니다. 종류 0은 라이브러리가 검은 화면 횟수를 되돌리는 알림이라 부르지 않고, 모르는 종류도 부르지 않습니다.
   - 마지막 요청 2초 안에는 다시 부르지 않습니다. 키 프레임은 커서, 느린 Wi-Fi에서 더 자주 요청하면 멈춤이 더 길어질 수 있습니다. 시간에 맞춰 주기적으로 요청하지는 않습니다(Wi-Fi에서 요청마다 데이터가 한꺼번에 늘어남. 출처에서도 기본 꺼짐).
   - 부르는 것은 콜백 스레드가 아니라 이 부분의 스레드(`nx4kor-cp-keyframe`)입니다. 콜백은 화면 스트림을 읽는 스레드일 수 있어 막지 않습니다. 이 스레드는 두 지점이 처음 불릴 때 띄웁니다(아무 일이 없는 주행에는 없음).
-  - 먼저 `forceKeyFrame()`이 이 차의 map에 있는지 찾고, 없으면 아무것도 걸지 않습니다(오류 한 줄).
+  - 먼저 세 지점(`forceKeyFrame()`과 두 콜백)이 이 차의 map에 있는지 모두 찾고, 하나라도 없으면 아무것도 걸지 않습니다(오류 한 줄). 한 지점만 걸린 채 "didn't start" 줄이 남지 않게 합니다(PR #144 리뷰 2).
   - `kor_tbt`와 상관없이 돕니다(그림이지 길안내가 아님). DiPO 부분(`KorTbt`, 앱 파트)에 넣지 않은 까닭은 DiPO의 클래스가 필요 없어서입니다(서비스는 콜백과 함께 옴). 설정 `cp_key_frame`(기본 켬)을 끄면 아무것도 하지 않습니다. HMG-API 앱에서 모드를 끄면 HMG-API가 훅을 건너뛰고, 이미 대기열에 있던 요청도 부르지 않습니다.
-- **공식 모드가 같은 일을 하게 되면:** 공식 무선 모드에 같은 일을 넣는 PR([Open-HMG/hmgapi-wireless-cp-aa#16](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/pull/16), 2026-12-04 열린 초안)이 합쳐져 그 판을 쓰면 두 모드가 한 번씩 요청하게 됩니다. 그때 HMG-API 앱에서 `cp_key_frame`을 끕니다. 두 훅은 모두 `observe`라 함께 켜지는 데는 문제가 없습니다.
+- **공식 모드가 같은 일을 하게 되면:** 공식 무선 모드에 같은 일을 넣는 PR([Open-HMG/hmgapi-wireless-cp-aa#16](https://github.com/Open-HMG/hmgapi-wireless-cp-aa/pull/16), 2026-12-04 열린 초안)이 합쳐져 그 판을 쓰면 두 모드가 한 번씩 요청하게 됩니다. 그때 HMG-API 앱에서 `cp_key_frame`을 끕니다. 두 훅은 모두 `observe`라 함께 켜지는 데는 문제가 없습니다. 그 판을 테스트 픽스처(`tests/fixtures/wireless-carplay-aa-*-hooks.json`)로 올리면 `tests/mod-test.sh`의 HMG-API 훅 계획 검사(DiPO 디코더 실패·화면 시간 초과는 이 모드만)가 깨져 알려 줍니다. 그때 `cp_key_frame`의 기본값을 끌지, 공식 모드가 같은 지점을 선언하면 이 모드가 스스로 비킬지 정합니다([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122)에 적어 둠, PR #144 리뷰 3).
 - **기록:** HMG-API 기록에 `[nx4-kor] CarPlay picture (NX4 KOR, #122): …`로 남습니다(진단 기록의 `logs/hmgapi-log.log`). 세 지점은 이 차에서 걸거나 불러 본 적이 없어(`docs/hook-map.md`), 두 지점이 불릴 때마다 한 줄씩 남겨 차에서 확인합니다.
-  - 시작(DiPO가 뜰 때 한 줄): `asks the iPhone for a key frame after a decoder failure or a screen timeout (2 s apart at most, none on a timer); a line for each call of the two, 100 lines a process`. 설정을 끄면 `off (setting cp_key_frame): …`, `forceKeyFrame()`이 없거나 훅이 거절되면 `asking for a key frame didn't start` 오류 줄입니다.
+  - 시작(DiPO가 뜰 때 한 줄): `asks the iPhone for a key frame after a decoder failure or a screen timeout (2 s apart at most, none on a timer); a line for each call of the two, 100 lines a process`. 설정을 끄면 `off (setting cp_key_frame): …`, 세 지점 중 하나가 map에 없거나 훅이 거절되면 `asking for a key frame didn't start` 오류 줄입니다.
   - 요청: `decode_failure(2, sequence header) called: key frame asked (the last 5300 ms ago), forceKeyFrame() returned …`, `screen_timeout called: key frame asked (the first in this process), …`. `forceKeyFrame()`이 던지면 `forceKeyFrame() threw <순정 예외>`입니다.
   - 2초 안: `screen_timeout called: inside the 2 s gap (asked 640 ms ago), not asked again`. 종류 0·모르는 종류: `decode_failure(0, reset) called: not a failure, nothing asked`.
   - 줄 끝에 그 프로세스의 횟수(실패·시간 초과·요청·2초 안·초기화)를 붙입니다. 프로세스마다 100줄까지이고, 그중 실패가 아닌 것(종류 0·모르는 종류)은 10줄까지입니다. 100줄 뒤에도 요청은 계속하고 줄만 남기지 않습니다(마지막 줄 끝에 `(100 lines: no more in this process)`).
@@ -580,7 +580,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   - `again #n threw`가 이어지거나 `giving up`이 남는지(그러면 다시 부르기로는 경합을 피하지 못한 것이라 DiPO 쪽 안을 따로 봄).
   - 정상 넘기기와 공식 다시 붙이기(`re-attach #n`)에는 이 모드의 줄이 남지 않는지.
 - **카플레이 그림이 멈출 때 키 프레임 요청으로 돌아오는지**([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122), 위 "[카플레이 그림 멈춤 복구](#카플레이-그림-멈춤-복구-hooks-122)"). 세 지점은 이 차에서 걸어 본 적이 없습니다. 재부팅 뒤 USB 진단의 `logs/hmgapi-log.log`에서 `CarPlay picture (NX4 KOR, #122)` 줄을 봅니다. 결과는 #122에 적습니다.
-  - DiPO가 뜰 때 시작 줄 `asks the iPhone for a key frame …`이 한 줄 있는지. 없고 `asking for a key frame didn't start` 오류 줄이 있으면 HMG-API가 훅을 거절했거나 `forceKeyFrame()`을 찾지 못한 것입니다(그 오류 줄의 까닭을 #122에 적음).
+  - DiPO가 뜰 때 시작 줄 `asks the iPhone for a key frame …`이 한 줄 있는지. 없고 `asking for a key frame didn't start` 오류 줄이 있으면 세 지점 중 하나를 찾지 못했거나 HMG-API가 훅을 거절한 것입니다(그 오류 줄의 까닭을 #122에 적음).
   - 무선 카플레이를 오래 쓰는 주행 뒤 `decode_failure(…) called`·`screen_timeout called` 줄이 있는지, 있다면 몇 번이고 어느 종류인지(줄 끝의 횟수). 하나도 없으면 그 주행에 멈춤이 없었거나 이 차의 라이브러리가 알리지 않는 것입니다.
   - `key frame asked …, forceKeyFrame() returned …`의 돌려준 값과, 그때 그림이 바로 돌아왔는지(그림이 멈췄던 시각을 적어 두고 줄의 시각과 견줌). `threw`이면 그 예외를 #122에 적습니다.
   - #122의 "카플레이 버튼을 누르면 검은 화면 뒤 메뉴로 돌아옴"이 다시 나면, 그 시각에 이 줄이 있는지(있으면 그림 쪽, 없고 세션이 끊긴 줄만 있으면 무선 다시 붙이기 쪽).
