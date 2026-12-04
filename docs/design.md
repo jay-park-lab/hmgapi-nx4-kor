@@ -504,6 +504,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
 ## 묶음과 라이선스 파일
 
 `scripts/build.sh`가 HMG-API의 `tools/mkmodpkg.sh`로 서명한 모드 zip과 USB 묶음을 만듭니다. 라이선스 파일도 함께 들어갑니다(남에게 묶음을 줄 때 필요).
+- `mkmodpkg.sh`는 `HMGAPI_SRC/out`의 고정 경로(`engine-host`, `packages/nx4-kor-<판>.zip`)에 씁니다. 같은 `HMGAPI_SRC`로 함께 도는 다른 빌드(손 빌드, 테스트)가 그 zip을 덮어 남의 묶음(테스트 키로 서명한 것 등)을 복사하지 않게, `build.sh`는 `mkmodpkg.sh`를 부르고 그 zip을 복사할 때까지 `HMGAPI_SRC/out/.nx4-kor-build.lock`을 잠급니다([#124](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/124)). 잠금에는 쥔 빌드의 pid와 명령줄을 적고, 그 pid의 지금 명령줄이 다르면(끝난 빌드) 치웁니다. `NX4_HMGAPI_LOCK_WAIT`초(기본 300) 안에 못 얻으면 어느 빌드가 쥐었는지 알리고 멈춥니다.
 - 모드와 USB 맨 위: `LICENSE`(AGPL-3.0), `NOTICE.md`(원저작권과 이 저장소의 변경)
 - busybox(BusyBox 1.36.1, Alpine 저장소에서 받아 `NOTICE.md`의 SHA-256과 맞을 때만. [`release.md`](release.md) "busybox")와 그 라이선스 안내(GPL-2.0, 대응 소스 위치): 모드의 `bin/busybox`·`bin/busybox-LICENSE.txt`, USB 맨 위 `BUSYBOX-LICENSE.txt`. 안내가 없으면 묶음을 만들지 않습니다.
 - HMG-API USB 묶음을 함께 넣으면 그 판과 소스 위치: USB 맨 위 `HMGAPI-SOURCE.txt`

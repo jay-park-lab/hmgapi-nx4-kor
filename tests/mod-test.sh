@@ -8,7 +8,7 @@
 #                                          ANDROID_HOME(.env.local에 적어도 됨)이 있으면 hooks.jar도 진짜로 만든다(#67).
 #                                          없으면 빌드 시험은 자리만 채운 hooks.jar로 본다
 # 끝에 영역별 걸린 시간과 ok 수(area, #124), 끝 줄 "모두 통과(ok N개)" 또는 "실패 N개(ok M개)". 같은 HMGAPI_SRC로 함께 도는
-# 다른 테스트와는 빌드 한 번씩 잠근다(hs_lock).
+# 다른 테스트·손 빌드와는 scripts/build.sh가 빌드 한 번씩 잠근다(build.sh "HMGAPI_SRC 잠금").
 # 가짜 도구: hmgapid, pm, am, getprop, settings, svc, sleep. 서비스 래퍼는 가짜 스크립트를 부르게 해서 넘기는 값을 보고,
 # preun.sh·status.sh(svc/lib.sh)는 진짜를 돌린다.
 B=$(cd "$(dirname "$0")/.." && pwd)
@@ -23,8 +23,8 @@ PKG=$B/mod
 # (그대로 두면 경로에 //가 생겨, 경로를 cd·pwd로 고쳐 쓰는 스크립트(qemu-dongle-test.sh)의 출력과 글자로 견주는 검사가 틀림)
 _td=${TMPDIR:-/tmp}; _td=${_td%/}
 T=$(mktemp -d "${_td:-/tmp}/nx4-kor-test.XXXXXX")
-# KEEP=1: 시험 폴더를 남긴다(실패 원인 보기). 끝날 때 HMGAPI_SRC 잠금(아래 hs_lock)을 쥐고 있으면 늘 푼다
-if [ -n "$KEEP" ]; then echo "시험 폴더: $T"; trap 'hs_unlock' EXIT; else trap 'hs_unlock; rm -rf $T' EXIT; fi
+# KEEP=1: 시험 폴더를 남긴다(실패 원인 보기)
+if [ -n "$KEEP" ]; then echo "시험 폴더: $T"; else trap 'rm -rf $T' EXIT; fi
 fails=0; oks=0; skips=0
 ok() { echo "ok   $1"; oks=$((oks+1)); }
 # bad는 1을 돌려준다: check "…" '…' || cat <출력> 의 cat이 실패할 때만 돈다(PR #74 리뷰 7. 전에는 늘 0이라 돌지 않았음)
@@ -42,26 +42,6 @@ area() {
   _ag=$1; _an=$2; _at=$_now; _ao=$oks; _af=$fails
   [ "$1" != end ] || _ag=
 }
-# HMGAPI_SRC 잠금(#124). scripts/build.sh가 부르는 HMG-API tools/mkmodpkg.sh는 $HMGAPI_SRC/out(engine-host의 클래스,
-# packages/nx4-kor-<판>.zip)의 고정 경로에 쓰므로, 같은 HMGAPI_SRC로 함께 도는 다른 테스트(다른 세션·리뷰어·워크트리)와
-# 서로 덮지 않게 빌드 한 번씩 잠근다. 잠금은 그 out/ 안의 폴더 하나(mkdir은 원자적)라 TMPDIR이 다른 세션끼리도 같은 것을 본다.
-# 쥔 테스트의 pid를 적어 두고, 그 프로세스가 없으면(죽은 테스트가 남긴 잠금) 치운다. 30분을 기다려도 안 풀리면 실패로 돌려준다
-_lk=; _lkheld=
-hs_lock() {
-  mkdir -p "$1/out" || return 1
-  _lk=$1/out/.nx4-kor-test.lock; _lkw=0
-  until mkdir "$_lk" 2>/dev/null; do
-    _lkp=$(cat "$_lk/pid" 2>/dev/null)
-    # pid가 비었으면 막 만든 참이라 기다린다. 치우기 직전에 다시 읽어, 그사이 다른 테스트가 새로 잡은 잠금은 지우지 않는다
-    if [ -n "$_lkp" ] && ! kill -0 "$_lkp" 2>/dev/null && [ "$(cat "$_lk/pid" 2>/dev/null)" = "$_lkp" ]; then rm -rf "$_lk"; continue; fi
-    [ $_lkw != 0 ] || echo "HMGAPI_SRC 잠금을 기다리는 중(다른 테스트 pid ${_lkp:-?}가 빌드 중): $_lk"
-    _lkw=$((_lkw+1))
-    [ $_lkw -lt 1800 ] || { echo "HMGAPI_SRC 잠금이 30분 동안 풀리지 않음: $_lk(쥔 pid ${_lkp:-?})"; return 1; }
-    sleep 1
-  done
-  echo $$ > "$_lk/pid"; _lkheld=1
-}
-hs_unlock() { [ -z "$_lkheld" ] || rm -rf "$_lk"; _lkheld=; }
 V=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' $PKG/mod.json | head -1)
 
 area static "a 구문 검사(mksh·ksh·dash)"
@@ -2770,6 +2750,12 @@ check "  셸 파일(git이 아는 것 모두, ${_shn}개)에 \$VAR 바로 뒤 �
 _pf=$(LC_ALL=C grep -nE '(^|[^A-Za-z0-9_])printf([^A-Za-z0-9_]|$)' $B/mod/bin/*.sh $B/mod/scripts/*.sh $B/mod/svc/*.sh $B/usb/troubleShooter < /dev/null | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#' | grep -vE '\$\{?(BB|_bb)\}? printf')
 check "  차에서 도는 셸 스크립트(mod/bin·scripts·svc, usb/troubleShooter)에 맨 printf가 없음(차의 셸에 없어 busybox printf만 씀, PR #129 리뷰 7)" \
   '[ -z "$_pf" ] && grep -q "\$BB printf" $B/mod/svc/lib.sh' || echo "$_pf"
+# PC에서 도는 스크립트(scripts/*.sh, 이 테스트가 맥에서 부르는 drivers/lib.sh)는 고정 /tmp 경로에 쓰지 않는다. 같은 PC에서 함께 도는
+# 다른 테스트·빌드와 서로 덮는다(#124, PR #140 리뷰 1: check_cflags의 /tmp/cflags.sets 때문에 함께 돈 테스트가 FAIL). 임시 파일은
+# mktemp나 변수로 둔다. 컨테이너(drivers/build-in-container.sh)와 QEMU 게스트(tests/qemu)는 저마다 떨어진 곳이라 뺀다. 주석 줄은 뺀다
+_tp=$(LC_ALL=C grep -nE '(^|[^A-Za-z0-9_.])/tmp/' $B/scripts/*.sh $B/drivers/lib.sh < /dev/null | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#')
+check "  PC에서 도는 스크립트(scripts/*.sh, drivers/lib.sh)에 고정 /tmp 경로가 없음(함께 도는 테스트·빌드끼리 덮음, PR #140 리뷰 1)" \
+  '[ -z "$_tp" ] && grep -q "^check_cflags()" $B/drivers/lib.sh && [ -f $B/scripts/build.sh ]' || echo "$_tp"
 # case의 [a-f] 같은 범위는 UTF-8 로캘에서 대문자까지 받으므로(맥 sh) VID:PID 확인은 글자를 늘어놓는다(#104)
 check "  QEMU 테스트의 VID:PID 확인은 로캘에 기대는 범위([0-9a-f]) 없이 글자를 늘어놓음" \
   '! grep -q "\[0-9a-f\]" $B/scripts/qemu-dongle-test.sh && grep -q "\[0123456789abcdef\]" $B/scripts/qemu-dongle-test.sh'
@@ -2909,12 +2895,78 @@ PY'
   fi
   area build "u3 scripts/build.sh"
   # 공식 무선 모드는 위 가짜 zip을 준다(받지 않음). 받는 길은 아래 NX4_WIRELESS_URL 테스트에서 본다
-  # scripts/build.sh는 늘 bld로 부른다: 빌드 한 번씩 HMGAPI_SRC 잠금(hs_lock, #124)을 쥐고 돈다. 잠금을 못 얻으면 빌드하지 않고 실패로 남긴다
+  # scripts/build.sh는 늘 bld로 부른다. 같은 HMGAPI_SRC를 쓰는 다른 빌드(함께 도는 테스트, 손 빌드)와는 build.sh가 잠근다
+  # (build.sh "HMGAPI_SRC 잠금", #124). 잠금을 NX4_HMGAPI_LOCK_WAIT초(기본 300) 안에 못 얻어 build.sh가 멈추면 그 잠금은 이 테스트
+  # 동안 풀리지 않는 것으로 보고, 남은 bld는 build.sh를 부르지 않고 같은 실패로 바로 남긴다(PR #140 리뷰 2: 빌드마다 다시 기다리지 않게)
+  _bldstuck=
   bld() {
-    hs_lock "$HS" || { echo "HMGAPI_SRC 잠금을 얻지 못해 빌드하지 않음" > $T/build.out; echo 1 > $T/build.rc; return; }
+    if [ -n "$_bldstuck" ]; then echo "$_bldstuck" > $T/build.out; echo 1 > $T/build.rc; return; fi
     (HMGAPI_SRC=$HS NX4_MOD_KEY=$T/test-mod.key NX4_APK=$T/test.apk NX4_HOOKS_JAR=$T/hooks.jar HMGAPI_USB_ZIP=$T/hmgapi-usb.zip NX4_WIRELESS_ZIP=$WZF "$@" sh $B/scripts/build.sh) > $T/build.out 2>&1; echo $? > $T/build.rc
-    hs_unlock
+    _bldstuck=$(grep "^HMGAPI_SRC 잠금: .*멈춥니다" $T/build.out)
   }
+  # HMGAPI_SRC 잠금(build.sh, PR #140 리뷰 2·3·4). 가짜 HMGAPI_SRC($FH)로 본다(진짜 HMGAPI_SRC의 잠금은 건드리지 않음). 가짜
+  # mkmodpkg.sh는 모드 폴더를 묶어 out/packages에 두고, 부를 때마다 begin·end 줄을 $FH/mk.log에 남긴다(FAKE_MK_SECS초 쉼,
+  # FAKE_MK_FAIL이면 묶음 없이 끝남)
+  FH=$T/fhs; FL=$FH/out/.nx4-kor-build.lock; mkdir -p $FH/tools
+  cat > $FH/tools/mkmodpkg.sh <<'E'
+#!/bin/sh
+H=$(cd "$(dirname "$0")/.." && pwd)
+echo "begin $$" >> $H/mk.log
+[ -z "$FAKE_MK_SECS" ] || sleep "$FAKE_MK_SECS"
+mkdir -p $H/out/packages; rm -f $H/out/packages/nx4-kor.zip
+[ -n "$FAKE_MK_FAIL" ] || (cd "$1" && zip -q -r $H/out/packages/nx4-kor.zip .)
+echo "end $$" >> $H/mk.log
+echo $H/out/packages/nx4-kor.zip
+E
+  fb() { bld env -u HMGAPI_USB_ZIP NX4_BUSYBOX=none HMGAPI_SRC=$FH OUT=$T/out-lk "$@"; }
+  mkn() { grep -c . $FH/mk.log 2>/dev/null || echo 0; }
+  fb
+  check "HMGAPI_SRC 잠금: 다른 빌드가 없으면 기다리지 않고 만들고, 끝나면 잠금($FL)을 남기지 않음" \
+    '[ "$(cat $T/build.rc)" = 0 ] && [ -f $T/out-lk/hmgapi-nx4-kor-$V.zip ] && [ "$(mkn)" = 2 ] && ! grep -q "HMGAPI_SRC 잠금" $T/build.out && [ ! -e $FL ]' || cat $T/build.out
+  fb FAKE_MK_FAIL=1
+  check "  만들다 실패해도 잠금을 남기지 않음(EXIT 트랩)" '[ "$(cat $T/build.rc)" != 0 ] && grep -q "모드 zip을 만들지 못했습니다" $T/build.out && [ ! -e $FL ]' || cat $T/build.out
+  # 살아 있는 빌드가 쥔 잠금(그 pid의 명령줄이 적힌 것과 같음. 여기서는 이 테스트 자신을 쥔 빌드로 적고 2초 뒤 풂): 풀릴 때까지 기다린 뒤 만든다
+  mkdir -p $FL; ps -ww -p $$ -o args= > $FL/args; echo $$ > $FL/pid
+  (sleep 2; rm -rf $FL) & _lkh=$!
+  fb; wait $_lkh
+  check "  살아 있는 다른 빌드가 쥐었으면 치우지 않고 풀릴 때까지 기다린 뒤(어느 빌드인지 알림) 만듦" \
+    '[ "$(cat $T/build.rc)" = 0 ] && grep -q "^HMGAPI_SRC 잠금: 같은 HMGAPI_SRC를 쓰는 다른 빌드(pid $$: .*mod-test.sh.*)가 끝나기를 기다립니다(최대 300초)" $T/build.out && ! grep -q "치움" $T/build.out && [ ! -e $FL ]' || cat $T/build.out
+  # 끝난 빌드가 남긴 잠금(그 pid가 없음): 기다리지 않고 치우고 만든다
+  sh -c : & _lkh=$!; wait $_lkh
+  mkdir -p $FL; echo "sh scripts/build.sh (끝난 빌드)" > $FL/args; echo $_lkh > $FL/pid
+  fb
+  check "  끝난 빌드(pid가 없음)가 남긴 잠금은 기다리지 않고 치우고 만듦" \
+    '[ "$(cat $T/build.rc)" = 0 ] && grep -q "^HMGAPI_SRC 잠금: 끝난 빌드(pid $_lkh)가 남긴 잠금을 치움" $T/build.out && ! grep -q "기다립니다" $T/build.out && [ ! -e $FL ]' || cat $T/build.out
+  # 다른 사용자의 살아 있는 프로세스(pid 1): kill -0은 권한 없음으로 실패하지만 ps -p는 보므로 치우지 않는다(리뷰 4). 끝나지 않으므로
+  # NX4_HMGAPI_LOCK_WAIT초 뒤 멈추고, 그 뒤의 bld는 다시 기다리지 않는다(리뷰 2)
+  mkdir -p $FL; ps -ww -p 1 -o args= > $FL/args; echo 1 > $FL/pid; _mk0=$(mkn)
+  fb NX4_HMGAPI_LOCK_WAIT=2
+  check "  다른 사용자의 살아 있는 빌드(pid 1)가 쥔 잠금은 치우지 않고, NX4_HMGAPI_LOCK_WAIT초 넘게 안 풀리면 만들지 않고 멈춤(그 잠금은 그대로)" \
+    '[ "$(cat $T/build.rc)" != 0 ] && grep -q "^HMGAPI_SRC 잠금: 다른 빌드(pid 1: .*)가 2초 넘게 끝나지 않아 멈춥니다" $T/build.out && ! grep -q "치움" $T/build.out && [ "$(cat $FL/pid)" = 1 ] && [ "$(mkn)" = "$_mk0" ] && [ -n "$_bldstuck" ]' || cat $T/build.out
+  _lks=$(date +%s); fb; _lke=$(( $(date +%s) - _lks ))
+  check "  그 뒤의 bld는 build.sh를 부르지 않고 같은 실패로 바로 남김(빌드마다 다시 기다리지 않음, PR #140 리뷰 2)" \
+    '[ "$(cat $T/build.rc)" != 0 ] && grep -q "2초 넘게 끝나지 않아 멈춥니다" $T/build.out && ! grep -q "기다립니다" $T/build.out && [ "$(mkn)" = "$_mk0" ] && [ $_lke -le 1 ]' || cat $T/build.out
+  _bldstuck=
+  # 적힌 pid의 지금 명령줄이 적힌 것과 다르면(그 빌드는 끝났고 pid를 다른 프로세스가 받음) 기다리지 않고 치운다
+  echo "sh scripts/build.sh (끝난 빌드)" > $FL/args
+  fb
+  check "  적힌 pid를 다른 프로세스가 받았으면(명령줄이 다름) 기다리지 않고 치우고 만듦" \
+    '[ "$(cat $T/build.rc)" = 0 ] && grep -q "^HMGAPI_SRC 잠금: 끝난 빌드(pid 1)가 남긴 잠금을 치움" $T/build.out && ! grep -q "기다립니다" $T/build.out && [ ! -e $FL ]' || cat $T/build.out
+  # pid가 아직 없는 잠금은 막 잡은 참으로 보고 치우지 않는다
+  mkdir -p $FL
+  fb NX4_HMGAPI_LOCK_WAIT=1
+  check "  pid를 아직 적지 않은 잠금(막 잡은 참)은 치우지 않고 기다림" \
+    '[ "$(cat $T/build.rc)" != 0 ] && grep -q "^HMGAPI_SRC 잠금: 다른 빌드(pid ?: ?)가 1초 넘게 끝나지 않아 멈춥니다" $T/build.out && [ -d $FL ]' || cat $T/build.out
+  rm -rf $FL; _bldstuck=
+  # 함께 돈 두 빌드: mkmodpkg.sh(2초)부터 zip 복사까지가 겹치지 않음(begin·end가 차례로)
+  : > $FH/mk.log
+  for _n in 1 2; do
+    (env NX4_MOD_KEY=$T/test-mod.key NX4_APK=$T/test.apk NX4_HOOKS_JAR=$T/hooks.jar NX4_WIRELESS_ZIP=$WZF NX4_BUSYBOX=none HMGAPI_SRC=$FH FAKE_MK_SECS=2 OUT=$T/out-lk$_n sh $B/scripts/build.sh > $T/lk$_n.out 2>&1; echo $? > $T/lk$_n.rc) &
+    eval "_lkp$_n=\$!"
+  done
+  wait $_lkp1 $_lkp2
+  check "  같은 HMGAPI_SRC로 함께 돈 두 빌드는 하나씩 만듦(mkmodpkg.sh가 겹치지 않음, 한쪽이 기다림)" \
+    '[ "$(cat $T/lk1.rc)$(cat $T/lk2.rc)" = 00 ] && [ "$(cut -d" " -f1 $FH/mk.log | tr "\n" " ")" = "begin end begin end " ] && cat $T/lk1.out $T/lk2.out | grep -q "^HMGAPI_SRC 잠금: 같은 HMGAPI_SRC를 쓰는 다른 빌드" && [ ! -e $FL ]' || { cat $FH/mk.log $T/lk1.out $T/lk2.out; }
   # hooks.jar를 받지 않았고 만들 수도 없으면(ANDROID_HOME 없음) 묶음을 만들지 않는다
   bld env -u NX4_HOOKS_JAR -u ANDROID_HOME NX4_BUSYBOX=$T/test-bb OUT=$T/out-nohooks
   check "빌드: hooks.jar를 만들지 못하면(ANDROID_HOME 없음) 묶음을 만들지 않음" \
