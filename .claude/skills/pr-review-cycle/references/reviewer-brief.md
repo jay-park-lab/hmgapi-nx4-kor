@@ -99,8 +99,10 @@ GitHub 작업은 `gh` 와 `gh api` 로 한다(github.com). 아래 `<R>` 은 `jay
    - 워크트리 안의 스크립트는 **절대 경로로** 부른다. 이 저장소의 PC 스크립트는 자기 위치(`dirname "$0"`)로
      저장소 루트를 찾으므로, 절대 경로로 부르면 `cd` 없이도 워크트리 기준으로 돈다. 워크트리에는 `.env.local` 이
      없으므로 지시문의 "개인 설정 파일" 을 `NX4_ENV_FILE` 로 가리킨다.
-     - 늘: `NX4_ENV_FILE=<개인 설정 파일> sh <W>/tests/mod-test.sh` ("모두 통과"인지, 빌드·HMG-API 엔진 시험이
-       돌았는지 "skip" 줄로 확인)
+     - 늘: `NX4_ENV_FILE=<개인 설정 파일> sh <W>/tests/mod-test.sh` (모든 영역. "모두 통과"인지, 빌드·HMG-API 엔진 시험이
+       돌았는지 "skip" 줄로 확인. 영역 인자를 주어 일부 영역만 돌린 결과로 대신하지 않는다)
+     - 테스트를 옮기거나 영역을 바꿨으면(`tests/mod/`·`tests/lib.sh`): `sh <W>/tests/mod-test.sh --each`(차례대로·거꾸로의 결과 줄이
+       같은지)
      - `app/` 를 바꿨으면: 임시 키 폴더(`mktemp -d`)로
        `NX4_ENV_FILE=<개인 설정 파일> NX4_APP_KEYS=<임시 키 폴더> sh <W>/scripts/build-app.sh`
    - PR 본문이나 답글이 주장하는 것(수치, "고쳤다", "실패를 잡는다")은 재현해 확인한다. 시험이 늘 통과하는
@@ -128,7 +130,11 @@ GitHub 작업은 `gh` 와 `gh api` 로 한다(github.com). 아래 `<R>` 은 `jay
    - 관리 앱(`app/`): Android API 19 에서 도는지(minSdk 19), 1920x720 화면, 앱과 root 가 주고받는 파일
      (`/data/local/tmp/nx4-kor-*.txt`, `reboot.req`)의 형식이 `mod/bin/status.sh`·`mod/svc/lib.sh` 와 맞는지
    - 사용자에게 보이는 한국어 문구: 정확하고, 차주가 무엇을 해야 하는지 알 수 있는지
-   - 시험: 바뀐 동작을 `tests/mod-test.sh`·`tests/ReportTest.java` 가 덮는지, 실패해야 할 때 실패하는지
+   - 시험: 바뀐 동작을 `tests/mod-test.sh`(영역 파일 `tests/mod/<영역>.sh`)·`tests/ReportTest.java` 가 덮는지, 실패해야 할 때
+     실패하는지
+   - 테스트 규칙(`docs/development.md` "테스트"): 새 테스트가 고친 코드의 영역 파일에 있는지("코드 경로와 영역" 표), 다른 영역에
+     기대지 않고 혼자 도는지(필요한 준비는 `tests/lib.sh` 의 만드는 함수로), 자기 `$T` 밖에 쓰거나 기계 전체의 프로세스를 보거나
+     인터넷을 쓰지 않는지, 이름이 하나뿐인지. 새 예외 표시(`# test-rule-ok:`)는 까닭이 맞는지
    - 문서: `README.md`, `docs/`, `NOTICE.md` 가 실제 동작과 맞는지
    - 저장소 규칙: `docs/git-flow.md`(base 브랜치, 판 번호는 `release/`·`hotfix/` 에서만), `CLAUDE.md`(코드에 PC 경로
      기본값을 두지 않고 `.env.local` 에서 읽음)
