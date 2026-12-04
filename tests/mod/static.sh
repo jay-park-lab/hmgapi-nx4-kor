@@ -288,7 +288,7 @@ check "  차에서 도는 셸 스크립트(mod/bin·scripts·svc, usb/troubleSho
 # PC에서 도는 스크립트(scripts/*.sh, 이 테스트가 맥에서 부르는 drivers/lib.sh)는 고정 /tmp 경로에 쓰지 않는다. 같은 PC에서 함께 도는
 # 다른 테스트·빌드와 서로 덮는다(#124, PR #140 리뷰 1: check_cflags의 /tmp/cflags.sets 때문에 함께 돈 테스트가 FAIL). 임시 파일은
 # mktemp나 변수로 둔다. 컨테이너(drivers/build-in-container.sh)와 QEMU 게스트(tests/qemu)는 저마다 떨어진 곳이라 뺀다. 주석 줄은 뺀다
-_tp=$(LC_ALL=C grep -nE '(^|[^A-Za-z0-9_.])/tmp/' $B/scripts/*.sh $B/drivers/lib.sh < /dev/null | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#')  # test-rule-ok: 고정 /tmp를 찾는 grep 식(쓰지 않음)
+_tp=$(LC_ALL=C grep -nE '(^|[^A-Za-z0-9_.])/tmp/' $B/scripts/*.sh $B/drivers/lib.sh < /dev/null | grep -vE '^[^:]*:[0-9]+:[[:space:]]*#')  # test-rule-ok: R4 고정 /tmp를 찾는 grep 식(쓰지 않음)
 check "  PC에서 도는 스크립트(scripts/*.sh, drivers/lib.sh)에 고정 /tmp 경로가 없음(함께 도는 테스트·빌드끼리 덮음, PR #140 리뷰 1)" \
   '[ -z "$_tp" ] && grep -q "^check_cflags()" $B/drivers/lib.sh && [ -f $B/scripts/build.sh ]' || echo "$_tp"
 # case의 [a-f] 같은 범위는 UTF-8 로캘에서 대문자까지 받으므로(맥 sh) VID:PID 확인은 글자를 늘어놓는다(#104)
@@ -302,21 +302,25 @@ check "  게스트 init: 차 HAL 인자 그대로 insmod(우리 패치의 기본
   'grep -q "^HAL_ARGS=\"iface_name=wlan0 firmware_path=/data/misc/wifi/fw_bcmdhd.bin nvram_path=/data/misc/wifi/bcmdhd.cal clm_path=/system/wifi/89359.clm_blob\"" $B/tests/qemu/nx4init && grep -q "^  load none rtw_country_code=$" $B/tests/qemu/nx4init && grep -q "^  load none2 rtw_country_code=$" $B/tests/qemu/nx4init && [ "$(grep -c "^  load hal$" $B/tests/qemu/nx4init)" = 2 ] && ! grep -q "rtw_country_code=KR" $B/tests/qemu/nx4init && grep -q "ap a149 a 149 \"\"" $B/tests/qemu/nx4init && grep -q "ap a149kr a 149 KR" $B/tests/qemu/nx4init && grep -q "ap a149none a 149 \"\"" $B/tests/qemu/nx4init && grep -q "ap a149nonekr a 149 KR" $B/tests/qemu/nx4init && grep -q "echo \"-- rmmod 결과(\$1): 종료 코드 \$rc, 경고" $B/tests/qemu/nx4init && grep -q "echo \"-- 채널 결과(\$1)" $B/tests/qemu/nx4init && grep -q "echo \"-- insmod 결과(" $B/tests/qemu/nx4init'
 part "v 테스트 규칙"
 # 테스트 규칙(docs/development.md "테스트", #124)의 정적 검사(tests/tools/test-rules.py). 어긴 곳마다 "R<규칙>	<파일>:<줄>	<내용>",
-# 끝에 "exceptions <수>"(# test-rule-ok: 표시가 붙은 줄 수). 규칙 번호는 문서의 규칙 번호(x는 까닭 없는 예외 표시)
+# 끝에 "exceptions <수>"(# test-rule-ok: 표시가 붙은 줄 수). 규칙 번호는 문서의 규칙 번호(x는 예외 표시의 잘못: 규칙·까닭이 없거나,
+# 적은 규칙을 그 줄이 어기지 않음)
 _tab=$(printf '\t')
 python3 -I $B/tests/tools/test-rules.py $B > $T/rules.out 2>&1; _rr=$?
 _rx=$(sed -n 's/^exceptions //p' $T/rules.out)
 rule_ok() { grep -q "^exceptions [0-9]" $T/rules.out && ! grep -q "^R$1$_tab" $T/rules.out; }
 check "테스트 규칙 2: 영역 목록(AREAS)·tests/mod/*.sh·docs/development.md 코드 경로와 영역 표가 같고, 영역 파일의 머리·끝이 꼴대로, tests/lib.sh의 이름을 바꾸지 않고, 입구·tests/lib.sh에 테스트가 없음" \
   'rule_ok 2' || cat $T/rules.out
-check "테스트 규칙 4: 영역 파일·tests/lib.sh가 고정 /tmp 경로에, 저장소(\$B) 아래에 쓰지 않음" 'rule_ok 4' || grep "^R4" $T/rules.out
+# 규칙 4의 저장소 아래 쓰기는 $B, 그리고 $B 아래를 담은 경로 변수(PKG 등)를 파일마다 모아 본다. status는 HK=$T/shook 아래에 쓰므로
+# (static의 HK=$B/hooks/…와 다른 변수), 변수를 모든 파일에서 한데 모으면 이 테스트가 실패한다
+check "테스트 규칙 4: 영역 파일·tests/lib.sh가 고정 /tmp 경로에, 저장소(\$B, 그리고 \$PKG 같은 그 아래 경로 변수) 아래에 쓰지 않음" 'rule_ok 4' || grep "^R4" $T/rules.out
 check "테스트 규칙 5: 영역 파일·tests/lib.sh가 기계 전체의 프로세스를 보지 않음(ps의 -A·ax, pkill·killall)" 'rule_ok 5' || grep "^R5" $T/rules.out
 check "테스트 규칙 6: scripts/build.sh는 build 영역의 bld로만 부름(HMGAPI_SRC에 쓰는 일은 build.sh의 잠금 안에서)" 'rule_ok 6' || grep "^R6" $T/rules.out
 check "테스트 규칙 8: 영역 파일·tests/lib.sh가 인터넷에서 받지 않음(curl·wget·원격 git clone)" 'rule_ok 8' || grep "^R8" $T/rules.out
 check "테스트 규칙 9: 테스트 이름에 실행마다 바뀌는 값(테스트 폴더 \$T, 그 아래 경로를 담은 변수, \$\$)이 없음" 'rule_ok 9' || grep "^R9" $T/rules.out
-# 예외 표시의 수: 새 예외는 이 수를 함께 고치고 PR에 까닭을 적는다(리뷰에서 보이게)
+# 예외 표시의 수: 새 예외는 이 수를 함께 고치고 PR에 까닭을 적는다(리뷰에서 보이게). 표시는 "# test-rule-ok: R<규칙> <까닭>"이고
+# 그 줄에서 적은 규칙만 건너뛴다(build.sh의 lkb R6, static·drivers의 /tmp 문구를 찾는 식 셋 R4)
 _rxn=4
-check "테스트 규칙 예외(# test-rule-ok:)는 ${_rxn}개이고 모두 까닭이 있음, 검사기 종료 코드가 어긴 곳 유무와 맞음" \
+check "테스트 규칙 예외(# test-rule-ok: R<규칙> <까닭>)는 ${_rxn}개이고 모두 규칙·까닭이 있고 그 줄이 적은 규칙을 어김, 검사기 종료 코드가 어긴 곳 유무와 맞음" \
   'rule_ok x && [ "$_rx" = "$_rxn" ] && { { [ $_rr = 0 ] && ! grep -q "^R" $T/rules.out; } || { [ $_rr = 1 ] && grep -q "^R" $T/rules.out; }; }' || cat $T/rules.out
 # 검사기 자기 테스트: 입구·tests/lib.sh·영역 파일·docs/development.md의 사본($T/rr)에 규칙마다 어김을 넣어 검사기가 모두 잡는지 본다.
 # 손대지 않은 사본의 결과는 저장소 검사와 같아야 한다(사본이 검사에 쓰는 파일을 다 담았는지). 어김은 fetch 영역 사본의 끝(area_end 앞)에
@@ -330,12 +334,16 @@ T=$T/other
 echo x > @TMP@nx4-x
 echo x > $B/x
 cp $T/a $B/mod/x
+echo x > $PKG/x
 ps -A | grep x
 pkill -f x
 sh $B/scripts/build.sh
 curl -fsSL https://example.invalid/x -o $T/x
 git clone https://example.invalid/y $T/y
 true  # test-rule-ok:
+true  # test-rule-ok: R4
+echo x > $B/z  # test-rule-ok: R5 다른 규칙을 적은 표시
+echo x > $B/w  # test-rule-ok: R4 이 규칙을 적은 표시
 check "rr name $T/y" true
 check "rr name $NH/y" true
 ok "rr name $$"
@@ -352,8 +360,11 @@ check "테스트 규칙 검사기: 손대지 않은 사본의 결과가 저장�
   '[ $_rr0 = $_rr ] && cmp -s $T/rules.out $T/rr0.out && [ $_rr1 = 1 ]' || diff $T/rules.out $T/rr0.out
 check "  규칙 2 어김을 모두 잡음: 목록에 없는 영역 파일·머리(area_begin 다른 이름)·둘째 줄, 표에서 빠진 영역, tests/lib.sh의 테스트, 영역 파일이 바꾼 T" \
   '[ "$(rrn 2 tests/mod/zz.sh)" = 3 ] && [ "$(rrn 2 docs/development.md)" = 1 ] && grep -q "^R2${_tab}docs/development.md:0${_tab}.*영역 fetch" $T/rr1.out && [ "$(rrn 2 tests/lib.sh)" = 1 ] && [ "$(rrn 2 tests/mod/fetch.sh)" = 1 ] && [ "$(rrn 2)" = 6 ]' || cat $T/rr1.out
-check "  규칙 4·5·6·8 어김을 모두 잡음: 고정 /tmp 경로·\$B 아래 쓰기(>·cp), ps의 -A·pkill, bld 밖 build.sh, curl·원격 git clone" \
-  '[ "$(rrn 4 tests/mod/fetch.sh)" = 3 ] && [ "$(rrn 5 tests/mod/fetch.sh)" = 2 ] && [ "$(rrn 6 tests/mod/fetch.sh)" = 1 ] && [ "$(rrn 8 tests/mod/fetch.sh)" = 2 ]' || cat $T/rr1.out
+# 규칙 4는 다섯: 고정 /tmp, > $B/x, cp … $B/mod/x, > $PKG/x(tests/lib.sh의 PKG=$B/mod), 다른 규칙(R5)을 적은 표시의 > $B/z.
+# R4를 적은 표시의 > $B/w는 세지 않는다
+check "  규칙 4·5·6·8 어김을 모두 잡음: 고정 /tmp 경로·\$B 아래 쓰기(>·cp)·\$B 아래를 담은 경로 변수(\$PKG) 아래 쓰기, ps의 -A·pkill, bld 밖 build.sh, curl·원격 git clone" \
+  '[ "$(rrn 4 tests/mod/fetch.sh)" = 5 ] && [ "$(rrn 5 tests/mod/fetch.sh)" = 2 ] && [ "$(rrn 6 tests/mod/fetch.sh)" = 1 ] && [ "$(rrn 8 tests/mod/fetch.sh)" = 2 ]' || cat $T/rr1.out
 check "  규칙 9 어김을 모두 잡음: 테스트 이름의 \$T, \$T 아래를 담은 다른 영역의 변수, \$\$" '[ "$(rrn 9 tests/mod/fetch.sh)" = 3 ]' || cat $T/rr1.out
-check "  까닭 없는 예외 표시(# test-rule-ok:)를 잡음" '[ "$(rrn x tests/mod/fetch.sh)" = 1 ]' || cat $T/rr1.out
+check "  예외 표시의 잘못을 모두 잡음(규칙이 없음·까닭이 없음·그 줄이 어기지 않는 규칙을 적음), 표시는 적은 규칙만 건너뜀" \
+  '[ "$(rrn x tests/mod/fetch.sh)" = 3 ] && grep -q "^Rx${_tab}tests/mod/fetch.sh:[0-9]*${_tab}쓰이지 않는 예외 표시(R5)" $T/rr1.out' || cat $T/rr1.out
 area_end

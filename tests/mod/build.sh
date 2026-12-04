@@ -90,7 +90,7 @@ E
   rm -rf $FL; _bldstuck=
   # 함께 돈 두 빌드: 첫째가 mkmodpkg.sh 안(begin 뒤, 문 파일을 기다림)에 있는 동안 둘째를 띄우고, 둘째가 "기다립니다"를 낸 뒤 문을 연다.
   # 그러면 두 빌드는 늘 잠금에서 만나고, mkmodpkg.sh부터 zip 복사까지가 겹치지 않아야 한다(begin·end가 차례로)
-  lkb() { _n=$1; shift; (env NX4_MOD_KEY=$T/test-mod.key NX4_APK=$T/test.apk NX4_HOOKS_JAR=$T/hooks.jar NX4_WIRELESS_ZIP=$WZF NX4_BUSYBOX=none HMGAPI_SRC=$FH OUT=$T/out-lk$_n "$@" sh $B/scripts/build.sh > $T/lk$_n.out 2>&1; echo $? > $T/lk$_n.rc) & }  # test-rule-ok: 잠금 테스트는 가짜 HMGAPI_SRC($FH)로 build.sh 둘을 함께 띄워야 해서 bld를 쓰지 않음
+  lkb() { _n=$1; shift; (env NX4_MOD_KEY=$T/test-mod.key NX4_APK=$T/test.apk NX4_HOOKS_JAR=$T/hooks.jar NX4_WIRELESS_ZIP=$WZF NX4_BUSYBOX=none HMGAPI_SRC=$FH OUT=$T/out-lk$_n "$@" sh $B/scripts/build.sh > $T/lk$_n.out 2>&1; echo $? > $T/lk$_n.rc) & }  # test-rule-ok: R6 잠금 테스트는 가짜 HMGAPI_SRC($FH)로 build.sh 둘을 함께 띄워야 해서 bld를 쓰지 않음
   : > $FH/mk.log; rm -f $T/lkgate
   lkb 1 FAKE_MK_GATE=$T/lkgate; _lkp1=$!
   waitln $FH/mk.log "^begin "

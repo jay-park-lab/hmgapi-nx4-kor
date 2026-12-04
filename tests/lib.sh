@@ -32,12 +32,16 @@ NMS_TEXT="NEMESIS가 깔린 차에는 NX4 KOR를 설치하지 않습니다. NEME
 DHDL="<4>[   18.039191] failed to power up DHD generic adapter, max retry reached**"
 
 # --- 결과 ---
-ok() { echo "ok   $1"; oks=$((oks+1)); }
+# 결과 줄은 화면에 내고, 입구가 NX4_TEST_RUN을 주었으면 그 영역의 결과 파일(<영역>.results)에도 적는다. 입구는 화면 출력이 아니라 이
+# 파일로 세고 견준다: 실패한 테스트 뒤 "|| cat <출력>"으로 내는 다른 출력(JVM 테스트의 ok·FAIL 줄 등)이 섞이지 않게(PR #142 리뷰 1).
+# 결과마다 파일에 한 줄 덧붙이기(셸 안 리디렉션, 프로세스 없음)라 비용은 없다시피 하다
+_lib_res() { echo "$1"; [ -z "$NX4_TEST_RUN" ] || echo "$1" >> "$NX4_TEST_RUN/$AREA.results"; }
+ok() { _lib_res "ok   $1"; oks=$((oks+1)); }
 # bad는 1을 돌려준다: check "…" '…' || cat <출력> 의 cat이 실패할 때만 돈다(PR #74 리뷰 7. 전에는 늘 0이라 돌지 않았음)
-bad() { echo "FAIL $1"; fails=$((fails+1)); return 1; }
+bad() { _lib_res "FAIL $1"; fails=$((fails+1)); return 1; }
 check() { if eval "$2"; then ok "$1"; else bad "$1"; fi; }
 # 건너뛴 테스트: 까닭과 함께 "skip <무엇>(<까닭>)". 끝 줄에 수를 낸다
-skip() { echo "skip $1"; skips=$((skips+1)); }
+skip() { _lib_res "skip $1"; skips=$((skips+1)); }
 # 구간별 걸린 시간과 ok·FAIL 수(#124). part <이름>: 앞 구간을 닫고 새 구간을 연다(area_end가 마지막을 닫음). 입구가 모아
 # 끝에 구간마다 한 줄과 영역별 합을 낸다. 구간마다 date 한 번이라 비용은 없다시피 하다
 part() {
@@ -56,11 +60,12 @@ area_begin() {
   fails=0; oks=0; skips=0; _lib_aT0=$(date +%s); _lib_pn=; : > $T/parts
   fake_bin
 }
-# area_end: 마지막 구간을 닫고 영역의 한 줄을 낸다. FAIL이 있으면 종료 코드 1. 입구가 준 NX4_TEST_RUN 폴더에 구간 시간을 남긴다
-# (입구는 이것이 없으면 영역이 끝까지 돌지 않은 것으로 본다). 영역 파일을 직접 돌리면 구간 시간을 화면에 낸다
+# area_end: 마지막 구간을 닫고 영역의 한 줄을 낸다. FAIL이 있으면 종료 코드 1. 입구가 준 NX4_TEST_RUN 폴더에 구간 시간(<영역>.parts)과
+# 영역의 셈(<영역>.count: ok FAIL skip 수)을 남긴다(입구는 셈이 없으면 영역이 끝까지 돌지 않은 것으로 보고, 셈이 결과 파일의 줄 수와
+# 다르면 실패로 봄: 서브셸 안의 결과처럼 영역이 세지 못한 것). 영역 파일을 직접 돌리면 구간 시간을 화면에 낸다
 area_end() {
   part ""
-  if [ -n "$NX4_TEST_RUN" ]; then cp $T/parts "$NX4_TEST_RUN/$AREA.parts"
+  if [ -n "$NX4_TEST_RUN" ]; then cp $T/parts "$NX4_TEST_RUN/$AREA.parts"; echo "$oks $fails $skips" > "$NX4_TEST_RUN/$AREA.count"
   else awk -F'\t' '{ printf "  %4d초  ok %3d%s  %s\n", $1, $2, ($3 > 0 ? "  FAIL " $3 : ""), $5 }' $T/parts
   fi
   echo "영역 $AREA 끝: ok ${oks}개, FAIL ${fails}개, skip ${skips}개, $(( $(date +%s) - _lib_aT0 ))초"

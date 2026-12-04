@@ -28,7 +28,9 @@ case "$1" in
 esac
 SEL=
 for a in "$@"; do
-  case " $AREAS " in *" $a "*) SEL="$SEL $a" ;; *) echo "모르는 영역: $a" >&2; usage ;; esac
+  case " $AREAS " in *" $a "*) ;; *) echo "모르는 영역: $a" >&2; usage ;; esac
+  # 같은 영역을 두 번 주면 한 번만 돈다(두 번 돌면 결과 줄이 겹쳐 "같은 이름"으로 실패함, PR #142 리뷰 3)
+  case " $SEL " in *" $a "*) ;; *) SEL="$SEL $a" ;; esac
 done
 [ -n "$SEL" ] || SEL=$AREAS
 
@@ -38,15 +40,18 @@ if [ -n "$KEEP" ]; then echo "실행 기록 폴더: $RUN"; else trap 'rm -rf $RU
 _t0=$(date +%s)
 
 # runall <기록 폴더> <영역>...: 영역을 차례로 하나씩 돌린다. 화면에는 영역의 출력을 그대로 내고, 기록 폴더에 영역마다
-# <영역>.log(출력)·<영역>.rc(종료 코드)·<영역>.parts(구간 시간, area_end가 남김)를 둔다
+# <영역>.log(출력)·<영역>.rc(종료 코드), 영역이 남기는 <영역>.results(결과 줄, tests/lib.sh의 ok·bad·skip)·<영역>.parts(구간 시간)·
+# <영역>.count(영역의 셈, area_end)를 둔다
 runall() {
   _rd=$1; shift; mkdir -p $_rd
   for a in "$@"; do
     { NX4_TEST_RUN=$_rd sh $B/tests/mod/$a.sh 2>&1; echo $? > $_rd/$a.rc; } | tee $_rd/$a.log
   done
 }
-# 결과 줄(ok·FAIL·skip)만 모아 정렬한다
-results() { for a in $2; do grep -E '^(ok|FAIL|skip) ' $1/$a.log; done | LC_ALL=C sort; }
+# 결과 줄(ok·FAIL·skip)을 모아 정렬한다. 화면 출력이 아니라 영역의 결과 파일에서 읽는다(실패 뒤 덤프한 출력이 섞이지 않게)
+results() { for a in $2; do cat $1/$a.results 2>/dev/null; done | LC_ALL=C sort; }
+# rcount <기록 폴더> <영역> <ok|FAIL|skip>: 그 영역의 결과 파일에서 그 결과의 줄 수. 결과 파일이 없으면(첫 결과 전에 멈춘 영역) 0
+rcount() { if [ -f $1/$2.results ]; then grep -c "^$3 " $1/$2.results; else echo 0; fi; }
 
 runall $RUN/1 $SEL
 if [ -n "$EACH" ]; then
@@ -55,13 +60,15 @@ if [ -n "$EACH" ]; then
   runall $RUN/2 $_rev
 fi
 
-# 영역이 끝까지 돌지 않았으면(area_end에 닿지 않음: 구간 시간이 없음) 결과 줄과 상관없이 실패로 센다. FAIL 없이 종료 코드가 0이
-# 아닌 것도 같다(영역 파일의 셸 오류 등)
+# 영역이 끝까지 돌지 않았으면(area_end에 닿지 않음: 영역의 셈이 없음) 결과 줄과 상관없이 실패로 센다. FAIL 없이 종료 코드가 0이
+# 아닌 것(영역 파일의 셸 오류 등), 영역의 셈과 결과 파일의 줄 수가 다른 것(서브셸 안의 결과 등 영역이 세지 못한 결과)도 같다
 broken=0
 for a in $SEL; do
   _rc=$(cat $RUN/1/$a.rc 2>/dev/null)
-  if [ ! -f $RUN/1/$a.parts ]; then echo "영역 실패: $a 가 끝까지 돌지 않았습니다(종료 코드 ${_rc:-?})"; broken=$((broken + 1))
-  elif [ "$_rc" != 0 ] && ! grep -q '^FAIL ' $RUN/1/$a.log; then echo "영역 실패: $a 가 FAIL 줄 없이 종료 코드 ${_rc}로 끝났습니다"; broken=$((broken + 1))
+  _cnt="$(rcount $RUN/1 $a ok) $(rcount $RUN/1 $a FAIL) $(rcount $RUN/1 $a skip)"
+  if [ ! -f $RUN/1/$a.count ]; then echo "영역 실패: $a 가 끝까지 돌지 않았습니다(종료 코드 ${_rc:-?})"; broken=$((broken + 1))
+  elif [ "$_rc" != 0 ] && [ "$(rcount $RUN/1 $a FAIL)" = 0 ]; then echo "영역 실패: $a 가 FAIL 줄 없이 종료 코드 ${_rc}로 끝났습니다"; broken=$((broken + 1))
+  elif [ "$(cat $RUN/1/$a.count)" != "$_cnt" ]; then echo "영역 실패: $a 의 결과 줄 수(ok·FAIL·skip $_cnt)가 영역의 셈($(cat $RUN/1/$a.count))과 다릅니다"; broken=$((broken + 1))
   fi
 done
 # 테스트 이름은 모든 영역을 통틀어 하나뿐이어야 한다(나누기 전후 대조·실패 찾기의 열쇠, docs/development.md "테스트" 규칙 9)
@@ -83,10 +90,10 @@ echo "영역별 합(긴 차례):"
 awk -F'\t' '{ t[$4] += $1; o[$4] += $2 } END { for (g in t) printf "  %4d초  ok %3d  %s\n", t[g], o[g], g }' $RUN/parts | sort -rn
 echo "전체 $(( $(date +%s) - _t0 ))초"
 echo
-# 끝 줄: "모두 통과(ok N개)" 또는 "실패 N개(ok M개)". skip이 있으면 그 수도. --each면 첫 번(차례대로)의 수
+# 끝 줄: "모두 통과(ok N개)" 또는 "실패 N개(ok M개)". skip이 있으면 그 수도. --each면 첫 번(차례대로)의 수. 영역의 결과 파일로 센다
 oks=0; fails=0; skips=0
 for a in $SEL; do
-  oks=$((oks + $(grep -c '^ok ' $RUN/1/$a.log))); fails=$((fails + $(grep -c '^FAIL ' $RUN/1/$a.log))); skips=$((skips + $(grep -c '^skip ' $RUN/1/$a.log)))
+  oks=$((oks + $(rcount $RUN/1 $a ok))); fails=$((fails + $(rcount $RUN/1 $a FAIL))); skips=$((skips + $(rcount $RUN/1 $a skip)))
 done
 fails=$((fails + broken))
 _sum="ok ${oks}개"; [ $skips = 0 ] || _sum="$_sum, skip ${skips}개"

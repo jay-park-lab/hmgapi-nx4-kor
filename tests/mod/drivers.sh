@@ -132,7 +132,7 @@ check "drivers/lib.sh kernel_exports: EXPORT_SYMBOL·EXPORT_SYMBOL_GPL(빈칸 �
 check "drivers/lib.sh check_ksyms: 부르는 것이 모두 내보내는 것이면 통과(개수), 하나라도 없으면 그 이름을 보이고 실패" \
   '[ "$(cat $KX/ok.rc)" = 0 ] && grep -q "부르는 것 5개가 모두 커널이 내보내는 것" $KX/ok.out && [ "$(cat $KX/bad.rc)" != 0 ] && grep -q "커널이 내보내지 않는 심볼을 부릅니다.*strscpy" $KX/bad.out' || cat $KX/ok.out $KX/bad.out
 check "drivers: 빌드는 드라이버마다 nm -u로 커널 심볼을 확인하고, 내보내는 이름 목록은 준비한 트리마다 한 번 만듦. README·차 확인에 Unknown symbol" \
-  '! grep -q "\$K.stamp -nt \$K.exports" $B/drivers/build-in-container.sh && grep -q "check_ksyms /tmp/undef.txt \$K.exports" $B/drivers/build-in-container.sh && grep -q "\$TC/bin/arm-eabi-nm -u \$D/\$MNAME.ko" $B/drivers/build-in-container.sh && grep -q "kernel_exports \$K > \$K.exports.tmp" $B/drivers/build-in-container.sh && grep -q "\*\*커널 심볼 확인\*\*" $B/drivers/README.md && grep -q "dmesg에 \`Unknown symbol\`이 없는지" $B/drivers/README.md'  # test-rule-ok: 컨테이너 스크립트에 적힌 /tmp 문구를 찾는 grep 문자열(PC에 쓰지 않음)
+  '! grep -q "\$K.stamp -nt \$K.exports" $B/drivers/build-in-container.sh && grep -q "check_ksyms /tmp/undef.txt \$K.exports" $B/drivers/build-in-container.sh && grep -q "\$TC/bin/arm-eabi-nm -u \$D/\$MNAME.ko" $B/drivers/build-in-container.sh && grep -q "kernel_exports \$K > \$K.exports.tmp" $B/drivers/build-in-container.sh && grep -q "\*\*커널 심볼 확인\*\*" $B/drivers/README.md && grep -q "dmesg에 \`Unknown symbol\`이 없는지" $B/drivers/README.md'  # test-rule-ok: R4 컨테이너 스크립트에 적힌 /tmp 문구를 찾는 grep 문자열(PC에 쓰지 않음)
 # .env.local의 NX4_DRV_DOCKER_CONTEXT: build-driver.sh가 이 빌드의 docker 명령에만 DOCKER_CONTEXT로 준다(명령 앞 값이 앞섬).
 # 가짜 docker는 받은 DOCKER_CONTEXT를 적고 docker info에서 실패해, 스크립트가 그 앞에서 멈춘다
 DX=$T/dx; mkdir -p $DX/bin
@@ -317,7 +317,7 @@ check "  게스트 init: AP 판정은 끝까지 hostapd가 살아 있고 마지�
 # dnsmasq로 돌린다: IP 받은 기기 수, 기록에는 종류와 IP 모양일 때만 IP(숫자로 시작하는 MAC이 IP 자리에 남지 않음), hostapd 줄의 MAC은
 # 가림, dnsmasq 자신의 시작 줄은 보임(PR #103 리뷰 1~3), dhcp를 주지 않은 AP(matrix)에는 DHCP 줄이 없음
 mkdir -p $QX/fk $QX/gt
-sed -n '/^ap_ok() {/,/^}/p; /^nomac() /p; /^dhcp_on() {/,/^}/p; /^ap() {/,/^}/p' $B/tests/qemu/nx4init | sed "s#/tmp/#$QX/gt/#g" > $QX/apdhcp.sh  # test-rule-ok: QEMU 게스트의 /tmp를 ${QX}로 바꾸는 sed 식(PC에 쓰지 않음)
+sed -n '/^ap_ok() {/,/^}/p; /^nomac() /p; /^dhcp_on() {/,/^}/p; /^ap() {/,/^}/p' $B/tests/qemu/nx4init | sed "s#/tmp/#$QX/gt/#g" > $QX/apdhcp.sh  # test-rule-ok: R4 QEMU 게스트의 /tmp를 ${QX}로 바꾸는 sed 식(PC에 쓰지 않음)
 for c in ip pkill pidof; do printf '#!/bin/sh\nexit 0\n' > $QX/fk/$c; done
 # 가짜 hostapd: 폰이 붙은 줄(MAC 포함)을 표준 출력에. 콘솔로 낼 때 가려져야 함(PR #103 리뷰 2)
 printf '#!/bin/sh\necho "wlan0: AP-STA-CONNECTED 02:1a:2b:3c:4d:5e"\n' > $QX/fk/hostapd

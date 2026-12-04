@@ -38,8 +38,8 @@ PC 테스트(`sh tests/mod-test.sh`)를 만들고 고칠 때 지키는 규칙입
 
 | 파일 | 하는 일 |
 |---|---|
-| `tests/mod-test.sh` | 입구. 영역 목록 `AREAS`의 영역을 하나씩 따로 프로세스로 돌리고 결과 줄·종료 코드·구간 시간을 모아 끝 줄을 냅니다. `sh tests/mod-test.sh <영역>...`(고른 영역만), `--list`(영역과 하는 일), `--each`(차례대로 한 번, 거꾸로 한 번 돌려 결과 줄을 견줌) |
-| `tests/lib.sh` | 공통. 결과 함수(`ok`·`bad`·`check`·`skip`), 영역 시작·구간·끝(`area_begin`·`part`·`area_end`), 가짜 도구(`fake_bin`), 영역에 필요한 것을 그 영역 안에 만드는 함수(`mkstick`·`mkwireless`·`mkpkg`·`mkstatus`·`mkengine`·`mkpc`·`mkapk`). 테스트는 두지 않습니다 |
+| `tests/mod-test.sh` | 입구. 영역 목록 `AREAS`의 영역을 하나씩 따로 프로세스로 돌리고 결과 줄·종료 코드·구간 시간을 모아 끝 줄을 냅니다. 결과 줄은 화면 출력이 아니라 영역이 남긴 결과 파일에서 셉니다(실패 뒤 덤프한 출력의 `ok`·`FAIL` 줄이 섞이지 않게). `sh tests/mod-test.sh <영역>...`(고른 영역만, 같은 영역을 두 번 주어도 한 번), `--list`(영역과 하는 일), `--each`(차례대로 한 번, 거꾸로 한 번 돌려 결과 줄을 견줌) |
+| `tests/lib.sh` | 공통. 결과 함수(`ok`·`bad`·`check`·`skip`: 화면과, 입구가 돌리면 영역의 결과 파일에 한 줄씩), 영역 시작·구간·끝(`area_begin`·`part`·`area_end`), 가짜 도구(`fake_bin`), 영역에 필요한 것을 그 영역 안에 만드는 함수(`mkstick`·`mkwireless`·`mkpkg`·`mkstatus`·`mkengine`·`mkpc`·`mkapk`). 테스트는 두지 않습니다 |
 | `tests/mod/<영역>.sh` | 영역 파일. 그 영역의 테스트만 둡니다 |
 | `tests/tools/test-rules.py` | 아래 규칙의 정적 검사(`static` 영역이 부름) |
 
@@ -67,9 +67,9 @@ area_end
 | 영역 | 코드 경로 | 걸리는 시간·필요한 것 |
 |---|---|---|
 | `static` | `mod/mod.json`, `hooks/src/`(소스 검사), `tests/tools/`의 작은 JVM 테스트(`TbtGate`·`TrapBar`·`BeltLog`·`RearBelt`·`Iap2Handover`), `app/`의 `Report`(`ReportTest`), 저장소의 셸 파일 전체(구문, 맨 `printf`, 고정 `/tmp`, `$VAR` 뒤 한글), 이 테스트 규칙(`tests/`) | 몇 초, `javac` 없으면 JVM 테스트는 skip |
-| `install` | `usb/troubleShooter`, `mod/svc/launch.sh`, `mod/bin/uninstall.sh` | 1분 안 |
+| `install` | `usb/troubleShooter`, `mod/svc/launch.sh`, `mod/svc/env.sh`, `mod/bin/uninstall.sh` | 1분 안 |
 | `diag` | `mod/svc/diag.sh` | 1분 안 |
-| `status` | `mod/scripts/preun.sh`, `mod/bin/status.sh`, `mod/svc/lib.sh`, `mod/svc/nochip.sh`, `app/`의 `StatusActivity`가 읽는 판정 | 1분 남짓 |
+| `status` | `mod/scripts/preun.sh`, `mod/bin/status.sh`, `mod/svc/lib.sh`, `mod/svc/nochip.sh`, `mod/svc/req.sh`, `app/`의 `StatusActivity`가 읽는 판정 | 1분 남짓 |
 | `dongle` | `mod/svc/dongle.sh`, `preun.sh`의 동글 부분 | 1분 남짓 |
 | `fetch` | `scripts/fetch-busybox.sh`, `scripts/fetch-wireless.sh` | 몇 초 |
 | `drivers` | `drivers/`, `scripts/driver-source.sh`, `scripts/build-driver.sh`, `scripts/qemu-dongle-test.sh`, `tests/qemu/`, `.github/workflows/drivers.yml`, `release.yml`의 커널 뼈대 사본 확인 | 1분 안 |
@@ -118,14 +118,14 @@ area_end
 
 - **정적 검사**(`static` 영역의 구간 "v 테스트 규칙", `tests/tools/test-rules.py`): 고치는 중에도 몇 초면 끝납니다.
   - 규칙 2: `AREAS`·`tests/mod/*.sh`·위 표의 영역이 같은지, 영역 파일의 머리(`B`, `tests/lib.sh`, `area_begin <자기 이름>`, `--list`가 읽는 둘째 줄)와 끝(`area_end`), `tests/lib.sh`의 이름을 영역 파일이 바꾸지 않는지, 입구와 `tests/lib.sh`에 테스트가 없는지
-  - 규칙 4: 고정 `/tmp/`, `$B` 아래로 쓰기(`> $B/`, `cp`·`mv`·`touch`·`mkdir`·`rm`·`sed -i` … `$B/`)
+  - 규칙 4: 고정 `/tmp/`, `$B` 아래로 쓰기(`> $B/`, `cp`·`mv`·`touch`·`mkdir`·`rm`·`sed -i` … `$B/`). `$B` 아래를 담은 경로 변수(`tests/lib.sh`의 `PKG=$B/mod` 등) 아래로 쓰기도 같습니다. 그런 변수는 `tests/lib.sh`와 그 영역 파일의 대입을 따라 모읍니다(파일마다: 다른 영역의 같은 이름 변수는 `$T` 아래일 수 있음)
   - 규칙 5: `ps -A`·`ps ax`·`pkill`·`killall`
   - 규칙 6: `bld` 밖의 `scripts/build.sh` 호출
   - 규칙 8: `curl`·`wget`, 원격 `git clone`
   - 규칙 9: 테스트 이름(`check`·`ok`·`bad`·`skip`의 첫 인자) 속의 `$T`, `$T`에서 시작하는 경로를 담은 변수(`R=$T/root`처럼 대입을 따라 모음), `$$`
-  - 예외는 그 줄 끝에 `# test-rule-ok: <까닭>`을 달 때만 받습니다. 까닭이 없으면 실패하고, 예외 수는 테스트 이름에 나옵니다(늘리면 그 테스트의 수도 고쳐야 해서 리뷰에서 보임).
+  - 예외는 그 줄 끝에 `# test-rule-ok: R<규칙> <까닭>`(예: `# test-rule-ok: R6 잠금 테스트는 …`, 둘이면 `R4,R6`)을 달 때만 받고, 그 줄에서 적은 규칙만 건너뜁니다(다른 규칙은 그대로 봄). 규칙이나 까닭이 없는 표시, 적은 규칙을 그 줄이 어기지 않는 표시(고친 뒤 남은 표시 등)는 실패합니다. 예외 수는 테스트 이름에 나옵니다(늘리면 그 테스트의 수도 고쳐야 해서 리뷰에서 보임).
   - 검사기가 어김을 잡는지는 같은 구간이 스스로 봅니다. 저장소 사본에 규칙마다 어김을 넣어 검사기가 모두 잡는지, 손대지 않은 사본은 통과하는지 봅니다.
-- **입구**: 영역이 `area_end`에 닿지 않고 끝났거나(셸 오류 등) FAIL 줄 없이 종료 코드가 0이 아니면 실패로 셉니다. 같은 이름의 결과 줄이 둘 이상이면 실패입니다(규칙 9).
+- **입구**: 영역이 `area_end`에 닿지 않고 끝났거나(셸 오류 등) FAIL 줄 없이 종료 코드가 0이 아니면 실패로 셉니다. 영역이 센 수(`area_end`가 남김)와 결과 파일의 줄 수가 다르면(서브셸 안에서 부른 결과 함수처럼 영역이 세지 못한 결과) 실패입니다. 같은 이름의 결과 줄이 둘 이상이면 실패입니다(규칙 9).
 - **차례**: `sh tests/mod-test.sh --each`가 차례대로 한 번, 거꾸로 한 번 돌려 결과 줄이 같은지 견줍니다(규칙 3, 이름이 실행마다 바뀌어도 여기서 드러남). 영역을 나누거나 옮기는 PR에서는 영역마다 혼자 돌린 결과 줄의 합이 전체 실행과 같은지도 봅니다.
 - **리뷰**: 리뷰어 지시문 "판단"에 새 테스트가 맞는 영역에 있는지, 이 규칙을 지키는지, 깨뜨렸을 때 실패하는지를 보는 항목이 있습니다.
 - 병렬 실행기와 실행 중 검사(영역 앞뒤 체크아웃 비교, 남은 프로세스, `NX4_TEST_ORDER=shuffle`)는 [#124](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/124)의 다음 PR에서 더합니다.
