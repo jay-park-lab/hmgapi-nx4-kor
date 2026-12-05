@@ -143,8 +143,9 @@ for f in files:
         if not inhere and LIBVAR.search(l):
             hit(2, p, n, ok, 'tests/lib.sh가 쓰는 이름(T, AREA, oks·fails·skips, _lib_…)을 바꿈')
 
-# 2. 입구와 tests/lib.sh에는 테스트를 두지 않는다(결과 함수를 부르지 않음. lib의 정의 줄은 됨)
-CALL = re.compile(r'(^|[;&|({]\s*|\b(then|else|do)\s+)(check|ok|bad|skip)\s')
+# 2. 입구와 tests/lib.sh에는 테스트를 두지 않는다(결과 함수를 부르지 않음. lib의 정의 줄은 됨). 줄 처음은 들여쓰기도 받는다
+# (if·for 안의 check: 빈칸 없는 ^만 받아 들여쓴 줄을 보지 못했다, PR #144 리뷰가 찾음)
+CALL = re.compile(r'(^\s*|[;&|({]\s*|\b(then|else|do)\s+)(check|ok|bad|skip)\s')
 for p in (runner, lib):
     for n, l, _, ok in code_lines(p):
         if re.match(r'^\s*(check|ok|bad|skip)\(\)', l):
@@ -193,14 +194,20 @@ for p in [lib] + [os.path.join(moddir, f + '.sh') for f in files]:
 # 9. 테스트 이름은 실행마다 같아야 한다(--each·나누기 전후 대조의 열쇠): 이름에 테스트 폴더($T)나 그 아래 경로를 담은 변수, $$를 넣지
 # 않는다. 그런 변수는 T에서 시작해 대입을 따라가며 모은다(tests/lib.sh와 모든 영역 파일)
 pathvars = derived({'T'}, [lib] + [os.path.join(moddir, f + '.sh') for f in files])
-NAME = re.compile(r'(?:^|[;&|({]\s*|\b(?:then|else|do)\s+)(?:check|ok|bad|skip)\s+"((?:[^"\\]|\\.)*)"')
+NAME = re.compile(r'(?:^\s*|[;&|({]\s*|\b(?:then|else|do)\s+)(?:check|ok|bad|skip)\s+"((?:[^"\\]|\\.)*)"')
 NVAR = re.compile(r'(?<!\\)\$(\$|\{?([A-Za-z_]\w*))')
+# 개수만 내는 명령 치환($(grep -c …), $(… | wc -l))은 이름에 수만 넣으므로 그 안의 변수는 보지 않는다(static의
+# "TbtGate … $(grep -c '^ok ' $T/gate.out)개"처럼 하위 테스트의 ok 수). 다른 치환($(cat $T/…) 등)은 그대로 본다
+SUBST = re.compile(r'\$\(((?:[^()]|\([^()]*\))*)\)')
+COUNT = re.compile(r'^\s*grep\s+(?:-\w+\s+)*-\w*c\w*\s|\|\s*wc\s+-l\s*$')
+def name_vars(name):
+    return NVAR.finditer(SUBST.sub(lambda m: '' if COUNT.search(m.group(1)) else m.group(0), name))
 for p in [os.path.join(moddir, f + '.sh') for f in files]:
     for n, l, inhere, ok in code_lines(p):
         if inhere:
             continue
         for m in NAME.finditer(l):
-            for v in NVAR.finditer(m.group(1)):
+            for v in name_vars(m.group(1)):
                 if v.group(1) == '$' or v.group(2) in pathvars:
                     hit(9, p, n, ok, '테스트 이름에 실행마다 바뀌는 값($' + (v.group(2) or '$') + ')이 들어감: 이름은 실행마다 같아야 한다')
 

@@ -51,11 +51,13 @@ part() {
 }
 # area_begin <영역>: 그 영역의 테스트 폴더 ${T}를 TMPDIR 아래에 만들고(#124: 고정 /tmp가 아닌 그 사용자·세션의 임시 폴더, 영역마다 따로라
 # 영역끼리 파일을 함께 쓰지 않음) 가짜 도구를 둔다. 맥의 TMPDIR은 /로 끝나므로 떼어 낸다(그대로 두면 경로에 //가 생겨, 경로를
-# cd·pwd로 고쳐 쓰는 스크립트(qemu-dongle-test.sh)의 출력과 글자로 견주는 검사가 틀림). KEEP=1: 테스트 폴더를 남긴다(실패 원인 보기)
+# cd·pwd로 고쳐 쓰는 스크립트(qemu-dongle-test.sh)의 출력과 글자로 견주는 검사가 틀림). KEEP=1: 테스트 폴더를 남긴다(실패 원인 보기).
+# 폴더 이름에 영역 이름을 넣지 않는다: 출력·목록에 섞인 경로가 "watch"·"nochip" 같은 낱말 찾기에 걸리지 않게(PR 3, donglewatch의
+# ls 검사가 경로의 donglewatch에 걸려 실패함)
 area_begin() {
   AREA=$1
   _lib_td=${TMPDIR:-/tmp}; _lib_td=${_lib_td%/}
-  T=$(mktemp -d "${_lib_td:-/tmp}/nx4-kor-test-$AREA.XXXXXX")
+  T=$(mktemp -d "${_lib_td:-/tmp}/nx4-kor-test.XXXXXX")
   if [ -n "$KEEP" ]; then echo "테스트 폴더($AREA): $T"; else trap 'rm -rf $T' EXIT; fi
   fails=0; oks=0; skips=0; _lib_aT0=$(date +%s); _lib_pn=; : > $T/parts
   fake_bin
@@ -377,9 +379,95 @@ streset() {
 }
 # 지금 Wi-Fi AP가 없는 차(hostapd·wlan0 없음)
 noap() { : > $T/ps.out; rm -rf $T/sysnet/wlan0; }
-# usbdev <폴더> <이름> <vendor> <product>: 가짜 /sys/bus/usb/devices의 장치 하나
-usbdev() { mkdir -p $1/$2; echo $3 > $1/$2/idVendor; echo $4 > $1/$2/idProduct; }
+# usbdev <폴더> <이름> <vendor> <product> [devnum]: 가짜 /sys/bus/usb/devices의 장치 하나. 옆 숨은 폴더(.new-<이름>, 서비스의
+# $USBDEV/* 글롭에 걸리지 않음)에 다 만든 뒤 mv로 한 번에 놓는다(sysfs처럼 장치와 그 파일이 함께 보임). 서비스가 도는 중에 뒤에서
+# 꽂을 때 반쯤 만든 장치(devnum 없음)를 읽지 않게(규칙 7). 이미 있으면 옛 것도 한 번에 뺀 뒤(usbgone) 바꿔 놓는다(PR #147 리뷰 14:
+# rm -rf는 반쯤 지운 장치를 남김). devnum 없이 부르면 번호 없는 장치를 놓는다
+# (빠지는 순간의 장치를 일부러 만들 때, dgnonum)
+usbdev() {
+  rm -rf $1/.new-$2; mkdir -p $1/.new-$2; echo $3 > $1/.new-$2/idVendor; echo $4 > $1/.new-$2/idProduct
+  [ -z "$5" ] || echo $5 > $1/.new-$2/devnum
+  usbgone $1 $2; mv $1/.new-$2 $1/$2
+}
+# usbgone <폴더> <이름>: 그 장치를 한 번에 뺀다(mv로 숨긴 뒤 지움). rm -rf는 파일을 하나씩 지워 devnum만 없는 장치가 한동안
+# 남는다. 한 번에 빼도 서비스가 장치의 파일을 하나씩 읽는 사이에 빠지면 devnum만 못 읽는 일은 남는다(차의 sysfs도 같음). 그것은
+# 서비스 쪽에서 막는다(svc/dongle.sh 5의 기다림, #149). 테스트 쪽은 그 순간을 늘리지 않을 뿐이다
+usbgone() { rm -rf $1/.gone-$2; mv $1/$2 $1/.gone-$2 2>/dev/null; rm -rf $1/.gone-$2; }
 
+# --- 동글(dongle·donglestock·donglewatch·donglenow): mkpkg·mkstatus 뒤에 부른다 ---
+# svc/dongle.sh를 가짜 /sys·/proc·mountinfo로 돌린다. ${DA}는 이 모드가 차에 놓인 자리(묶음 사본 ${TP}를 dgreset이 복사)
+mkdongle() {
+# 가짜 mount·umount: 받은 명령을 $T/mcalls에 적고, 가짜 mountinfo($MOUNTINFO)에 줄을 더하거나 뺀다. mountinfo의 4번째 칸은
+# 원본 파일 시스템 안의 경로처럼 앞의 ${FAKEDATA}를 뗀다(차: /data의 /hmgapi/mods/nx4-kor/drivers/<드라이버>/bcmdhd.ko)
+cat > $T/bin/mount <<E
+#!/bin/sh
+echo "mount \$*" >> $T/mcalls
+[ -n "\$MOUNT_FAIL" ] && exit 1
+[ "\$1" = -o ] && [ "\$2" = bind ] || exit 1
+echo "99 20 179:13 \${3#\$FAKEDATA} \$4 rw,relatime shared:20 - ext4 /dev/block/data rw" >> "\$MOUNTINFO"
+E
+cat > $T/bin/umount <<E
+#!/bin/sh
+echo "umount \$*" >> $T/mcalls
+[ -n "\$UMOUNT_FAIL" ] && exit 1
+awk -v p="\$1" '\$5 == p { last = NR } { l[NR] = \$0 } END { for (i = 1; i <= NR; i++) if (i != last) print l[i] }' "\$MOUNTINFO" > "\$MOUNTINFO.t"
+mv "\$MOUNTINFO.t" "\$MOUNTINFO"
+E
+# 가짜 AP 도구(hooks.jar ApTool 자리): 받은 인자를 적고 Android처럼 두 줄을 낸다
+# APTOOL_UP: 껐다 켜기가 HAL에 우리 드라이버를 올려 AP가 뜬 것처럼 wlan0(올라옴)과 hostapd를 만든다
+cat > $T/bin/fakeaptool <<E
+#!/bin/sh
+echo "aptool \$*" >> $T/mcalls
+[ -n "\$APTOOL_FAIL" ] && { echo "projection AP didn't come on (state 14)"; exit 1; }
+[ -n "\$APTOOL_UP" ] && { mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags; echo "1234 root 0:00 hostapd x.conf" > $T/ps.out; }
+echo "projection AP on"
+echo "(it was 13)"
+E
+# 가짜 rmmod: 받은 명령과 그때의 initstate를 적고, 가짜 /proc/modules($PROCMOD)에서 그 줄을 뺀다(RMMOD_FAIL이면 실패)
+cat > $T/bin/rmmod <<E
+#!/bin/sh
+echo "rmmod \$* \$(cat \$SYSMOD/\$1/initstate 2>/dev/null)" >> $T/mcalls
+[ -n "\$RMMOD_FAIL" ] && exit 1
+grep -v "^\$1 " "\$PROCMOD" > "\$PROCMOD.t"; mv "\$PROCMOD.t" "\$PROCMOD"
+E
+chmod +x $T/bin/mount $T/bin/umount $T/bin/fakeaptool $T/bin/rmmod
+DM=$T/dm; DA=$DM/data/hmgapi/mods/nx4-kor
+}
+dgreset() {
+  rm -rf $DM $T/dusb $T/dnet $T/dh $T/dsysmod $T/dslot $T/ddongle $T/mcalls $T/ps.out $T/dprocnet $T/dsdio $T/ddgres $T/dw $T/dproc $T/dnochip
+  mkdir -p $DM/data/hmgapi/mods $T/dnet $T/dh/state $T/dh/wifi $T/dsysmod $T/dslot $T/dprocnet $T/dsdio
+  echo "$DHDL" > $T/ddmesg   # 칩 없는 차: 순정 bcmdhd가 이번 부팅에 칩 켜기를 포기함
+  cp -R $TP $DA
+  for d in rtl88x2bu rtl8831bu; do mkdir -p $DA/drivers/$d; echo "fake $d" > $DA/drivers/$d/bcmdhd.ko; chmod 600 $DA/drivers/$d/bcmdhd.ko; done
+  printf '0bda:b812 rtl88x2bu\n2357:012d rtl88x2bu\n0bda:b831 rtl8831bu\n0bda:b851 rtl8831bu\n' > $DA/drivers/usb-ids.txt
+  echo stock > $T/dslot/bcmdhd.ko
+  printf '%s\n' "20 1 179:12 / /system ro,relatime shared:20 - ext4 /dev/block/system ro" "21 1 179:13 / /data rw shared:21 - ext4 /dev/block/data rw" > $T/dmountinfo
+  usbdev $T/dusb 1-1 1d74 3104; usbdev $T/dusb 4-1 0bda b831; echo 2 > $T/dusb/4-1/devnum   # 순정 LG 모뎀, 사용자 동글
+  echo "projection wireless-carplay-aa" > $T/dh/state/wifi.txt
+  : > $T/dmodules; : > $T/mcalls; : > $T/ps.out
+  echo "3.00 1.00" > $T/duptime
+}
+dgrun() {
+  (env PATH=$P0 BB=$T/bin/bb NX4_APP=$DA NX4_ROOT=$T/droot W=$T/dw BOOT_ID=$T/bootid UPTIME=$T/duptime WIFI_SEEN=$T/dseen SDIO=$T/dsdio NX4_DMESG=$T/ddmesg \
+     SYSNET=$T/dnet HMGDATA=$T/dh USBDEV=$T/dusb KO_SLOT=$T/dslot/bcmdhd.ko MOUNTINFO=$T/dmountinfo FAKEDATA=$DM/data PROCMOD=$T/dmodules \
+     SYSMOD=$T/dsysmod PROCNET=$T/dprocnet DONGLE=$T/ddongle DGRES=$T/ddgres NOCHIP=$T/dnochip NX4_APTOOL=$T/bin/fakeaptool NX4_DONGLE_POLL=0.1 NX4_DONGLE_SPOLL=0.1 \
+     NX4_DONGLE_FTRIES=100 NX4_DONGLE_STRIES=200 NX4_DONGLE_LIVE=3 NX4_DONGLE_WLAN=1 NX4_DONGLE_AP=1 NX4_DONGLE_WATCH=0 \
+     "$@" sh $DA/svc/dongle.sh) > $T/dg.out 2>&1; echo $? > $T/dg.rc
+}
+# dgours: HAL이 이 자리의 우리 드라이버를 올린 것처럼 /sys/module/bcmdhd/parameters/rtw_country_code를 만든다(lib.sh ours_loaded)
+dgours() { mkdir -p $T/dsysmod/bcmdhd/parameters; : > $T/dsysmod/bcmdhd/parameters/rtw_country_code; }
+# dgcycle: 서비스가 동글을 건 뒤(기록이 생긴 뒤, 최대 10초) HAL이 우리 드라이버를 올리고(dgours), 포트 전원을 껐다 켠 것처럼 동글이
+# 떨어졌다(0.3초) 장치 번호 3으로 다시 붙고, 그 뒤 wlan0이 생김($1: flags, 기본 0x1003 올라옴). 우리 것이 올라 있어야 다시 붙은
+# 동글에 wlan0이 생기므로 서비스는 wlan0을 기다린다. 기록을 기다리는 것은 바쁜 PC에서 서비스가 늦게 시작해 이미 바뀐 장치 번호를
+# 처음 값으로 읽지 않게 하려는 것(PR #99 리뷰 중 그렇게 멈춤)
+dgcycle() { ( _w=0; until [ -s $T/ddongle ] || [ $_w -ge 200 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; dgours; /bin/sleep 0.2; usbgone $T/dusb 4-1; /bin/sleep 0.3; usbdev $T/dusb 4-1 0bda b831 3; mkdir -p $T/dnet/wlan0; echo ${1:-0x1003} > $T/dnet/wlan0/flags ) & }
+# dgnonum <새 번호>: dgcycle과 같되, 떨어질 때 장치 번호(devnum)만 없는 동글이 0.6초 보인다(빠지는 순간에 서비스가 devnum만 못 읽은
+# 것과 같음, #149). 서비스는 0.1초마다 보므로 그 동글을 여러 번 읽고, 바로 뒤 다시 찾기도 번호 없이 읽는다. 다시 붙음으로 보지 않고
+# 새 번호가 보일 때까지 기다려야 다시 붙음 줄이 "장치 번호 <처음> → <새 번호>"가 된다(고치기 전에는 번호가 빈 줄). 0.6초는 결과를
+# 정하지 않는다: 서비스가 그 동안을 못 보고 지나가도 다시 붙음 줄은 같다(규칙 7). 서비스가 동글을 건 뒤에(기록이 생긴 뒤, 최대
+# 20초: donglewatch에서는 지켜보기가 동글을 보고 --auto가 걸기까지 기다림) 한다
+dgnonum() { ( _w=0; until [ -s $T/ddongle ] || [ $_w -ge 400 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; dgours; /bin/sleep 0.2; usbdev $T/dusb 4-1 0bda b831; /bin/sleep 0.6; usbdev $T/dusb 4-1 0bda b831 $1; mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags ) & }
+mounted() { awk -v p=$T/dslot/bcmdhd.ko '$5 == p { r = $4 } END { print r }' $T/dmountinfo; }
 # --- 받기(fetch·build) ---
 sha256() { python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
 # 가짜 Alpine 패키지(gzip tar): $1 파일, $2 그 안의 busybox 이름
