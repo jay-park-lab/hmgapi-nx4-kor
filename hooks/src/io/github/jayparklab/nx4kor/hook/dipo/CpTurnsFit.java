@@ -43,6 +43,11 @@ package io.github.jayparklab.nx4kor.hook.dipo;
 //   From 157 degrees, where fallbackIcon picks the U-turn icon for type 0, it is the U-turn picture as for type 4.
 //   Type 0 without an angle, start (11, 18), destinations and ferries keep the icon. KP 2.4.11 still leaves this type 0 alone
 //   (only type 0 at a roundabout, junction 1, is its 12 o'clock exit there).
+// Modified by NX4 KOR, 2026-12-04 (#90): lanes() also reads lanes that come as bytes (item type 11, LaneBytes), as
+//   the stock iAP2 server hands them over once Iap2Lanes lets LaneGuidanceInformation (0x5204) through its library; the
+//   LaneGuidanceIndex then comes as 2 bytes. A lane whose bytes don't read drops that message (one line a process).
+//   laneValues: a route angle whose direction none of the lane's arrows has is an arrow of the lane too, on the route, in
+//   front.
 // Modified by Korea Projection (StopDragon/HMG-API, branch korea-build), 2026-11-07:
 //   - an icon for every maneuver (angle bands, then the type alone, then the blank icon 8);
 //     turn() no longer stops before the distance, HUD and trip when the exact table has none
@@ -496,7 +501,20 @@ final class CpTurnsFit implements CpTbt {
         }
     }
 
-    /** LaneGuidance (the build's applyLanes): up to 8 lanes as the cluster's 0xF1 frame */
+    /**
+     * NX4 KOR (#90): the bytes of the first lane message were logged in this connection (kor_tbt_log), and a lane
+     * whose bytes didn't read was logged in this process
+     */
+    boolean bytesLineLogged;
+    static boolean unreadLogged;
+    /** NX4 KOR (#90): the lane bytes laneFrame couldn't read, for lanes()' line */
+    byte[] unreadLane;
+
+    /**
+     * LaneGuidance (the build's applyLanes): up to 8 lanes as the cluster's 0xF1 frame. NX4 KOR (#90): the lanes also come
+     * as bytes (item type 11, LaneBytes) once the iAP2 server's Iap2Lanes lets the message through; a lane whose bytes
+     * don't read drops that message (nothing sent: the cluster keeps what it shows), one line per process says so.
+     */
     public void lanes(Iap2NotiMsg msg, LaneSession session) {
         Iap2NotiMsg.Iap2ObjGroup g = msg == null ? null : msg.getItemGroup();
         if (g == null) {
@@ -505,39 +523,17 @@ final class CpTurnsFit implements CpTbt {
         }
         int itemCount = g.getItemCnt();
         if (session != null && itemCount == 0) session.emptyGroup();
-        int[] status = new int[8], a = new int[8], b = new int[8], c = new int[8];
-        int n = 0;
-        Iap2NotiMsg.Iap2ObjGroup[] lanes = null;
-        int index = -1;
-        for (int k = 0; k < itemCount; k++) {
-            Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
-            if (it == null) continue;
-            if (it.getItemParamType() == 13 && it.getItemId() == 2) lanes = it.getItemGroupArray();
-            // item 1: 이 차로 안내의 번호(LaneGuidanceIndex, 순정 DiPO onLaneGuidanceInformation과 같음)
-            if (it.getItemId() == 1 && (it.getItemParamType() == 1 || it.getItemParamType() == 5) && it.getItemObjCount() > 0) {
-                int[] v = it.getItemIntArray();
-                if (v != null && v.length > 0) index = v[0];
+        int[] at = { -1 };
+        byte[] f = laneFrame(g, itemCount, session, at);
+        if (f == null) {
+            if (!unreadLogged) {
+                unreadLogged = true;
+                KorTbt.log("CarPlay lane 122: a lane's bytes didn't read (" + (unreadLane == null ? "no" : String.valueOf(unreadLane.length)) + " bytes "
+                        + LaneBytes.toHex(unreadLane, 64) + "): that message isn't shown (once a process)");
             }
+            return;
         }
-        if (lanes != null) {
-            for (int k = 0; k < lanes.length && n < 8; k++) {
-                int[] one = laneOne(lanes[k]);
-                status[n] = one[0];
-                a[n] = one[1];
-                b[n] = one[2];
-                c[n] = one[3];
-                n++;
-            }
-        }
-        byte[] f = new byte[81];
-        f[0] = (byte) 0xF1;
-        f[1] = (byte) n;
-        for (int k = 0; k < n; k++) {
-            f[k + 3] = (byte) status[k];
-            f[k * 3 + 19] = (byte) a[k];
-            f[k * 3 + 20] = (byte) b[k];
-            f[k * 3 + 21] = (byte) c[k];
-        }
+        int index = at[0], n = f[1];
         if (index >= 0) laneCounts.put(index, n);
         cluster.laneInfo(f);
         if (session != null && itemCount > 0) session.output(index, n);
@@ -554,6 +550,102 @@ final class CpTurnsFit implements CpTbt {
                 // 남기지 않는다
             }
         }
+    }
+
+    /**
+     * The 0xF1 frame of a lane message (up to 8 lanes), its LaneGuidanceIndex in at[0] (-1 none); null when a lane's
+     * bytes don't read (NX4 KOR #90: that lane in unreadLane, the message isn't used)
+     */
+    byte[] laneFrame(Iap2NotiMsg.Iap2ObjGroup g, int itemCount, LaneSession session, int[] at) {
+        int[] status = new int[8], a = new int[8], b = new int[8], c = new int[8];
+        int n = 0;
+        Iap2NotiMsg.Iap2ObjGroup[] lanes = null;
+        java.util.List<byte[]> byteLanes = null;
+        int index = -1;
+        for (int k = 0; k < itemCount; k++) {
+            Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
+            if (it == null) continue;
+            if (it.getItemParamType() == 13 && it.getItemId() == 2) lanes = it.getItemGroupArray();
+            else if (it.getItemParamType() == LaneBytes.ITEM_TYPE && it.getItemId() == 2) {
+                if (byteLanes == null) byteLanes = new java.util.ArrayList<byte[]>();
+                byteLanes.add(it.getItemByteArray());
+            }
+            // item 1: 이 차로 안내의 번호(LaneGuidanceIndex, 순정 DiPO onLaneGuidanceInformation과 같음). 바이트로 오면 2바이트(#90)
+            if (it.getItemId() == 1 && (it.getItemParamType() == 1 || it.getItemParamType() == 5) && it.getItemObjCount() > 0) {
+                int[] v = it.getItemIntArray();
+                if (v != null && v.length > 0) index = v[0];
+            } else if (it.getItemId() == 1 && it.getItemParamType() == LaneBytes.ITEM_TYPE) {
+                int v = LaneBytes.guidanceIndex(it.getItemByteArray());
+                if (v >= 0) index = v;
+            }
+        }
+        if (lanes != null) {
+            for (int k = 0; k < lanes.length && n < 8; k++) {
+                int[] one = laneOne(lanes[k]);
+                status[n] = one[0];
+                a[n] = one[1];
+                b[n] = one[2];
+                c[n] = one[3];
+                n++;
+            }
+        }
+        if (byteLanes != null) {
+            if (debug && !bytesLineLogged) {
+                bytesLineLogged = true;
+                diag("CarPlay diag: lane 122 bytes" + itemsLine(g, itemCount));
+            }
+            for (int k = 0; k < byteLanes.size() && n < 8; k++) {
+                LaneBytes l = LaneBytes.of(byteLanes.get(k));
+                if (l == null) {
+                    if (session != null) session.byteLanes(false);
+                    unreadLane = byteLanes.get(k);
+                    return null;
+                }
+                int[] one = laneValues(l.state, l.arrows, l.routes);
+                status[n] = one[0];
+                a[n] = one[1];
+                b[n] = one[2];
+                c[n] = one[3];
+                n++;
+            }
+            if (session != null) session.byteLanes(true);
+        }
+        byte[] f = new byte[81];
+        f[0] = (byte) 0xF1;
+        f[1] = (byte) n;
+        for (int k = 0; k < n; k++) {
+            f[k + 3] = (byte) status[k];
+            f[k * 3 + 19] = (byte) a[k];
+            f[k * 3 + 20] = (byte) b[k];
+            f[k * 3 + 21] = (byte) c[k];
+        }
+        at[0] = index;
+        return f;
+    }
+
+    /** NX4 KOR (#90): at most this many bytes of one item in the lane bytes line (a lane is about 17 to 35) */
+    static final int LINE_ITEM_BYTES = 48;
+
+    /**
+     * NX4 KOR (#90): a lane message whose lanes came as bytes, as the kor_tbt_log line shows it: " items=<count>",
+     * then each item as " <id>/<type>/<size>" with "=<hex>" of its first LINE_ITEM_BYTES bytes, except item 3 (the lane
+     * description, a text: only its size)
+     */
+    static String itemsLine(Iap2NotiMsg.Iap2ObjGroup g, int itemCount) {
+        StringBuilder s = new StringBuilder(" items=").append(itemCount);
+        for (int k = 0; k < itemCount; k++) {
+            Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
+            if (it == null) continue;
+            byte[] x = it.getItemByteArray();
+            s.append(' ').append(it.getItemId()).append('/').append(it.getItemParamType()).append('/');
+            if (x == null) {
+                s.append('-');
+                continue;
+            }
+            s.append(x.length);
+            if (it.getItemId() != 3) s.append('=').append(LaneBytes.toHex(x, LINE_ITEM_BYTES));
+        }
+        return s.toString();
     }
 
     /** 진단 줄 하나(debug일 때만 부른다). 프로세스당 DIAG_LOGS_MAX 줄까지 */
@@ -598,7 +690,8 @@ final class CpTurnsFit implements CpTbt {
 
     /**
      * Ported from HMG-Seogaemo (https://github.com/seogaemo/hmg-seogaemo, AGPL-3.0, commit 26eeb97,
-     * CpTurns.java.src laneValues), unchanged.
+     * CpTurns.java.src laneValues). NX4 KOR (#90, 2026-12-04): a route (highlight) angle whose direction none of the
+     * lane's arrows has is an arrow of the lane too, on the route, put in front; any other input gives what it gave before.
      * One lane as {status byte, up to 3 arrow image ids}. The status byte holds 2 bits per arrow
      * slot, slot 0 lowest: 00 not drawn, 01 normal (white), 10 recommended (blue), 11 inactive
      * (grey), car-verified by HMG-Seogaemo; the arrows are drawn overlaid, so a lane with several
@@ -629,6 +722,31 @@ final class CpTurnsFit implements CpTbt {
                 while (i < n && cls[i] != c) i++;
                 if (i == n) cls[n++] = c;
                 if (highlights != null) for (int h : highlights) if (h == a) hit[i] = anyHit = true;
+            }
+        }
+        if (highlights != null) {
+            // NX4 KOR (#90): 경로 각도의 방향이 이 차로 화살표의 방향 중에 없으면, 폰이 그 방향을 경로로만 알린 것으로 본다(다른
+            // 260902 차의 기록에서 TMAP·카카오내비의 직진이 이랬다. 이 차에서는 확인 전). 그 방향도 이 차로의 화살표이고 경로 위다.
+            // 3칸에 넣을 때 밀려나지 않게 앞에 둔다. 경로 방향이 화살표 중에 이미 있으면 아무것도 바뀌지 않는다
+            int taken = 0;   // bit c: direction class c is already an arrow of this lane
+            for (int i = 0; i < n; i++) taken |= 1 << cls[i];
+            int[] front = new int[8];
+            int nf = 0;
+            for (int h : highlights) {
+                if (h < -180 || h > 180) continue;
+                int c = laneIcon(h);
+                if ((taken & 1 << c) != 0) continue;
+                taken |= 1 << c;
+                front[nf++] = c;
+            }
+            if (nf > 0) {
+                // classes are 1..8, each in cls or front once, so n + nf <= 8: the arrows move back, the new ones go in front
+                System.arraycopy(cls, 0, cls, nf, n);
+                System.arraycopy(hit, 0, hit, nf, n);
+                System.arraycopy(front, 0, cls, 0, nf);
+                java.util.Arrays.fill(hit, 0, nf, true);
+                n += nf;
+                anyHit = true;
             }
         }
         if (n == 0) {
@@ -788,6 +906,7 @@ final class CpTurnsFit implements CpTbt {
     /** the iAP2 session ended (DiPO e/u.disconnected) */
     public void disconnected() {
         unknownForget();
+        bytesLineLogged = false;
         reset();
         recentSources.clear();
         clearTurn();

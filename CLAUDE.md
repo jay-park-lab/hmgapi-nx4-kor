@@ -21,7 +21,7 @@
 | `README.md` | 설치·상태 확인·삭제 안내, 저장소 구성, 만들기와 시험 |
 | `docs/design.md` | 2.1.0 구조, 모드 구성, 관리 앱(판정 차례·재부팅 요청), 설치기, 다른 패키지·모드와 함께 쓸 때, 차에서 확인할 것 |
 | `docs/flow.md` | 2.1.0 처리 흐름 그림(mermaid): 누가 무엇을 하나, USB 설치·업데이트, 재부팅 뒤 무선 연결, 관리 앱, 지우기. `design.md`의 요약 |
-| `docs/hook-map.md` | NX4 훅 맵(393점): 종류별 수, 훅을 걸 수 있는 것(메서드·생성자만, AIDL 인터페이스 메서드는 안 됨), 같은 메서드에서 `change`·`observe`의 before가 `replace`보다 먼저 돎(after는 거꾸로), `replace` 겹침은 선언으로 판정(공식 모드 `replace`는 순정 내비, 이 모드 `change`는 DiPO), 공식 무선 모드 41곳과 이 모드 13곳, 메서드·생성자 211곳 중 직접 훅 대상 81곳(공개 소스·실차 기록 근거 링크)·추가 확인 76곳·걸 수 없음 54곳 |
+| `docs/hook-map.md` | NX4 훅 맵(393점): 종류별 수, 훅을 걸 수 있는 것(메서드·생성자만, AIDL 인터페이스 메서드는 안 됨), 같은 메서드에서 `change`·`observe`의 before가 `replace`보다 먼저 돎(after는 거꾸로), `replace` 겹침은 선언으로 판정(공식 모드 `replace`는 순정 내비, 이 모드 `change`는 DiPO), 공식 무선 모드 41곳과 이 모드 15곳, 메서드·생성자 211곳 중 직접 훅 대상 81곳(공개 소스·실차 기록 근거 링크)·추가 확인 76곳·걸 수 없음 54곳 |
 | `docs/troubleshooting.md` | 차에서 설치하다 문제가 생길 때(설치기·관리 앱 문구별 할 일, 부팅 보호, 되돌리기, 남길 기록) |
 | `docs/emulator-test.md` | 에뮬레이터에서 관리 앱 테스트(SDK·AVD 준비, 시나리오, [지금 재부팅] 흐름, 이 테스트가 보지 않는 것) |
 | `docs/qemu-dongle-test.md` | QEMU에서 USB Wi-Fi 동글 테스트: 같은 판(3.18.24) 커널을 QEMU virt용으로 빌드해 우리 드라이버·패치를 올리고 PC에 꽂은 동글을 넘김. 보는 것·못 보는 것, 돌리기(`scripts/qemu-dongle-test.sh`, `tests/qemu/`), 결과(국가 코드 없이는 5GHz AP가 서지 않음) |
