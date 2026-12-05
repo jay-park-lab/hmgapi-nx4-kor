@@ -398,24 +398,29 @@ echo x > $B/w  # test-rule-ok: R4 이 규칙을 적은 표시
 check "rr name $T/y" true
 check "rr name $NH/y" true
 ok "rr name $$"
+if true; then
+  check "rr name in if $T/z" true
+  check "rr name cat $(cat $T/a)" true
+  check "rr count $(grep -c x $T/a)개, $(ls $T | wc -l)개" true
+fi
 INJ
 _tmpd=/t; _tmpd=${_tmpd}mp/
 sed "s#@TMP@#$_tmpd#" $T/rr.inj > $T/rr.inj2
 awk -v f=$T/rr.inj2 '/^area_end$/ { while ((getline l < f) > 0) print l } { print }' $T/rr/tests/mod/fetch.sh > $T/rr.fetch; mv $T/rr.fetch $T/rr/tests/mod/fetch.sh
 printf '#!/bin/sh\n# zz\narea_begin static\narea_end\n' > $T/rr/tests/mod/zz.sh
-echo 'check "lib" true' >> $T/rr/tests/lib.sh
+printf '%s\n' 'check "lib" true' 'if true; then' '  check "lib in if" true' 'fi' >> $T/rr/tests/lib.sh
 sed '/^| `fetch` |/d' $B/docs/development.md > $T/rr/docs/development.md
 python3 -I $B/tests/tools/test-rules.py $T/rr > $T/rr1.out 2>&1; _rr1=$?
 rrn() { echo $(( $(grep -c "^R$1$_tab$2" $T/rr1.out) - $(grep -c "^R$1$_tab$2" $T/rr0.out) )); }
 check "테스트 규칙 검사기: 손대지 않은 사본의 결과가 저장소 검사와 같음(예외 수도), 어김을 넣은 사본은 종료 코드 1" \
   '[ $_rr0 = $_rr ] && cmp -s $T/rules.out $T/rr0.out && [ $_rr1 = 1 ]' || diff $T/rules.out $T/rr0.out
-check "  규칙 2 어김을 모두 잡음: 목록에 없는 영역 파일·머리(area_begin 다른 이름)·둘째 줄, 표에서 빠진 영역, tests/lib.sh의 테스트, 영역 파일이 바꾼 T" \
-  '[ "$(rrn 2 tests/mod/zz.sh)" = 3 ] && [ "$(rrn 2 docs/development.md)" = 1 ] && grep -q "^R2${_tab}docs/development.md:0${_tab}.*영역 fetch" $T/rr1.out && [ "$(rrn 2 tests/lib.sh)" = 1 ] && [ "$(rrn 2 tests/mod/fetch.sh)" = 1 ] && [ "$(rrn 2)" = 6 ]' || cat $T/rr1.out
+check "  규칙 2 어김을 모두 잡음: 목록에 없는 영역 파일·머리(area_begin 다른 이름)·둘째 줄, 표에서 빠진 영역, tests/lib.sh의 테스트(if 안에 들여쓴 것도), 영역 파일이 바꾼 T" \
+  '[ "$(rrn 2 tests/mod/zz.sh)" = 3 ] && [ "$(rrn 2 docs/development.md)" = 1 ] && grep -q "^R2${_tab}docs/development.md:0${_tab}.*영역 fetch" $T/rr1.out && [ "$(rrn 2 tests/lib.sh)" = 2 ] && [ "$(rrn 2 tests/mod/fetch.sh)" = 1 ] && [ "$(rrn 2)" = 7 ]' || cat $T/rr1.out
 # 규칙 4는 다섯: 고정 /tmp, > $B/x, cp … $B/mod/x, > $PKG/x(tests/lib.sh의 PKG=$B/mod), 다른 규칙(R5)을 적은 표시의 > $B/z.
 # R4를 적은 표시의 > $B/w는 세지 않는다
 check "  규칙 4·5·6·8 어김을 모두 잡음: 고정 /tmp 경로·\$B 아래 쓰기(>·cp)·\$B 아래를 담은 경로 변수(\$PKG) 아래 쓰기, ps의 -A·pkill, bld 밖 build.sh, curl·원격 git clone" \
   '[ "$(rrn 4 tests/mod/fetch.sh)" = 5 ] && [ "$(rrn 5 tests/mod/fetch.sh)" = 2 ] && [ "$(rrn 6 tests/mod/fetch.sh)" = 1 ] && [ "$(rrn 8 tests/mod/fetch.sh)" = 2 ]' || cat $T/rr1.out
-check "  규칙 9 어김을 모두 잡음: 테스트 이름의 \$T, \$T 아래를 담은 다른 영역의 변수, \$\$" '[ "$(rrn 9 tests/mod/fetch.sh)" = 3 ]' || cat $T/rr1.out
+check "  규칙 9 어김을 모두 잡음: 테스트 이름의 \$T, \$T 아래를 담은 다른 영역의 변수, \$\$, if 안에 들여쓴 check, 개수가 아닌 명령 치환(\$(cat \$T/…)). 개수 치환(grep -c·wc -l)은 받음" '[ "$(rrn 9 tests/mod/fetch.sh)" = 5 ] && ! grep -q "^R9${_tab}tests/mod/fetch.sh:$(grep -n "rr count" $T/rr/tests/mod/fetch.sh | cut -d: -f1)${_tab}" $T/rr1.out' || cat $T/rr1.out
 check "  예외 표시의 잘못을 모두 잡음(규칙이 없음·까닭이 없음·그 줄이 어기지 않는 규칙을 적음), 표시는 적은 규칙만 건너뜀" \
   '[ "$(rrn x tests/mod/fetch.sh)" = 3 ] && grep -q "^Rx${_tab}tests/mod/fetch.sh:[0-9]*${_tab}쓰이지 않는 예외 표시(R5)" $T/rr1.out' || cat $T/rr1.out
 area_end

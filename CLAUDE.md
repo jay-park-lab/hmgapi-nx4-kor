@@ -25,7 +25,7 @@
 | `docs/troubleshooting.md` | 차에서 설치하다 문제가 생길 때(설치기·관리 앱 문구별 할 일, 부팅 보호, 되돌리기, 남길 기록) |
 | `docs/emulator-test.md` | 에뮬레이터에서 관리 앱 테스트(SDK·AVD 준비, 시나리오, [지금 재부팅] 흐름, 이 테스트가 보지 않는 것) |
 | `docs/qemu-dongle-test.md` | QEMU에서 USB Wi-Fi 동글 테스트: 같은 판(3.18.24) 커널을 QEMU virt용으로 빌드해 우리 드라이버·패치를 올리고 PC에 꽂은 동글을 넘김. 보는 것·못 보는 것, 돌리기(`scripts/qemu-dongle-test.sh`, `tests/qemu/`), 결과(국가 코드 없이는 5GHz AP가 서지 않음) |
-| `docs/development.md` | 개발 기본 규칙(성능: 모든 로직은 성능 문제가 없을지 따져서 만들기, PR 본문에 성능 한 줄. 테스트: 입구 `tests/mod-test.sh`·공통 `tests/lib.sh`·영역 파일 `tests/mod/<영역>.sh`의 모습, 코드 경로와 영역 표, 규칙 1~10, 지키게 하는 장치(`static` 영역의 `tests/tools/test-rules.py`, `--each`)) |
+| `docs/development.md` | 개발 기본 규칙(성능: 모든 로직은 성능 문제가 없을지 따져서 만들기, PR 본문에 성능 한 줄. 테스트: 입구 `tests/mod-test.sh`·공통 `tests/lib.sh`·영역 파일 `tests/mod/<영역>.sh`의 모습, 코드 경로와 영역 표, 규칙 1~10, 지키게 하는 장치(`static` 영역의 `tests/tools/test-rules.py`, 입구의 실행 중 검사(체크아웃 비교·남은 프로세스), `--each`, `NX4_TEST_ORDER=shuffle`). 입구는 영역을 한 번에 `NX4_TEST_JOBS`개씩 함께 돌림) |
 | `docs/glossary.md` | 용어: 무엇을 어떻게 부르는지(관리 앱, 테스트), 그 까닭과 예외 |
 | `docs/git-flow.md` | 브랜치 전략(Git Flow) 규칙, 흐름(작업마다 워크트리), 강제 장치 |
 | `drivers/README.md` | USB Wi-Fi 동글 드라이버(#48, RTL88x2BU·RTL8831BU): 순정 HAL 자리(`bcmdhd`)에 맞추는 방법, 보호 패치, RTL8831BU 빌드 맞춤, 두 드라이버와 자리 하나, 커널 준비(kernel.org 3.18.24 뼈대 + 현대모비스 GPL 공개 내비 커널 소스 + 차 설정에 맞춘 defconfig), 커널 소스 자산(릴리스 `src-mobis-avnt5w-r9`, `--src-asset`), Docker 빌드(`scripts/build-driver.sh`, CI `.github/workflows/drivers.yml`), 바깥 자료와 출처·라이선스(GPL-2.0). 차에 넣을 `.ko`는 CI(리눅스 x86) 것만(맥 에뮬레이션 빌드는 확인용) |
