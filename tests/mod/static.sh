@@ -24,7 +24,7 @@ assert m["id"] == "nx4-kor"
 assert m["hmgapi"] == ">=1.1.0", m["hmgapi"]
 for s in m["services"]:
     assert os.path.isfile(os.path.join(d, s["script"])), s
-# launch: 관리 앱이 열릴 때 부름. req: 관리 앱이 [지금 재부팅]·[동글 켜기]를 누를 때 부름(한 번 돌고 끝남, 감시자 없음, #82).
+# launch: 관리 앱이 열릴 때 부름. req: 관리 앱이 [지금 재부팅]·[무선 다시 붙이기]를 누를 때 부름(한 번 돌고 끝남, 감시자 없음, #82).
 # nochip: 칩 없는 차에서 HMG-API 지기의 다시 시도를 멈춤(부팅 때 한 번, 상주는 inotifyd뿐).
 # dongle: USB Wi-Fi 동글 드라이버를 순정 자리에 걺(부팅 때 한 번, 상주 없음, #80)
 assert [(s["name"], s["start"], s["user"], s["restart"]) for s in m["services"]] == [("launch", "manual", "root", False), ("req", "manual", "root", False), ("diag", "manual", "root", False), ("nochip", "boot", "root", False), ("dongle", "boot", "root", False)], m["services"]
@@ -253,6 +253,19 @@ else
 fi
 check "hooks 소스(#122): 진입 클래스가 DiPO에서 kor_tbt를 보기 전에 CpKeyFrame을 검(못 걸면 한 줄), 두 지점을 mod.hook(observe 선언)의 after로만 걸고 결과·예외·인자를 바꾸지 않음, 세 지점(forceKeyFrame·두 콜백)을 훅 전에 모두 찾고(PR #144 리뷰 2) Points.call로 콜백의 서비스에 부름, 간격 2초, 주기 요청(postDelayed) 없음, 세 지점이 NX4 map에 있음, gen5w-suite·공식 모드 PR #16 출처 줄" \
   'grep -q "CpKeyFrame.install(mod, app);" $HK/Nx4KorHooks.java && [ "$(grep -n "CpKeyFrame.install(mod, app);" $HK/Nx4KorHooks.java | cut -d: -f1)" -gt "$(grep -n "if (!DIPO.equals(app.packageName)) return;" $HK/Nx4KorHooks.java | cut -d: -f1)" ] && [ "$(grep -n "CpKeyFrame.install(mod, app);" $HK/Nx4KorHooks.java | cut -d: -f1)" -lt "$(grep -n "settingBoolean(\"kor_tbt\"" $HK/Nx4KorHooks.java | tail -n 1 | cut -d: -f1)" ] && [ "$(grep -c "m.hook(cl, " $HK/CpKeyFrame.java)" = 2 ] && grep -q "m.hook(cl, DECODE_FAILURE, new MethodHook()" $HK/CpKeyFrame.java && grep -q "m.hook(cl, SCREEN_TIMEOUT, new MethodHook()" $HK/CpKeyFrame.java && ! grep -q "beforeHookedMethod" $HK/CpKeyFrame.java && ! grep -qE "setResult|setThrowable|args\[[0-9]+\] *=[^=]|a\[[0-9]+\] *=[^=]|(^|[^A-Za-z0-9_])Hooks\.|findAndHook|postDelayed" $HK/CpKeyFrame.java $HK/KeyFrameGate.java && [ "$(grep -n "Points.method(cl, FORCE_KEY_FRAME);" $HK/CpKeyFrame.java | cut -d: -f1)" -lt "$(grep -n "m.hook(cl, DECODE_FAILURE" $HK/CpKeyFrame.java | cut -d: -f1)" ] && [ "$(grep -n "Points.method(cl, DECODE_FAILURE);" $HK/CpKeyFrame.java | cut -d: -f1)" -lt "$(grep -n "m.hook(cl, DECODE_FAILURE" $HK/CpKeyFrame.java | cut -d: -f1)" ] && [ "$(grep -n "Points.method(cl, SCREEN_TIMEOUT);" $HK/CpKeyFrame.java | cut -d: -f1)" -lt "$(grep -n "m.hook(cl, DECODE_FAILURE" $HK/CpKeyFrame.java | cut -d: -f1)" ] && grep -q "Points.call(cl, FORCE_KEY_FRAME, service)" $HK/CpKeyFrame.java && grep -q "MIN_GAP_MS = 2000L;" $HK/KeyFrameGate.java && grep -q "DIPO = \"com.daudio.app.dipo\"" $HK/Nx4KorHooks.java && grep -qx "dipo.carplay.decode_failure" $B/tests/fixtures/nx4-map-points.txt && grep -qx "dipo.carplay.screen_timeout" $B/tests/fixtures/nx4-map-points.txt && grep -qx "dipo.carplay.force_key_frame" $B/tests/fixtures/nx4-map-points.txt && grep -q "lemoyneiv/gen5w-suite" $HK/KeyFrameGate.java && grep -q "d7fb3dacf98e1e416a249899afd3142d12421eaa patches/wireless-picture/Keyframes.java" $HK/KeyFrameGate.java && grep -q "hmgapi-wireless-cp-aa PR #16" $HK/CpKeyFrame.java'
+# #122(2026-12-04): 관리 앱 [무선 다시 붙이기]가 부르는 도구(hooks.jar의 ReconnectTool, app_process로 돎). 블루투스·프로젝션 AP 껐다 켜기를
+# 가짜 블루투스·AP와 가짜 시계로 PC에서 돌린다(안드로이드 클래스는 리플렉션으로만 부르므로 javac만으로 됨). 스크립트(svc/reconnect.sh)는 status 영역
+if command -v javac >/dev/null 2>&1; then
+  mkdir -p $T/rctool
+  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/rctool $HK/ApTool.java $HK/ReconnectTool.java $B/tests/tools/reconnect/ReconnectToolTest.java > $T/rctool.err 2>&1
+  java -Dfile.encoding=UTF-8 -cp $T/rctool io.github.jayparklab.nx4kor.hook.ReconnectToolTest > $T/rctool.out 2>&1
+  check "ReconnectTool(#122, 무선 다시 붙이기) $(grep -c '^ok ' $T/rctool.out)개: 블루투스 끄기(설정은 켠 채) → AP 끄기 → 둘 다 꺼지길 기다림(AP는 끄는 중을 벗어날 때까지) → AP 켜기 → 블루투스 켜기, 처음부터 꺼진 블루투스는 둠, 켜는 중이던 블루투스는 켜진 것으로 봄, 꺼져 있던 AP는 켜기만, 차의 Wi-Fi 클라이언트가 켜져 있으면 아무것도 안 함(4), 서비스가 없거나 AP를 만지기 전에 던지면 5, AP가 던지거나 안 켜지거나 순정이 거절해도 블루투스는 다시 켬(1, 다른 설정으로 다시 부르지 않음), 블루투스가 안 켜지면 켜는 중을 가를 수 있을 때(getState)만 3초마다 다시 요청하고 Android 4.4(isEnabled만)에서는 한 번만, 10초 뒤 3, 켜기가 3초보다 길어도 켜는 중·켜진 블루투스에는 enable을 부르지 않음, 모두 멈춰도 35초 안" \
+    'tail -n 1 $T/rctool.out | grep -qx ok && ! grep -q "^FAIL" $T/rctool.out' || cat $T/rctool.err $T/rctool.out
+else
+  skip "ReconnectTool 테스트(javac 없음)"
+fi
+check "hooks 소스(#122): ReconnectTool은 안드로이드 클래스를 리플렉션으로만 부름(import android 없음), 가져온 순서·호출의 출처(커밋·파일·라이선스)를 머리말에 적음, 블루투스 끄기는 저장하지 않는 disable(false), AP는 setWifiApEnabledForConnectivity(null, …)(순정 연결용 SSID·키 그대로), 진입 클래스는 이것을 걸지 않음" \
+  '! grep -q "^import android" $HK/ReconnectTool.java && grep -q "5748e8701d506ee8ed0446c702c408fb91ae22ee" $HK/ReconnectTool.java && grep -q "BounceRunner.java" $HK/ReconnectTool.java && grep -q "AGPL-3.0" $HK/ReconnectTool.java && grep -q "getMethod(\"disable\", boolean.class).invoke(btm, false)" $HK/ReconnectTool.java && grep -q "setAp.invoke(wifi, null, on)" $HK/ReconnectTool.java && ! grep -q "ReconnectTool" $HK/Nx4KorHooks.java'
 check "lib.sh: 모드 id·HMG-API 최소 판이 mod.json과 같음, 공식 무선 모드 최소 판, env.sh의 NX4_MOD_ID도 같음, 앱 Report의 최소 판도 같음" \
   'grep -q "^MOD_ID=\${NX4_MOD_ID:-nx4-kor}$" $PKG/svc/lib.sh && grep -q "^HMG_MIN=1.1.0$" $PKG/svc/lib.sh && grep -q "^WM_ID=wireless-carplay-aa$" $PKG/svc/lib.sh && grep -q "^WM_MIN=2.2.0$" $PKG/svc/lib.sh && grep -q "^NX4_MOD_ID=nx4-kor$" $PKG/svc/env.sh && grep -q "MIN_HMGAPI = \"1.1.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java && grep -q "MIN_WIRELESS = \"2.2.0\"" $B/app/java/io/github/jayparklab/nx4kor/Report.java'
 check "launch·req 서비스 이름 = 앱이 부르는 이름, 관리 앱이 넘기는 기능 목록 파일 = status.sh가 읽는 곳(#82)" \

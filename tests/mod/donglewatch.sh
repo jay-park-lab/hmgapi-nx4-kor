@@ -7,7 +7,7 @@ area_begin donglewatch
 part "l3 dongle.sh 지켜보기"
 mkpkg; mkstatus; mkdongle
 # --- 6. 다시 붙는 동글 지켜보기(#107): 부팅 일이 끝난 뒤 NX4_DONGLE_WATCH초마다 USB 목록만 보고, 동글이 새로 붙거나 장치 번호가
-# 바뀌면 --auto로 [동글 켜기]와 같은 일. 테스트는 NX4_DONGLE_WATCHN번만 돈다
+# 바뀌면 --auto로 [무선 다시 붙이기]의 동글 켜기와 같은 일. 테스트는 NX4_DONGLE_WATCHN번만 돈다
 # 차처럼 꽂으면 붙은 커널 줄이 남고(장치 번호 5), --auto가 켜는 동안 순정이 포트 전원을 껐다 켠다. 그때 장치 번호(devnum)만 없는
 # 동글이 잠깐 보인 뒤 번호 6으로 다시 붙는다(dgnonum, #149)
 dgreset; cat $T/bootid > $T/dnochip; rm -rf $T/dusb/4-1; echo "30.00 1.00" > $T/duptime
@@ -15,7 +15,7 @@ dgreset; cat $T/bootid > $T/dnochip; rm -rf $T/dusb/4-1; echo "30.00 1.00" > $T/
   /bin/sleep 0.5; printf '%s\n' "$DHDL" "<6>[   30.100000] usb 4-1: new high-speed USB device number 5 using ehci-platform" > $T/ddmesg; usbdev $T/dusb 4-1 0bda b831 5 ) & _dp=$!
 dgnonum 6; _dc=$!
 dgrun NX4_DONGLE_WATCH=0.2 NX4_DONGLE_WATCHN=40 APTOOL_UP=1; wait $_dp; wait $_dc
-check "dongle.sh 6: 부팅 때 동글이 없었으면 지켜보다가, 나중에 꽂은 동글에 버튼 없이 드라이버를 걸고 AP를 껐다 켜 띄움(결과 파일은 [동글 켜기]의 것이라 쓰지 않음), 칩 없음 기록을 지움, dongle.pid를 놓음" \
+check "dongle.sh 6: 부팅 때 동글이 없었으면 지켜보다가, 나중에 꽂은 동글에 버튼 없이 드라이버를 걸고 AP를 껐다 켜 띄움(결과 파일은 버튼의 것이라 쓰지 않음), 칩 없음 기록을 지움, dongle.pid를 놓음" \
   '[ "$(cat $T/dg.rc)" = 0 ] && grep -q "우리 드라이버가 받는 동글이 없음(부팅 뒤 30초)" $T/dg.out && grep -q "다시 붙는 동글을 지켜봄(0.2초마다 USB 장치 목록만 봄)" $T/dg.out && grep -q "동글 0bda:b831(4-1, 장치 번호 5)가 새로 붙음(부팅 뒤 30초): 켬" $T/dg.out && grep -q "\[다시 붙음\] 켜기 시작(부팅 뒤 30초)" $T/dg.out && grep -qx "mount -o bind $DA/drivers/rtl8831bu/bcmdhd.ko $T/dslot/bcmdhd.ko" $T/mcalls && [ "$(grep -c "^aptool restart$" $T/mcalls)" = 1 ] && grep -q "AP 떠 있음(wlan0 올라옴, hostapd 돎)$" $T/dg.out && [ ! -e $T/ddgres ] && [ ! -e $T/dnochip ] && [ ! -e $T/dw/dongle.pid ] && [ "$(grep -c "켜기 시작" $T/dg.out)" = 1 ]' || { cat $T/dg.out $T/mcalls; }
 check "  --auto(다시 붙음 켜기)도 포트 끄고 켜기 중 장치 번호만 없는 동글을 다시 붙음으로 보지 않고 새 번호(5 → 6)를 기다림, 켠 뒤 그 동글로 다시 켜지 않음(#149)" \
   'grep -q "\[다시 붙음\] 켜기 시작" $T/dg.out && grep -q "동글이 다시 붙음(포트 전원 껐다 켬, 장치 번호 5 → 6," $T/dg.out && ! grep -q "동글이 빠짐" $T/dg.out && [ "$(grep -c "켜기 시작" $T/dg.out)" = 1 ]' || cat $T/dg.out
@@ -41,7 +41,7 @@ dgreset; rm -rf $T/dusb/4-1
 dgrun NX4_DONGLE_FTRIES=1000000 NX4_DONGLE_WATCH=0.2 NX4_DONGLE_WATCHN=3; wait $_dc
 check "  1에서 못 본 SDIO 칩이 동글을 찾는 동안 보이면(표시 파일이 아직 없는 칩 차의 첫 부팅) 지켜보지 않고 끝남(PR #113 리뷰 1)" \
   '[ "$(cat $T/dg.rc)" = 0 ] && grep -q "우리 드라이버가 받는 동글이 없음(부팅 뒤 30초)" $T/dg.out && grep -q "Wi-Fi 칩이 보임: 다시 붙는 동글을 지켜보지 않음" $T/dg.out && ! grep -q "지켜봄(" $T/dg.out' || cat $T/dg.out
-# [동글 켜기] 결과 앞의 상태 쓰기는 status.sh --once: 상태 파일만 쓰고 설치 대기를 남기지 않음(PR #113 리뷰 3)
+# 동글 켜기 결과 앞의 상태 쓰기는 status.sh --once: 상태 파일만 쓰고 설치 대기를 남기지 않음(PR #113 리뷰 3)
 # status.sh --once를 실제로 돌린다(설치 진행 중 기록도 둠): 상태 파일은 쓰고, 설치 대기 pid는
 # 남기지 않음(PR #113 리뷰 8). 틀려서 설치 대기가 떴으면 테스트가 끝내 둔다(감시자는 #82에서 없앰)
 rm -rf $T/ow $T/once.txt $T/oprog; mkdir -p $T/ow; echo "state=run" > $T/oprog

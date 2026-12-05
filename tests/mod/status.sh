@@ -45,6 +45,7 @@ check "status.sh: 준비된 차 → verdict=ready(수준 0), 공식 모드·훅�
   '[ "$(sv verdict)" = ready ] && [ "$(sv verdict_lv)" = 0 ] && [ "$(sv wm)" = yes ] && [ "$(sv wm_ver)" = 2.2.0 ] && [ "$(sv wm_on)" = yes ] && [ "$(sv wm_hooks)" = on ] && [ "$(sv hooks)" = on ] && [ "$(sv hookmap)" = verified ] && [ "$(sv proj)" = yes ] && [ "$(sv ap_boot)" = yes ] && [ "$(sv ap)" = yes ] && [ "$(sv ap_mode)" = projection ] && [ "$(sv chip)" = yes ] && [ "$(sv feat_hotspot)" = yes ] && [ "$(sv s2)" = "무선 Wi-Fi: 켜짐(HMG-API)" ] && [ "$(sv pkgver)" = "$V" ]' || cat $T/st.out $T/status.txt
 check "  상태 파일·한 줄 요약에 SSID·비밀번호가 없고, 2.0.x 키(우리 핫스팟·합친 무선 모드)가 없음, 한 줄 요약에 판정 코드" \
   '! grep -qE "CarPlayNX4|SECRETPW|NX4 Hotspot" $T/status.txt $T/st.out && ! grep -qE "^(our_ap|our_dhcp|stock_ssid|stock_seen|applied|oldmod|mod_on|mod_hooks|nowlan|softap_strings|ssid_len|pass_len)=" $T/status.txt && grep -qx "NX4 KOR: 무선 연결용 Wi-Fi 켜짐, 카플레이 연결 0개, 판정 ready" $T/st.out' || cat $T/st.out
+_rcrd=$(sv rc_btn)
 # #82: 관리 앱을 열 때의 부하. 판정 한 번에 ps는 한 번(lib.sh ps_snap), 순정 기능은 관리 앱이 넘긴 이번 부팅 목록(files/features.txt)이
 # 있으면 그것을 쓰고 pm list features(Dalvik VM을 띄움)를 부르지 않음. 가짜 bb로 busybox 명령 이름을 센다
 printf '#!/bin/sh\necho "$1" >> %s/bbcalls\nexec %s/bin/bb "$@"\n' $T $T > $T/bin/bbcount; chmod +x $T/bin/bbcount
@@ -141,6 +142,7 @@ streset; echo feature:com.hkmc.software.wifihotspot > $T/features; stsh
 check "status.sh: 무선 카플레이 기능이 아직 꺼져 있으면 verdict=nofeat" '[ "$(sv verdict)" = nofeat ] && [ "$(sv feat_carplay)" = no ]'
 streset; echo "home" > $SH/state/wifi.txt; stsh
 check "status.sh: HMG-API에 공식 모드의 프로젝션 AP 요청이 없으면 verdict=noproj" '[ "$(sv verdict)" = noproj ] && [ "$(sv proj)" = no ]'
+_rcnp=$(sv rc_btn)
 # 연결: wlan0 주소(IPv6)의 7000번 포트 ESTABLISHED 하나
 streset; echo "fe800000000000000000000000000001 03 40 20 80 wlan0" > $T/procnet/if_inet6
 echo "  0: 000080FE000000000000000001000000:1B58 000080FE000000000000000002000000:C350 01 00000000:00000000 00:00000000 00000000 0 0 1" > $T/procnet/tcp6
@@ -149,6 +151,7 @@ check "status.sh: 무선 카플레이가 연결돼 있으면(AP 판정보다 앞
 # 순정(netd)이 아닌 hostapd: 부모가 netd가 아님
 streset; echo "77 (fooapd) S 1 77" > $T/sproc/99/stat; stsh
 check "status.sh: 순정이 아닌 hostapd(다른 Wi-Fi 패키지)가 돌면 verdict=otherwifi, other_ap=yes" '[ "$(sv verdict)" = otherwifi ] && [ "$(sv other_ap)" = yes ] && [ "$(sv s2)" = "무선 Wi-Fi: 다른 패키지가 씀" ]' || cat $T/status.txt
+_rcow=$(sv rc_btn); _rcop=$(sv proj)
 streset; printf 'interface=wlan0\nssid=NX4 Hotspot\n' > $T/hapd.conf; stsh
 check "status.sh: AP가 일반 핫스팟 SSID(S1)로 떠 있으면 verdict=aphotspot, ap_mode=hotspot" '[ "$(sv verdict)" = aphotspot ] && [ "$(sv ap_mode)" = hotspot ] && [ "$(sv verdict_lv)" = 1 ]' || cat $T/status.txt
 streset; echo "555 wifi 0:00 /system/bin/wpa_supplicant -iwlan0 -Dnl80211" > $T/ps.out; stsh
@@ -160,6 +163,7 @@ check "status.sh: Wi-Fi 부품이 없어 보여도 부팅 뒤 5분 전(100초)�
 echo "400.00 50.00" > $T/suptime; stsh
 check "  5분이 지나면(400초) verdict=nowifipart(노랑, 동글), '안 됨'으로 끝내지 않음, 요약 '부품 없음(USB 동글 필요)'" \
   '[ "$(sv verdict)" = nowifipart ] && [ "$(sv verdict_lv)" = 1 ] && [ "$(sv verdict_end)" = no ] && [ "$(sv s2)" = "무선 Wi-Fi: 부품 없음(USB 동글 필요)" ] && [ "$(sv s1)" = "설치: 끝남" ] && [ "$(sv chip)" = no ] && [ "$(sv ap_fail)" = yes ]' || cat $T/status.txt
+_rcnw=$(sv rc_btn); _rcpj=$(sv proj)
 mkdir -p $T/sysnet/wlan0; stsh
 check "  wlan0이 있으면(나중의 USB 동글 등) 부품 없음으로 보지 않음(apfail)" '[ "$(sv verdict)" = apfail ]' || cat $T/status.txt
 rm -rf $T/sysnet/wlan0; grep -v wifihotspot $T/features > $T/f2; mv $T/f2 $T/features; stsh
@@ -168,6 +172,7 @@ streset; noap; rm -f $SH/wifi/ap.boot; cat $T/bootid > $SH/wifi/ap.fail; echo "4
 check "status.sh: 칩을 본 적이 있는데 부팅 뒤 5분이 지나도 AP를 못 띄움(ap.fail) → verdict=apfail(wifi.log 안내)" '[ "$(sv verdict)" = apfail ] && grep -q "wifi.log" $T/status.txt' || cat $T/status.txt
 streset; noap; stsh
 check "status.sh: 이번 부팅에 떴던 AP가 지금 꺼져 있으면 verdict=apoff" '[ "$(sv verdict)" = apoff ] && [ "$(sv ap_boot)" = yes ]' || cat $T/status.txt
+_rcao=$(sv rc_btn)
 streset; noap; echo other-boot > $SH/wifi/ap.boot; stsh
 check "status.sh: 지난 부팅의 기록뿐이고 부팅 뒤 5분 전이면 verdict=apwait(켜는 중)" '[ "$(sv verdict)" = apwait ] && [ "$(sv ap_boot)" = no ] && [ "$(sv s2)" = "무선 Wi-Fi: 켜는 중" ]' || cat $T/status.txt
 echo "400.00 50.00" > $T/suptime; stsh
@@ -185,6 +190,7 @@ check "  지기가 표시보다 먼저 한 번 시도해 ap.fail이 있어도 ap
 grep -v wifihotspot $T/features > $T/f2; mv $T/f2 $T/features; stsh
 check "  순정 핫스팟 기능이 꺼진 드문 경우엔 부품 없음으로 보지 않고, nochip.sh의 ap.boot도 apoff로 보지 않음(부팅 뒤 5분 전: apwait)" \
   '[ "$(sv verdict)" = apwait ] && grep -qF "HMG-API가 무선 연결용 Wi-Fi를 켜는 중입니다" $T/status.txt' || cat $T/status.txt
+_rcna=$(sv rc_btn); _rcnn=$(sv nochip)
 streset; noap; echo "$DHDL" > $T/sdmesg; stsh
 check "  칩을 본 적이 있으면(public/wifi-chip) 커널 줄이 있어도 칩 없음으로 보지 않음(apoff)" '[ "$(sv verdict)" = apoff ] && [ "$(sv nochip)" = no ]' || cat $T/status.txt
 streset; noap; rm -f $T/wifiseen; echo other-boot > $T/snochip; stsh
@@ -209,25 +215,32 @@ check "status.sh 동글: 묶음에 드라이버가 있고 칩이 없으면 dongl
 _dgchip=$(sv dongle_btn); rm -rf $T/susb; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
 check "  칩이 있는 내비면 dongle_btn=no, 동글이 없고 건 것도 없으면 dongle=none·dongle_on=none, 묶음에 드라이버가 없으면 dongle_drivers=no" \
   '[ "$_dgchip" = no ] && [ "$(sv dongle)" = none ] && [ "$(sv dongle_on)" = none ] && [ "$(sv dongle_btn)" = yes ] && { stsh; [ "$(sv dongle_drivers)" = no ] && [ "$(sv dongle_btn)" = no ]; }' || cat $T/status.txt
-# 칩 없는 차(포기한 줄)에 부팅 뒤 꽂은 동글, 순정 자리에 아직 걸지 않음 → dongleoff([동글 켜기] 안내, PR #100 리뷰 4)
+# 칩 없는 차(포기한 줄)에 부팅 뒤 꽂은 동글, 순정 자리에 아직 걸지 않음 → dongleoff(PR #100 리뷰 4. 2026-12-05부터 [무선 다시 붙이기] 안내)
 streset; noap; rm -f $T/wifiseen; echo "$DHDL" > $T/sdmesg; usbdev $T/susb 4-1 0bda b831; cat $T/bootid > $T/snochip; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
-_dgv1=$(sv verdict); _dgs2=$(sv s2); _dgm=$(sv verdict_msg)
+_dgv1=$(sv verdict); _dgs2=$(sv s2); _dgm=$(sv verdict_msg); _rcdo=$(sv rc_btn)
 stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo
-check "status.sh 동글: 칩 없는 내비에 꽂힌 동글의 드라이버가 걸리지 않았으면 dongleoff(노랑, [동글 켜기] 안내, 무선 Wi-Fi '동글 꽂힘(켜기 전)'), 다른 드라이버가 걸려 있어도 같음, 묶음에 드라이버가 없으면 예전 판정" \
-  '[ "$_dgv1" = dongleoff ] && [ "$_dgs2" = "무선 Wi-Fi: 동글 꽂힘(켜기 전)" ] && [ "$_dgm" = "USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [동글 켜기]를 눌러 주세요." ] && [ "$(sv verdict)" = dongleoff ] && [ "$(sv verdict_lv)" = 1 ] && { stsh; [ "$(sv verdict)" != dongleoff ]; }' || cat $T/status.txt
+check "status.sh 동글: 칩 없는 내비에 꽂힌 동글의 드라이버가 걸리지 않았으면 dongleoff(노랑, [무선 다시 붙이기] 안내, 무선 Wi-Fi '동글 꽂힘(켜기 전)'), 다른 드라이버가 걸려 있어도 같음, 묶음에 드라이버가 없으면 예전 판정" \
+  '[ "$_dgv1" = dongleoff ] && [ "$_dgs2" = "무선 Wi-Fi: 동글 꽂힘(켜기 전)" ] && [ "$_dgm" = "USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [무선 다시 붙이기]를 눌러 주세요." ] && [ "$(sv verdict)" = dongleoff ] && [ "$(sv verdict_lv)" = 1 ] && { stsh; [ "$(sv verdict)" != dongleoff ]; }' || cat $T/status.txt
 printf '%s\n' "99 20 179:13 /hmgapi/mods/nx4-kor/drivers/rtl8831bu/bcmdhd.ko $T/sslot rw shared:20 - ext4 /dev/block/data rw" > $T/smountinfo2
 stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
 check "  꽂힌 동글의 드라이버가 걸려 있으면 dongleoff가 아님" '[ "$(sv verdict)" != dongleoff ] && [ "$(sv dongle_on)" = rtl8831bu ]' || cat $T/status.txt
 printf '%s\n' "99 20 179:13 /data/other/bcmdhd.ko $T/sslot rw shared:20 - ext4 /dev/block/data rw" > $T/smountinfo3
 stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo3
-check "  다른 모드가 순정 자리에 건 것(dongle_on=other)이면 dongleoff가 아님([동글 켜기]도 other로 끝남, PR #100 리뷰 7)" '[ "$(sv dongle_on)" = other ] && [ "$(sv verdict)" != dongleoff ]' || cat $T/status.txt
+check "  다른 모드가 순정 자리에 건 것(dongle_on=other)이면 dongleoff가 아님(눌러도 동글 켜기가 other로 끝남, PR #100 리뷰 7)" '[ "$(sv dongle_on)" = other ] && [ "$(sv verdict)" != dongleoff ]' || cat $T/status.txt
 # 동글이 빠짐(2026-12-03 차): 칩 없는 차에서 동글을 쓰는데(순정 자리에 우리 드라이버가 걸림, 또는 svc/dongle.sh의 기록 DONGLE)
 # 지금 꽂힌 동글이 없음 → nowifipart("부품 없음")가 아니라 donglegone. 19:38 진단: 이번 부팅에 걸고 쓰다 뺌(dongle_on=rtl8831bu, dongle=none, nochip=yes)
 streset; noap; rm -f $T/wifiseen; echo "$DHDL" > $T/sdmesg; cat $T/bootid > $T/snochip; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
 check "status.sh 동글 빠짐: 칩 없는 내비의 순정 자리에 우리 드라이버가 걸려 있는데 꽂힌 동글이 없으면 nowifipart가 아니라 donglegone(노랑, '안 됨'으로 끝내지 않음, 무선 Wi-Fi '동글 빠짐', dongle_used=yes)" \
   '[ "$(sv verdict)" = donglegone ] && [ "$(sv verdict_lv)" = 1 ] && [ "$(sv verdict_end)" = no ] && [ "$(sv verdict_msg)" = "USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다(꽂고 1분쯤 뒤 화면을 다시 열어 확인해 주세요)." ] && [ "$(sv s1)" = "설치: 끝남" ] && [ "$(sv s2)" = "무선 Wi-Fi: 동글 빠짐" ] && [ "$(sv dongle)" = none ] && [ "$(sv dongle_on)" = rtl8831bu ] && [ "$(sv dongle_used)" = yes ] && [ "$(sv nochip)" = yes ] && [ "$(sv dongle_btn)" = yes ]' || cat $T/status.txt
+_rcdg=$(sv rc_btn)
 usbdev $T/susb 4-1 0bda b831; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2; rm -rf $T/susb
 check "  다시 꽂으면(드라이버가 걸린 동글이 보임) donglegone이 아님" '[ "$(sv dongle)" = "0bda:b831 rtl8831bu" ] && [ "$(sv verdict)" != donglegone ] && [ "$(sv verdict)" != dongleoff ]' || cat $T/status.txt
+_rcrp=$(sv rc_btn)
+# [무선 다시 붙이기](#122) 버튼: 위 판정마다 모아 둔 rc_btn. 2026-12-05 [동글 켜기]를 합쳐 동글로 무선을 쓰는 내비(dongle_btn=yes)는
+# 판정과 상관없이 보인다(누르면 svc/reconnect.sh가 동글 쪽을 보고 동글을 켜거나 블루투스·AP를 껐다 켬)
+check "status.sh [무선 다시 붙이기](#122): 공식 무선 모드가 프로젝션 AP를 요청했으면 rc_btn=yes(ready·apoff·동글을 다시 꽂음), 요청이 없으면 no(noproj), 동글 드라이버가 없는 묶음에서 Wi-Fi 부품이 없으면(nowifipart, 이번 부팅 칩 없음) no(누르면 블루투스만 껐다 켬, PR #145 리뷰 5), 다른 Wi-Fi 패키지의 hostapd가 돌면(otherwifi) no(그 패키지를 지우는 것이 먼저, 리뷰 11), 동글로 무선을 쓰는 내비는 꽂은 동글을 아직 켜지 않았거나(dongleoff) 빠졌어도(donglegone) yes(누르면 동글을 켬)" \
+  '[ "$_rcrd" = yes ] && [ "$_rcao" = yes ] && [ "$_rcrp" = yes ] && [ "$_rcnp" = no ] && [ "$_rcnw" = no ] && [ "$_rcpj" = yes ] && [ "$_rcna" = no ] && [ "$_rcnn" = yes ] && [ "$_rcdo" = yes ] && [ "$_rcdg" = yes ] && [ "$_rcow" = no ] && [ "$_rcop" = yes ]' \
+  || echo "  ready=$_rcrd apoff=$_rcao replug=$_rcrp noproj=$_rcnp nowifipart=$_rcnw(proj=$_rcpj) nochip-apwait=$_rcna(nochip=$_rcnn) dongleoff=$_rcdo donglegone=$_rcdg otherwifi=$_rcow(proj=$_rcop)"
 # 08:41 진단: 동글 없이 부팅해 순정 자리가 비어 있음(dongle_on=none). 지난 부팅에 건 기록만 남음
 echo "other-boot 0bda:b831 rtl8831bu 10" > $T/sdongle; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
 check "  동글 없이 부팅해 순정 자리가 비어 있어도 svc/dongle.sh의 기록(지난 부팅)이 있으면 donglegone(2026-12-03 08:41 차)" \
@@ -254,9 +267,28 @@ check "  칩이 있는 내비면(dongle_btn=no) donglegone이 아님" '[ "$(sv c
 rm -f $T/sdongle; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
 check "  동글을 건 적이 없는 칩 없는 차(순정 자리 비었고 기록 없음)는 그대로 nowifipart('부품 없음(USB 동글 필요)'), dongle_used=no" \
   '[ "$(sv verdict)" = nowifipart ] && [ "$(sv dongle_used)" = no ] && [ "$(sv dongle_btn)" = yes ] && [ "$(sv s2)" = "무선 Wi-Fi: 부품 없음(USB 동글 필요)" ]' || cat $T/status.txt
+_rcdn=$(sv rc_btn)
+# 동글 드라이버가 있는 묶음이라도 다른 Wi-Fi 패키지의 hostapd가 돌면(otherwifi) 버튼을 숨김(PR #145 리뷰 13과 같은 규칙)
+streset; echo "77 (fooapd) S 1 77" > $T/sproc/99/stat; rm -f $T/wifiseen; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
+check "  [무선 다시 붙이기]: 동글을 건 적이 없는 칩 없는 동글 차(nowifipart, dongle_btn=yes)도 rc_btn=yes(누르면 동글을 켬), 그 차에서 다른 Wi-Fi 패키지가 돌면(otherwifi) no" \
+  '[ "$_rcdn" = yes ] && [ "$(sv verdict)" = otherwifi ] && [ "$(sv dongle_btn)" = yes ] && [ "$(sv rc_btn)" = no ]' || { echo "  nowifipart-dongle=$_rcdn"; cat $T/status.txt; }
 # 동글로 AP를 띄운 부팅: 지기가 ap.boot를 썼고 dongle.sh가 칩 없음 기록을 지웠으며 커널 줄도 밀려남. 그때 동글을 빼면 apoff("폰을 연결해 보고")가 아님
 streset; noap; rm -f $T/wifiseen; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
 check "  동글로 AP를 띄운 부팅(ap.boot, 칩 없음 기록 없음)에 동글을 빼면 apoff가 아니라 donglegone" '[ "$(sv ap_boot)" = yes ] && [ "$(sv nochip)" = no ] && [ "$(sv verdict)" = donglegone ]' || cat $T/status.txt
 check "재부팅을 안내하는 문구에 '3분 후'가 없음(설치기는 부팅 보호 확인 뒤 안내하고 [지금 재부팅]이 보호를 막음). 부팅 보호 문구의 '3분 넘게 켜 두세요'만 남김" \
   '! grep -q "3분 후" $PKG/bin/status.sh $B/usb/troubleShooter $B/app/java/io/github/jayparklab/nx4kor/*.java && [ "$(grep -c "3분 넘게 켜 두세요" $PKG/bin/status.sh)" = 2 ]'
+# lib.sh cp_count peers([무선 다시 붙이기], #122): 센 연결의 폰 쪽 주소:포트(16진)를 한 줄씩(7000번 ESTABLISHED이고 wlan0 주소인 것만),
+# 인자가 없으면 수 그대로. svc/reconnect.sh가 누르기 전의 연결을 적어 둘 때 쓴다(그 스크립트의 테스트는 reconnect 영역)
+CPD=$T/cpp; rm -rf $CPD; mkdir -p $CPD/procnet $CPD/net
+echo "fe800000000000000000000000000001 03 40 20 80 wlan0" > $CPD/procnet/if_inet6
+CPA="  0: 000080FE000000000000000001000000:1B58 000080FE000000000000000002000000:C350 01 00000000:00000000 00:00000000 00000000 0 0 1"
+printf '%s\n' "  sl  local_address                         remote_address                        st" "$CPA" \
+  "  2: 000080FE000000000000000001000000:1B58 000080FE000000000000000002000000:C352 06 00000000:00000000 00:00000000 00000000 0 0 1" \
+  "  3: 000080FE000000000000000001000000:0050 000080FE000000000000000002000000:C353 01 00000000:00000000 00:00000000 00000000 0 0 1" > $CPD/procnet/tcp6
+_cpn=$(env PATH=$P0 BB=$T/bin/bb APP=$TP PROCNET=$CPD/procnet SYSNET=$CPD/net sh -c '. $APP/svc/lib.sh; cp_count')
+_cpp=$(env PATH=$P0 BB=$T/bin/bb APP=$TP PROCNET=$CPD/procnet SYSNET=$CPD/net sh -c '. $APP/svc/lib.sh; cp_count peers')
+_cpe=$(env PATH=$P0 BB=$T/bin/bb APP=$TP PROCNET=$CPD/nothing SYSNET=$CPD/net sh -c '. $APP/svc/lib.sh; cp_count peers; echo "[$(cp_count)]"')
+check "lib.sh cp_count peers(#122): 센 연결(7000번 ESTABLISHED, wlan0 주소)의 폰 쪽 주소:포트만 한 줄씩(TIME_WAIT·다른 포트는 빼고), 수(cp_count)는 그대로 1, 파일이 없으면 peers는 빈 출력·수는 0" \
+  '[ "$_cpn" = 1 ] && [ "$_cpp" = "000080FE000000000000000002000000:C350" ] && [ "$_cpe" = "[0]" ]' || echo "  [$_cpn] [$_cpp] [$_cpe]"
+rm -rf $CPD
 area_end

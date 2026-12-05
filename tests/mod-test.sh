@@ -27,7 +27,7 @@ B=$(cd "$(dirname "$0")/.." && pwd)
 # 영역 목록. 오래 걸리는 것부터 적는다(이 차례로 띄우므로 긴 영역이 먼저 돈다. 시간은 끝에 내는 "영역별 합"으로 본다). 새 영역은
 # 여기, tests/mod/<영역>.sh, docs/development.md "테스트"의 코드 경로·영역 표에 함께 더한다(static 영역의 테스트 규칙 검사가 셋이
 # 맞는지 봄)
-AREAS="install diag drivers status build dongle donglewatch statustake nochip donglestock donglenow statusguard fit static engine fetch"
+AREAS="install diag drivers status build dongle donglewatch statustake nochip donglestock donglenow reconnect statusguard fit static engine fetch"
 
 usage() { echo "쓰는 법: sh tests/mod-test.sh [--list | --each | <영역>...]  영역: $AREAS" >&2; exit 2; }
 EACH=

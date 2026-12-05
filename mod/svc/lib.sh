@@ -35,7 +35,7 @@ if [ "$BB" = "$BB_OWN" ]; then PS="$BB ps -o pid,stat,args"; else PS="$BB ps"; f
 SRC=${SRC:-/data/misc/wifi/softap.conf}
 # Wi-Fi 장치 이름은 여기 한 곳에서 정한다(기본값 wlan0). 주석·화면 문구 속 "wlan0" 글자는 그대로 둔다
 WIF=${WIF:-wlan0}
-# 관리 앱의 작업 폴더(받은 재부팅·동글 켜기 요청, 설치 대기 pid). /data/local/tmp 아래라 재부팅 뒤에도 남는다
+# 관리 앱의 작업 폴더(받은 재부팅·무선 다시 붙이기 요청, 설치 대기 pid). /data/local/tmp 아래라 재부팅 뒤에도 남는다
 W=${W:-/data/local/tmp/nx4-kor}
 BK=${BK:-/data/nx4-kor/backup}
 PROC=${PROC:-/proc}
@@ -274,35 +274,44 @@ ap_ssid() {
 # ap*·softap*·swlan*)의 주소인 것. /proc/net/tcp·tcp6을 직접 읽는다(netstat은 긴 IPv6 주소를 자를 수 있다). 주소는 32비트 단위로
 # 바이트가 뒤집혀 있다(리틀 엔디언). IPv6는 /proc/net/if_inet6(네트워크 순서), IPv4는 ifconfig의 inet addr로 맞춘다.
 # 유선 카플레이(USB 네트워크 ncm0)는 세지 않는다. IPv4가 IPv6 꼴(::ffff:)이어도 맞춘다.
+# cp_count peers: 수 대신 센 연결의 폰 쪽 주소:포트(16진, /proc/net/tcp 그대로)를 한 줄씩. [무선 다시 붙이기](svc/reconnect.sh)가
+# 돌기 전 것과 견줘 새로 붙은 연결만 센다(멈춘 옛 연결이 ESTABLISHED로 남아 있어도 붙은 것으로 치지 않음, #122)
+# cp_count는 cp_prep(인터페이스 CP_IFL과 그 IPv4 주소 CP_V4를 구함: 인터페이스마다 ifconfig)과 cp_scan(/proc/net을 awk 한 번으로 읽음)을
+# 잇는다. 같은 것을 1초마다 보는 svc/reconnect.sh는 cp_prep을 가끔만 부르고 cp_scan만 되풀이한다(PR #145 리뷰 8)
 PROCNET=${PROCNET:-/proc/net}
 cp_ifs() {
   _ci=$WIF
   for _x in $SYSNET/ap* $SYSNET/softap* $SYSNET/swlan*; do [ -e "$_x" ] && _ci="$_ci ${_x##*/}"; done
   echo $_ci
 }
-cp_count() {
-  _ifl=$(cp_ifs)
-  _v4=; for _x in $_ifl; do
+cp_prep() {
+  CP_IFL=$(cp_ifs)
+  CP_V4=; for _x in $CP_IFL; do
     _a=$($BB ifconfig $_x 2>/dev/null | $BB awk '/inet addr:/ { a = $0; sub(/.*inet addr:/, "", a); sub(/ .*/, "", a); print a; exit }')
-    [ -n "$_a" ] && _v4="$_v4 $_a"
+    [ -n "$_a" ] && CP_V4="$CP_V4 $_a"
   done
+}
+cp_count() { cp_prep; cp_scan "$1"; }
+cp_scan() {
   # 있는 파일만 넘긴다(IPv6가 꺼진 커널에는 if_inet6·tcp6이 없다. 하나도 없으면 awk가 표준입력을 기다리므로 0)
   _pf=; for _x in if_inet6 tcp tcp6; do [ -r $PROCNET/$_x ] && _pf="$_pf $PROCNET/$_x"; done
-  [ -n "$_pf" ] || { echo 0; return 0; }
-  $BB awk -v v4="$_v4" -v ifl=" $_ifl " '
+  [ -n "$_pf" ] || { [ "$1" = peers ] || echo 0; return 0; }
+  $BB awk -v v4="$CP_V4" -v ifl=" $CP_IFL " -v peers="$1" '
     function le(w) { return substr(w, 7, 2) substr(w, 5, 2) substr(w, 3, 2) substr(w, 1, 2) }
     BEGIN { k = split(v4, vs, " "); for (i = 1; i <= k; i++) if (split(vs[i], o, ".") == 4) ok4[sprintf("%02X%02X%02X%02X", o[1], o[2], o[3], o[4])] = 1 }
     FILENAME ~ /if_inet6$/ { if (index(ifl, " " $6 " ") > 0) ok6[toupper($1)] = 1; next }
     $4 == "01" && split($2, p, ":") == 2 && p[2] == "1B58" {
-      a = toupper(p[1])
+      a = toupper(p[1]); m = 0
       # busybox 1.8.1 awk가 함수 호출 결과로 in을 못 쓸 수 있어 변수에 담아 본다
-      if (length(a) == 8) { k = le(a); if (k in ok4) n++; next }
-      if (length(a) != 32) next
-      f = le(substr(a, 1, 8)) le(substr(a, 9, 8)) le(substr(a, 17, 8)) le(substr(a, 25, 8))
-      if (f in ok6) n++
-      else if (substr(f, 1, 24) == "00000000000000000000FFFF") { k = substr(f, 25, 8); if (k in ok4) n++ }
+      if (length(a) == 8) { k = le(a); if (k in ok4) m = 1 }
+      else if (length(a) == 32) {
+        f = le(substr(a, 1, 8)) le(substr(a, 9, 8)) le(substr(a, 17, 8)) le(substr(a, 25, 8))
+        if (f in ok6) m = 1
+        else if (substr(f, 1, 24) == "00000000000000000000FFFF") { k = substr(f, 25, 8); if (k in ok4) m = 1 }
+      }
+      if (m) { if (peers == "") n++; else print toupper($3) }
     }
-    END { print n + 0 }' $_pf 2>/dev/null || echo 0
+    END { if (peers == "") print n + 0 }' $_pf 2>/dev/null || { [ "$1" = peers ] || echo 0; }
 }
 
 # Wi-Fi 칩을 본 적이 있는가(HMG-API SystemCheck와 같은 기준: SDIO 장치가 지금 있거나, HMG-API가 한 번 본 기록)
@@ -437,7 +446,7 @@ wlan_up() {
   return 1
 }
 # 순정 bcmdhd가 이번 부팅에 칩 켜기를 포기했는가: 커널 줄(dhd_gave_up). 오래 켜 두어 그 줄이 밀려났으면 svc/nochip.sh의
-# 이번 부팅 칩 없음 기록으로 본다([동글 켜기]는 부팅 뒤 오래 지나 누를 수 있음)
+# 이번 부팅 칩 없음 기록으로 본다([무선 다시 붙이기]의 동글 켜기는 부팅 뒤 오래 지나 누를 수 있음)
 stock_gave_up() { dhd_gave_up || this_boot $NOCHIP; }
 # 장치($1 sysfs 이름, $2 장치 번호)가 붙은 때(부팅 뒤 정수 초): 커널 줄 "usb <이름>: new … device number <번호> using …"의 시각.
 # 못 찾으면(링 버퍼에서 밀려남) 빈 값
@@ -446,11 +455,22 @@ dongle_since() {
     'index($0, d) && index($0, n) { s = $0 } END { if (s != "") { sub(/^[^[]*\[ */, "", s); sub(/\].*$/, "", s); print int(s) } }'
 }
 
-# [동글 켜기](#60): 관리 앱이 앱 개인 폴더에 쓰는 요청(꼴은 reboot.req와 같음: "<요청 id> <boot_id> <부팅 뒤 초>", 서비스
-# "req"의 status.sh --take만 받음)과 그 결과(644: id·boot·code, 그리고 svc/dongle.sh --now가 쓰면 usb·drv). 다른 앱은 그 폴더에 쓸 수 없다
-DGREQ=${NX4_DGREQ:-/data/data/io.github.jayparklab.nx4kor/files/dongle.req}
+# 동글 켜기(svc/dongle.sh --now)의 결과(644: id·boot·code·usb·drv). svc/reconnect.sh는 이것을 $W/reconnect.dg로 바꿔 받는다(2026-12-05
+# [동글 켜기]를 [무선 다시 붙이기]에 합침. 예전 판의 [동글 켜기] 요청 dongle.req는 더 받지 않음)
 DGRES=${DGRES:-/data/local/tmp/nx4-kor-dongle-result.txt}
-# [동글 켜기]를 누르기 전·뒤의 기록(svc/dongle.sh --now가 $W/dongle-before.txt·dongle-after.txt로 씀. USB 진단 [모으기]가 logs/로 모음,
+# [무선 다시 붙이기](#122, 2026-12-04): 관리 앱이 앱 개인 폴더에 쓰는 요청(꼴은 reboot.req와 같음: "<요청 id> <boot_id> <부팅 뒤 초>",
+# 서비스 "req"의 status.sh --take만 받음. 다른 앱은 그 폴더에 쓸 수 없다)과 결과(644: id·boot·code, svc/reconnect.sh --now가 쓰면 way·tool·cp·usb·drv)
+RCREQ=${NX4_RCREQ:-/data/data/io.github.jayparklab.nx4kor/files/reconnect.req}
+RCRES=${RCRES:-/data/local/tmp/nx4-kor-reconnect-result.txt}
+# "<pid> <boot_id>" 잠금 파일($1)의 pid가 이번 부팅에 살아 있는가(자기 자신은 뺀다). 그러면 LK_PID에 pid.
+# svc/reconnect.sh와 svc/dongle.sh가 서로의 잠금(reconnect.pid·dongle.pid)을 본다. 폰만 기다리는 다시 붙이기(reconnect.cpwait)는 reconnect.sh만 본다
+lock_alive() {
+  LK_PID=; _lk=$(cat $1 2>/dev/null) || return 1
+  set -- $_lk
+  [ -n "$1" ] && [ "$1" != "$$" ] && [ "$2" = "$(boot_id)" ] && [ -d $PROC/$1 ] || return 1
+  LK_PID=$1
+}
+# 동글 켜기 전·뒤의 기록(svc/dongle.sh --now가 $W/dongle-before.txt·dongle-after.txt로 씀. USB 진단 [모으기]가 logs/로 모음,
 # #60 2026-11-26 결정). USB 장치, 순정 자리, bcmdhd, wlan0, hostapd, HMG-API 지기·nochip 기록, 커널 줄 일부. MAC 꼴 값은 가린다
 dongle_snap() {
   boot_secs

@@ -1,12 +1,13 @@
 #!/bin/sh
-# tests/mod/donglenow.sh: svc/dongle.sh --now(관리 앱 동글 켜기)와 preun.sh 동글(#124 영역 파일). 입구 tests/mod-test.sh가 부른다: sh tests/mod-test.sh donglenow
+# tests/mod/donglenow.sh: svc/dongle.sh --now(관리 앱 [무선 다시 붙이기]의 동글 켜기)와 preun.sh 동글(#124 영역 파일). 입구 tests/mod-test.sh가 부른다: sh tests/mod-test.sh donglenow
 # 규칙은 docs/development.md "테스트": 이 영역에 필요한 것은 이 영역 안에서 만든다(tests/lib.sh의 만드는 함수), 파일은 ${T} 안에만 쓴다
 B=$(cd "$(dirname "$0")/../.." && pwd)
 . "$B/tests/lib.sh"
 area_begin donglenow
 part "l2 dongle.sh --now(동글 켜기)"
 mkpkg; mkstatus; mkdongle
-# --- svc/dongle.sh --now <요청 id>: 관리 앱 [동글 켜기](#60). 감시자가 부른다. 결과(DGRES)와 누르기 전·뒤 기록($W/dongle-*.txt) ---
+# --- svc/dongle.sh --now <요청 id>: 동글 켜기(#60. 2026-12-05부터 관리 앱 [무선 다시 붙이기]의 svc/reconnect.sh가 부름). 결과(DGRES)와
+# 누르기 전·뒤 기록($W/dongle-*.txt) ---
 dgv() { awk -F= -v k="$1" '$1 == k { print substr($0, length(k) + 2) }' $T/ddgres; }
 # 부팅 뒤 오래(500초) 지나 꽂은 동글, 순정 bcmdhd가 부팅 때 포기한 채 남음, AP 없음 → 걸고, 순정을 내리고, AP를 껐다 켜 뜸
 dgreset; echo "500.00 1.00" > $T/duptime; echo "bcmdhd 1234567 0 - Live 0xbf000000" > $T/dmodules; mkdir -p $T/dsysmod/bcmdhd/parameters; echo live > $T/dsysmod/bcmdhd/initstate
@@ -62,6 +63,36 @@ dgreset; echo "500.00 1.00" > $T/duptime; echo "bcmdhd 1234567 0 - Live 0xbf0000
 check "  순정의 포기한 줄이 링 버퍼에서 밀려났어도 nochip.sh의 이번 부팅 칩 없음 기록이 있으면 순정을 내림, AP를 띄우면 그 기록을 지움(관리 앱이 실제 AP를 봄, #107)" \
   'grep -qx "rmmod bcmdhd live" $T/mcalls && [ "$(dgv code)" = ok ] && [ ! -e $T/unochip.dg ] && grep -q "동글로 AP를 띄워 이번 부팅의 칩 없음 기록을 지움" $T/dg.out' || cat $T/dg.out
 rm -f $T/unochip.dg
+# 동글 켜기·다시 붙음(dongle.sh --now·--auto)은 다른 [무선 다시 붙이기](#122)가 도는 동안 하지 않는다(AP를 둘이 함께 만지지 않게)
+dgreset; mkdir -p $T/dw $T/dproc/4242; echo "4242 test-boot-id" > $T/dw/reconnect.pid; dgnow 777020 PROC=$T/dproc
+check "dongle.sh --now: [무선 다시 붙이기](같은 부팅의 reconnect.pid, 살아 있음)가 돌면 하지 않고 code=busy, dongle.pid를 쥐지 않음" \
+  '[ "$(dgv code)" = busy ] && [ ! -s $T/mcalls ] && [ ! -e $T/dw/dongle.pid ] && grep -q "\[무선 다시 붙이기\]가 도는 중(pid 4242)" $T/dg.out' || cat $T/dg.out
+dgreset; mkdir -p $T/dw $T/dproc/4242; echo "4242 test-boot-id" > $T/dw/reconnect.cpwait; dgnow 777021 PROC=$T/dproc APTOOL_UP=1
+check "  [무선 다시 붙이기]가 폰만 기다리는 동안(reconnect.cpwait, AP를 만지지 않음)은 막지 않고 켬(PR #145 리뷰 6)" '[ "$(dgv code)" = ok ] && ! grep -q "\[무선 다시 붙이기\]가 도는 중" $T/dg.out' || cat $T/dg.out
+# 2026-12-05 [동글 켜기]를 [무선 다시 붙이기]에 합침: svc/reconnect.sh가 자기 잠금(reconnect.pid)을 쥔 채 dongle.sh --now를 부르고,
+# 자기 pid를 NX4_DG_PARENT로 준다. dongle.sh는 그 pid의 잠금으로는 막지 않는다
+dgreset; mkdir -p $T/dw $T/dproc/4242; echo "4242 test-boot-id" > $T/dw/reconnect.pid; dgnow 777022 PROC=$T/dproc APTOOL_UP=1 NX4_DG_PARENT=4242
+check "dongle.sh --now: [무선 다시 붙이기]가 부른 것이면(NX4_DG_PARENT가 reconnect.pid의 pid) 그 잠금으로 막지 않고 켬, 그 잠금은 그대로 둠" \
+  '[ "$(dgv code)" = ok ] && grep -qx "4242 test-boot-id" $T/dw/reconnect.pid && ! grep -q "\[무선 다시 붙이기\]가 도는 중" $T/dg.out && grep -q "\[무선 다시 붙이기\]의 동글 켜기 777022" $T/dg.out' || cat $T/dg.out
+dgreset; mkdir -p $T/dw $T/dproc/4242; echo "4242 test-boot-id" > $T/dw/reconnect.pid; dgnow 777023 PROC=$T/dproc APTOOL_UP=1 NX4_DG_PARENT=4243
+check "  NX4_DG_PARENT가 잠금의 pid와 다르면 그대로 busy" '[ "$(dgv code)" = busy ] && [ ! -s $T/mcalls ]' || cat $T/dg.out
+# 진짜 reconnect.sh → 진짜 dongle.sh: 동글 차(묶음에 드라이버 목록, 칩 없음, 동글 쪽이 서지 않음)에서 누르면 동글을 켜고 그 결과를
+# \$W/reconnect.dg로 받아 [무선 다시 붙이기]의 결과(RCRES)로 낸다. 블루투스·AP 도구(NX4_RCTOOL)는 부르지 않는다.
+# rcself는 자기 pid를 가짜 /proc(PROC)에 만들고 같은 pid로 reconnect.sh가 된다(exec): dongle.sh가 reconnect.sh의 잠금을 살아 있는 것으로
+# 보므로, reconnect.sh가 NX4_DG_PARENT로 자기 잠금을 넘기지 않으면 busy가 되어 이 테스트가 실패한다
+dgreset; echo "500.00 1.00" > $T/duptime; : > $T/ddmesg; rm -f $T/drcres $T/drccalls $T/drcpid
+printf '#!/bin/sh\necho "rctool $*" >> %s/drccalls\n' $T > $T/bin/drctool; chmod +x $T/bin/drctool
+printf '#!/bin/sh\nmkdir -p %s/dproc/$$\necho $$ > %s/drcpid\nexec sh "$@"\n' $T $T > $T/bin/rcself; chmod +x $T/bin/rcself
+(env PATH=$P0 BB=$T/bin/bb NX4_APP=$DA NX4_ROOT=$T/droot W=$T/dw BOOT_ID=$T/bootid UPTIME=$T/duptime WIFI_SEEN=$T/dseen SDIO=$T/dsdio NX4_DMESG=$T/ddmesg \
+   SYSNET=$T/dnet HMGDATA=$T/dh USBDEV=$T/dusb KO_SLOT=$T/dslot/bcmdhd.ko MOUNTINFO=$T/dmountinfo FAKEDATA=$DM/data PROCMOD=$T/dmodules \
+   SYSMOD=$T/dsysmod PROCNET=$T/dprocnet DONGLE=$T/ddongle NOCHIP=$T/dnochip NX4_APTOOL=$T/bin/fakeaptool NX4_DONGLE_POLL=0.1 NX4_DONGLE_SPOLL=0.1 \
+   NX4_DONGLE_FTRIES=20 NX4_DONGLE_STRIES=200 NX4_DONGLE_LIVE=3 NX4_DONGLE_WLAN=1 NX4_DONGLE_AP=1 NX4_STATUS_CMD=$T/bin/fakestatus \
+   RCRES=$T/drcres NX4_RCTOOL=$T/bin/drctool NX4_RC_WATCH=2 NX4_RC_POLL=0.1 PROC=$T/dproc APTOOL_UP=1 \
+   $T/bin/rcself $DA/svc/reconnect.sh --now 777030) > $T/drc.out 2>&1
+_drc() { awk -F= -v k="$1" '$1 == k { print substr($0, length(k) + 2) }' $T/drcres; }
+check "reconnect.sh → dongle.sh(둘 다 진짜): 동글 차에서 누르면 동글을 켜고(드라이버 걸기·AP 껐다 켜기) 폰을 기다림, 결과는 [무선 다시 붙이기]의 것(id·way=dongle·usb·drv, 폰이 안 붙어 nocp), 블루투스·AP 도구는 부르지 않음, 잠금·reconnect.dg·dongle.pid를 지움, dongle.sh는 살아 있는 부른 쪽 잠금(NX4_DG_PARENT)을 막지 않음" \
+  '[ -s $T/drcpid ] && [ -d $T/dproc/$(cat $T/drcpid) ] && [ "$(_drc id)" = 777030 ] && [ "$(_drc code)" = nocp ] && [ "$(_drc way)" = dongle ] && [ "$(_drc usb)" = 0bda:b831 ] && [ "$(_drc drv)" = rtl8831bu ] && [ ! -e $T/drccalls ] && grep -qx "aptool restart" $T/mcalls && grep -q "\[무선 다시 붙이기\]의 동글 켜기 777030" $T/drc.out && [ ! -e $T/dw/reconnect.pid ] && [ ! -e $T/dw/reconnect.cpwait ] && [ ! -e $T/dw/reconnect.dg ] && [ ! -e $T/dw/dongle.pid ] && [ ! -e $T/ddgres ]' || { cat $T/drc.out $T/drcres; }
+rm -f $T/drcres $T/drccalls $T/dstatus.calls $T/drcpid
 rm -f $T/ps.out
 # lib.sh dongle_present(nochip·관리 앱 판정): 만든 곳 패턴(0bda·2357) 밖이어도 이 묶음의 드라이버가 받는 USB ID면 동글로 봄(PR #99 리뷰 2)
 dgreset; rm -rf $T/dusb/4-1; usbdev $T/dusb 4-1 0b05 1841; echo "0b05:1841 rtl88x2bu" >> $DA/drivers/usb-ids.txt

@@ -1,26 +1,27 @@
 #!/bin/sh
-# tests/mod/statustake.sh: status.sh --take(관리 앱의 재부팅·동글 켜기 요청)(#124 영역 파일). 입구 tests/mod-test.sh가 부른다: sh tests/mod-test.sh statustake
+# tests/mod/statustake.sh: status.sh --take(관리 앱의 재부팅·무선 다시 붙이기 요청)(#124 영역 파일). 입구 tests/mod-test.sh가 부른다: sh tests/mod-test.sh statustake
 # 규칙은 docs/development.md "테스트": 이 영역에 필요한 것은 이 영역 안에서 만든다(tests/lib.sh의 만드는 함수), 파일은 ${T} 안에만 쓴다
 B=$(cd "$(dirname "$0")/../.." && pwd)
 . "$B/tests/lib.sh"
 area_begin statustake
 part "k status.sh --take 요청"
 mkpkg
-# status.sh --take: 관리 앱이 [지금 재부팅]·[동글 켜기]를 누르면 요청 파일(앱 개인 폴더의 reboot.req·dongle.req)을 쓰고
-# 서비스 req(svc/req.sh)를 부른다. req는 status.sh --take를 한 번 돌리고 끝난다(감시자 없음, #82). 여기서는 요청마다 바로 돌린다
+# status.sh --take: 관리 앱이 [지금 재부팅]·[무선 다시 붙이기]를 누르면 요청 파일(앱 개인 폴더의 reboot.req·reconnect.req)을 쓰고
+# 서비스 req(svc/req.sh)를 부른다(예전 [동글 켜기]의 dongle.req는 2026-12-05 [무선 다시 붙이기]에 합쳐 받지 않음). req는 status.sh --take를 한 번 돌리고 끝난다(감시자 없음, #82). 여기서는 요청마다 바로 돌린다
 RW=$T/rw; rm -rf $RW; mkdir -p $RW/w $RW/bk $RW/proc
 printf '#!/bin/sh\necho reboot >> %s/rbcalls\nexit 1\n' $RW > $T/bin/fakereboot; chmod +x $T/bin/fakereboot
 echo "100.00 50.00" > $RW/uptime
 rtake() { (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$RW/w BK=$RW/bk PROG=$RW/prog NOTICE=$RW/notice BOOT_ID=$T/bootid UPTIME=$RW/uptime PROC=$RW/proc STATUS=$RW/status.txt \
    NX4_RBREQ=$RW/reboot.req RBRES=$RW/rbres NX4_REBOOT=$T/bin/fakereboot NX4_SYNC=true NX4_RB_WAIT=10 NX4_APLOG=$RW/ap.log \
-   HOOKSTARTS=$RW/hook/starts HMGINST=$RW/inst NX4_DMESG=$RW/dmesg NX4_DGREQ=$RW/dongle.req DGRES=$RW/dgres NX4_STATUS_CMD=true WIFI_SEEN=$RW/noseen SDIO=$RW/nosdio \
+   HOOKSTARTS=$RW/hook/starts HMGINST=$RW/inst NX4_DMESG=$RW/dmesg NX4_STATUS_CMD=true WIFI_SEEN=$RW/noseen SDIO=$RW/nosdio \
+   NX4_RCREQ=$RW/reconnect.req RCRES=$RW/rcres WIFIASKS=$RW/nowifiasks \
    sh $TP/bin/status.sh --take) >> $RW/take.out 2>&1; echo $? > $RW/take.rc; }
 rbreq() { echo "$1 $2 $3" > $RW/reboot.req.tmp; mv -f $RW/reboot.req.tmp $RW/reboot.req; rtake; }
 # 요청이 없으면 아무것도 하지 않고 바로 끝난다(상태 파일도 쓰지 않음: 화면을 열 때의 launch와 따로). 판정까지 내려가면
 # STATUS에 상태 파일을 쓰고 한 줄 요약을 내므로 둘 다 없어야 한다(PR #135 리뷰 2)
 rtake
 check "status.sh --take: 요청이 없으면 바로 끝남(reboot 안 부름, 결과·상태 파일 안 씀, 한 줄 요약 없음)" \
-  '[ "$(cat $RW/take.rc)" = 0 ] && [ ! -e $RW/rbcalls ] && [ ! -e $RW/rbres ] && [ ! -e $RW/dgres ] && [ ! -e $RW/status.txt ] && [ ! -s $RW/take.out ]' || { cat $RW/take.out; ls $RW $RW/w; }
+  '[ "$(cat $RW/take.rc)" = 0 ] && [ ! -e $RW/rbcalls ] && [ ! -e $RW/rbres ] && [ ! -e $RW/rcres ] && [ ! -e $RW/status.txt ] && [ ! -s $RW/take.out ]' || { cat $RW/take.out; ls $RW $RW/w; }
 rbreq 5001 test-boot-id 95
 check "status.sh --take: 이번 부팅의 새 요청(5초 전) → sync 뒤 reboot을 부름, 명령이 돌아오면 결과 code=cmd(앱은 RESET 안내), 요청 지움" \
   '[ "$(grep -c reboot $RW/rbcalls 2>/dev/null)" = 1 ] && grep -qx "id=5001" $RW/rbres && grep -qx "code=cmd" $RW/rbres && [ ! -f $RW/reboot.req ] && grep -q "관리 앱에서 재부팅 요청" $RW/ap.log'
@@ -75,22 +76,24 @@ check "  커널 줄 'hooks on'(10초)이고 starts=6이면 10+120+15=145초 전(
 echo "150.00 50.00" > $RW/uptime; c0=$(rbn); rbreq 5018 test-boot-id 145
 check "  145초가 지나면(부팅 뒤 150초) starts=6이어도 막지 않음" '[ "$(rbn)" = $((c0+1)) ]'
 echo "100.00 50.00" > $RW/uptime; : > $RW/dmesg
-# [동글 켜기](#60): --take가 dongle.req를 받아 svc/dongle.sh --now <id>를 따로(setsid) 띄우고 바로 끝난다(이 묶음에는 동글
-# 드라이버가 없어 nodrivers로 답함). PC에는 setsid가 없어 이 블록에서만 그대로 돌리는 가짜를 둔다
+# [무선 다시 붙이기](#122): --take가 reconnect.req를 받아 svc/reconnect.sh --now <id>를 따로(setsid) 띄운다. 이 상태 파일에는
+# 프로젝션 AP 요청이 없고 이 묶음에는 동글 드라이버가 없어 reconnect.sh는 블루투스 쪽으로 가 도구를 부르지 않고 noproj로 답한다
+# (도구·동글 켜기까지 가는 길은 reconnect 영역). PC에는 setsid가 없어 이 블록에서만 그대로 돌리는 가짜를 둔다
 printf '#!/bin/sh\nexec "$@"\n' > $T/bin/setsid; chmod +x $T/bin/setsid
-dgwait() { _k=0; until grep -qx "id=$1" $RW/dgres 2>/dev/null || [ $_k -ge 100 ]; do /bin/sleep 0.1; _k=$((_k+1)); done; }
-dgreq() { echo "$1 $2 $3" > $RW/dongle.req.tmp; mv -f $RW/dongle.req.tmp $RW/dongle.req; rtake; dgwait $1; }
-c0=$(rbn); dgreq 6001 test-boot-id 95
-check "status.sh --take: 이번 부팅의 새 [동글 켜기] 요청을 받아 dongle.sh --now <id>를 띄움(결과 id·code, 요청 지움, ap.log에 줄), 재부팅은 하지 않음" \
-  'grep -qx "id=6001" $RW/dgres && grep -qx "code=nodrivers" $RW/dgres && [ ! -f $RW/dongle.req ] && grep -q "관리 앱에서 동글 켜기 요청" $RW/ap.log && grep -q "이 묶음에 동글 드라이버가 없음" $RW/ap.log && [ "$(rbn)" = $c0 ]' || { cat $RW/dgres $RW/ap.log; }
-dgreq 6002 other-boot 95
-check "  지난 부팅의 요청 → code=bad" 'grep -qx "id=6002" $RW/dgres && grep -qx "code=bad" $RW/dgres' || cat $RW/dgres
-dgreq 6003 test-boot-id 30
-check "  40초보다 오래된 요청 → code=old" 'grep -qx "id=6003" $RW/dgres && grep -qx "code=old" $RW/dgres' || cat $RW/dgres
-# 서비스 req를 다시 부르면 hmgapid가 돌던 것을 프로세스 그룹째 멈추므로 dongle.sh --now는 setsid로 따로 띄운다. PC의 가짜 setsid는
-# 그대로 돌리기만 해 결과로는 가를 수 없어 코드로 본다(PR #135 리뷰 2)
-check "  dongle.sh --now는 busybox setsid로 따로 띄움(서비스 req를 다시 불러도 멈추지 않음)" \
-  'grep -qF "\$BB setsid sh \$APP/svc/dongle.sh --now" $TP/bin/status.sh'
+rcwait() { _k=0; until grep -qx "id=$1" $RW/rcres 2>/dev/null || [ $_k -ge 100 ]; do /bin/sleep 0.1; _k=$((_k+1)); done; }
+rcreq() { echo "$1 $2 $3" > $RW/reconnect.req.tmp; mv -f $RW/reconnect.req.tmp $RW/reconnect.req; rtake; rcwait $1; }
+c0=$(rbn); rcreq 7001 test-boot-id 95
+check "status.sh --take: 이번 부팅의 새 [무선 다시 붙이기] 요청을 받아 reconnect.sh --now <id>를 띄움(결과 id·code·way, 요청 지움, ap.log에 줄), 재부팅은 하지 않음" \
+  'grep -qx "id=7001" $RW/rcres && grep -qx "code=noproj" $RW/rcres && grep -qx "way=bt" $RW/rcres && [ ! -f $RW/reconnect.req ] && grep -q "관리 앱에서 무선 다시 붙이기 요청: 동글을 켜거나 블루투스와 무선 연결용 Wi-Fi를 껐다 켬" $RW/ap.log && grep -q "공식 무선 모드가 프로젝션 AP를 요청하지 않음" $RW/ap.log && [ "$(rbn)" = $c0 ]' || { cat $RW/rcres $RW/ap.log; }
+rcreq 7002 other-boot 95
+check "  [무선 다시 붙이기] 지난 부팅의 요청 → code=bad" 'grep -qx "id=7002" $RW/rcres && grep -qx "code=bad" $RW/rcres && grep -q "무선 다시 붙이기 요청 거절: 이번 부팅의 새 요청이 아님" $RW/ap.log' || cat $RW/rcres
+rcreq 7003 test-boot-id 30
+check "  [무선 다시 붙이기] 40초보다 오래된 요청 → code=old" 'grep -qx "id=7003" $RW/rcres && grep -qx "code=old" $RW/rcres' || cat $RW/rcres
+check "  reconnect.sh --now는 busybox setsid로 따로 띄움(서비스 req를 다시 불러도 멈추지 않음, PR #135 리뷰 2: 가짜 setsid로는 가를 수 없어 코드로 봄)" \
+  'grep -qF "\$BB setsid sh \$APP/svc/reconnect.sh --now" $TP/bin/status.sh'
+# 예전 [동글 켜기]의 요청(dongle.req)은 2026-12-05 [무선 다시 붙이기]에 합쳐 받지 않는다. 동글 켜기는 reconnect.sh가 누른 때 고른다
+check "  [동글 켜기]의 요청은 받지 않음: status.sh·lib.sh에 요청 경로(DGREQ)가 없고 --take가 dongle.sh를 직접 띄우지 않음" \
+  '! grep -q DGREQ $TP/bin/status.sh $TP/svc/lib.sh && ! grep -q "setsid sh \$APP/svc/dongle.sh" $TP/bin/status.sh'
 rm -f $T/bin/setsid
 # 감시자는 없다(#82): status.sh에 --watch·끝 시각 파일이 남지 않고, 관리 앱은 요청 뒤 서비스 req를 부른다
 check "  감시자 없음: status.sh에 --watch 인자·끝 시각 파일이 없고 서비스 req(svc/req.sh)는 status.sh --take를 돌림, 관리 앱은 요청 파일을 쓴 뒤 서비스 req를 부르고 감시자 파일을 보지 않음" \

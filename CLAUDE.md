@@ -7,11 +7,12 @@
   - **다른 프로젝트(공식 무선 모드, HMG-API, Korea Projection)에 기여하는 길은 선택지에 넣지 않습니다**(2026-11-25 사용자 결정). 고침과 한국 맞춤은 이 저장소의 모드에 넣습니다. 공식 모드와 같은 훅 지점은 `change`·`observe`로만 겁니다(`replace`로 겹치면 공식 모드가 꺼짐, #17).
   - 한국 카플레이 길안내([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)): KP의 보정을 `hooks/`로 가져와 공식 모드 옆 DiPO에서 돌립니다(`docs/design.md` "한국 카플레이 길안내"). 그 안의 아이콘·HUD 목록·다시 보내기·차선 그림은 [#146](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/146)부터 이 모드가 새로 쓴 코드입니다.
   - 근거와 역할 표는 [#38](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/38)과 `docs/design.md` "2.1.0 구조"에 있습니다. 2.1.0의 할 일 [#45](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/45)와 첫 차 확인 [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)은 닫았습니다.
-  - 다음 판 2.2.0(마일스톤 2.2.0)은 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48))과 관리 앱 동글 켜기([#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60))입니다. 우리 모드에 넣을 다른 한국 맞춤과 남은 차 확인은 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)에 있습니다.
+  - 다음 판 2.2.0(마일스톤 2.2.0)은 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48))과 관리 앱 동글 켜기([#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60), 2026-12-05 [무선 다시 붙이기]에 합침)입니다. 우리 모드에 넣을 다른 한국 맞춤과 남은 차 확인은 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)에 있습니다.
   - 모드(`mod/`)와 관리 앱 판정은 2.1.0 구조로 바꿨습니다(한국 포크 무선 모드 2.4.5와 `svc/hotspot.sh`를 빼고 관리 앱·`launch` 서비스·`svc/lib.sh`만 남김). USB 설치기(`usb/troubleShooter`, `scripts/build.sh`)도 2.1.0 구조로 바꿨습니다(HMG-API 쪽 일, 공식 무선 모드 설치, 옛 2.0.x 되돌리기, map·적용, PR #52). 2.0.x는 정식 없이 끝냅니다.
   - 2.0.x의 마지막 `release/2.0.4`(`v2.0.4-beta.1`)는 `main`에 합치지 않고 지웠습니다.
 - 관리 앱은 지금 UI를 그대로 둡니다(사용자 결정). 예외로 결과 화면 제목 줄 왼쪽 위의 `<`는 차 화면 맨 위 시스템 줄의 `<`와 겹쳐 뺐습니다(2026-11-27 사용자 결정).
   - 예외 둘째(2026-12-03 사용자 결정): [USB 진단 기록 모으기]는 문구 한 줄 창 대신 설치 진행 화면과 같은 화면(단계·막대·%·경과 시간)으로 보입니다. 모으는 동안 회색 안내 "끝날 때까지 USB를 빼지 마세요"를 두고, 끝나면 시안 표시 줄 "이제 USB를 빼도 됩니다"와 저장한 폴더·걸린 시간을 보입니다. [닫기]는 두고, 닫아도 결과 화면 버튼 위 띠가 진행과 결과를 알립니다(`docs/design.md` "관리 앱").
+  - 예외 셋째(2026-12-04 사용자 결정, [#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122)): 결과 화면 [지금 재부팅] 바로 위에 [무선 다시 붙이기] 버튼을 둡니다. 2026-12-05 [동글 켜기]를 이 버튼에 합쳤습니다(사용자 결정 "내비가 누른 때 고름", PR #145). 공식 무선 모드가 프로젝션 AP를 요청한 내비와 칩 없이 동글로 무선을 쓰는 내비에서 보이고(동글 드라이버가 없는 묶음에서 Wi-Fi 부품이 없거나 다른 Wi-Fi 패키지가 Wi-Fi를 쓰면 숨김), 누를 때만 돕니다(자동으로 돌지 않음). 동글 쪽이 서지 않은 동글 차면 동글을 켜고(블루투스는 둠), 그 밖이면 블루투스와 무선 연결용 Wi-Fi를 껐다 켭니다. 공식 모드의 ★ 버튼 같은 다른 입구는 건드리지 않습니다(`docs/design.md` "무선 다시 붙이기").
 
 ## 문서 위치
 

@@ -87,6 +87,17 @@ NX4 KOR는 GNU AGPL-3.0입니다(`LICENSE`). 아래는 다른 프로젝트에서
 - 라이선스: GNU AGPL-3.0(이 저장소와 같음)
 - 대응 소스: https://github.com/Open-HMG/hmgapi-wireless-cp-aa/tree/v2.2.0
 
+## hmgapi-bounce의 블루투스·AP 껐다 켜기 (lemoyneiv, AGPL-3.0)
+
+관리 앱 [무선 다시 붙이기]([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122), 2026-12-04)가 블루투스와 프로젝션 AP를 껐다 켜는 차례와 순정 서비스 호출을 이 프로젝트에서 따랐습니다. GNU AGPL-3.0(이 저장소와 같음)이고, 파일 머리말에 출처와 이 저장소가 바꾼 것을 적었습니다.
+
+| 이 저장소의 파일 | 가져온 곳 | 바꾼 것 |
+|---|---|---|
+| `hooks/src/io/github/jayparklab/nx4kor/hook/ReconnectTool.java` | hmgapi-bounce(lemoyneiv, https://github.com/lemoyneiv/hmgapi-bounce) 커밋 `5748e8701d506ee8ed0446c702c408fb91ae22ee`(2026-12-01)의 `hmgapi-bounce/app/java/dev/lemoyne/bounce/BounceRunner.java`(블루투스 끄기 → AP 끄기 → 둘 다 꺼지길 기다림 → AP 켜기 → 블루투스 켜기, `ServiceManager`의 `wifi`·`bluetooth_manager`와 그 호출)와 `BouncePolicy.java`(블루투스가 켜지는 중·켜짐이면 `enable()`을 다시 부르지 않음, AP가 꺼지는 중·켜지는 중·켜짐이면 다시 켜지 않음) | 이 저장소가 새로 씀: 패키지, 관리 앱 버튼으로만 돎(자동·상주 없음), 프로젝션 끊기·소리 끄기·앱 다시 띄우기·폰에 다시 붙으라는 요청·차의 Wi-Fi 클라이언트 바꾸기를 하지 않음(클라이언트가 켜져 있으면 아무것도 하지 않음), 다른 AP 설정으로 다시 켜지 않음, 블루투스 상태로 켜는 중을 가를 수 있을 때(`getState()`)만 꺼진 채면 3초마다 다시 켜기를 청함(Android 4.4는 원본처럼 한 번만), 기다림마다 상한(꺼짐 10초, AP 15초, 블루투스 10초), 처음부터 꺼진 블루투스는 둠, 결과를 한 줄과 종료 코드로. 테스트 `tests/tools/reconnect/ReconnectToolTest.java`(가짜 블루투스·AP·시계)도 이 저장소가 씀 |
+
+- 저작자: lemoyneiv. 원저작권은 저작자에게 있습니다.
+- 대응 소스: 이 저장소의 태그(릴리스마다), 그리고 위 커밋.
+
 ## USB Wi-Fi 동글 드라이버 (`drivers/`, GPL-2.0)
 
 - 2.2.0에서 USB Wi-Fi 동글을 지원하려고 넣었습니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). 이 폴더는 저장소의 다른 부분(AGPL-3.0)과 달리 **GNU GPL 2.0**입니다(전문 `drivers/COPYING`). 리눅스 커널 모듈인 드라이버가 GPL-2.0이기 때문입니다.

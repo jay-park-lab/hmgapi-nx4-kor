@@ -3,10 +3,11 @@
 # 앱이 열릴 때 hmgapid service-start launch → svc/launch.sh가 이 스크립트를 root로 부른다.
 #   (인자 없음) 상태 파일을 쓴다. 설치가 진행 중이면 끝난 뒤 한 번 더 쓰도록 --wait를 뒤에 남긴다.
 #   --wait      설치가 진행 중이면 끝날 때까지(최대 15분) 기다렸다가 상태 파일을 다시 쓴다.
-#   --take      관리 앱의 [지금 재부팅]·[동글 켜기] 요청을 한 번 받고 끝난다([동글 켜기]는 svc/dongle.sh --now가 동글 드라이버를 건다).
+#   --take      관리 앱의 [지금 재부팅]·[무선 다시 붙이기] 요청을 한 번 받고 끝난다([무선 다시 붙이기]는 svc/reconnect.sh --now가
+#               동글을 켜거나 블루투스와 무선 연결용 Wi-Fi를 껐다 켠다. 예전 [동글 켜기]는 2026-12-05 여기에 합침).
 #               앱이 요청 파일을 쓴 뒤 HMG-API 서비스 "req"(svc/req.sh)로 부른다(#82. 그 전에는 화면을 연 뒤 10분 동안 1초마다
 #               깨는 감시자 --watch가 받았다. 이제 버튼을 누르지 않으면 아무것도 돌지 않는다).
-#   --once      상태 파일만 새로 쓴다(설치 대기를 남기지 않음). svc/dongle.sh --now가 결과 앞에 부른다(#111).
+#   --once      상태 파일만 새로 쓴다(설치 대기를 남기지 않음). svc/reconnect.sh --now(와 그것이 부르는 svc/dongle.sh --now)가 결과 앞에 부른다(#111).
 # 2.1.0의 판정은 "HMG-API + 공식 무선 모드(wireless-carplay-aa) + 이 모드" 구조를 본다: HMG-API 판, 공식 모드가 깔리고 켜졌는지와
 # 그 판·훅, HMG-API 훅(map), HMG-API가 띄우는 프로젝션 AP, Wi-Fi 부품, USB Wi-Fi 동글. 상태 파일을 쓸 때는 읽기만 하고 아무것도 바꾸지 않는다.
 # 상태 파일에는 이름, 버전, 예/아니요, 개수만 넣는다(SSID, 비밀번호, 휴대폰 이름, MAC, IP 없음).
@@ -28,7 +29,7 @@ if [ "$1" = --wait ]; then
   WAITED=1
 fi
 
-# 이 스크립트의 기록(재부팅·동글 켜기 요청 줄). 여기서는 그대로 다시 정한다(PC 테스트가 이 줄의 경로를 바꾼다)
+# 이 스크립트의 기록(재부팅·무선 다시 붙이기 요청 줄). 여기서는 그대로 다시 정한다(PC 테스트가 이 줄의 경로를 바꾼다)
 APLOG=/data/nx4-kor/logs/ap.log
 # 서비스 래퍼(svc/env.sh)가 정한 위치
 [ -n "$NX4_APLOG" ] && APLOG=$NX4_APLOG
@@ -229,7 +230,7 @@ st_collect() {
   K_CP=$(cp_count); K_WPA=$(yesno running wpa_supplicant)
   K_WLAN=$(yesno [ -d $SYSNET/$WIF ]); K_CHIP=$(yesno wifi_chip_seen)
   # USB Wi-Fi 동글(#48·#60, 2.2.0): 이 묶음에 동글 드라이버가 있는가, 꽂힌 동글(USB ID와 그 드라이버), 순정 자리에 건 드라이버,
-  # [동글 켜기]를 보일지(드라이버가 있고 칩이 없는 내비)
+  # 동글로 무선을 쓰는 내비인가(드라이버가 있고 칩이 없음: [무선 다시 붙이기]가 동글 켜기도 함)
   K_DGDRV=$(yesno [ -r "$DONGLE_IDS" ]); K_DG=none; dongle_find && K_DG="$_DV $_DN"
   K_DGON=none; ko_on && K_DGON=$_KO
   K_DGBTN=no; [ $K_DGDRV = yes ] && [ $K_CHIP = no ] && K_DGBTN=yes
@@ -241,6 +242,9 @@ st_collect() {
   # 기록 뒤에 동글을 꽂았으면(칩·wlan0·동글이 보임) 기록을 믿지 않는다(lib.sh nochip_mark)
   K_NOCHIPW=$(yesno nochip_mark); K_NOCHIP=$K_NOCHIPW; [ $K_NOCHIP = yes ] || K_NOCHIP=$(yesno nochip_now)
   K_PROJ=$(yesno proj_asked $WM_ID); K_APBOOT=$(yesno this_boot $HMGWIFI/ap.boot); K_APFAIL=$(yesno this_boot $HMGWIFI/ap.fail)
+  # [무선 다시 붙이기](#122): 공식 무선 모드가 프로젝션 AP를 요청했을 때 보인다(busybox가 없으면 이 줄까지 오지 않음).
+  # Wi-Fi 부품이 없는 판정에서는 st_verdict가 숨기고, 동글로 무선을 쓰는 내비에서는 st_verdict가 보인다(동글 켜기)
+  K_RCBTN=$K_PROJ
   # nochip.sh가 쓴 ap.boot는 AP가 뜬 것이 아니고, 그 뒤 지기는 다시 시도하지 않는다. 그래서 ap_boot·ap_fail을 둘 다 no로 둔다:
   # 관리 앱 표가 "이번 부팅에 켰다가 꺼짐"·"다시 시도 중"을 보이지 않고, apoff 판정에도 들지 않는다(PR #86 리뷰 1)
   [ $K_NOCHIPW = yes ] && { K_APBOOT=no; K_APFAIL=no; }
@@ -331,10 +335,11 @@ st_verdict() {
     # 내비의 Wi-Fi 클라이언트(HMG-API 집 Wi-Fi 포함)가 켜져 있으면 HMG-API 지기는 라디오를 건드리지 않는다(Wi-Fi 칩은 하나)
     _vs wificlient 1 "내비가 일반 Wi-Fi에 접속하는 중이라 무선 연결용 Wi-Fi가 꺼져 있습니다. HMG-API 앱의 Home Wi-Fi를 쓰면 주차를 풀 때 돌아옵니다."
   elif [ "$K_DGBTN" = yes ] && [ "$K_DG" != none ] && [ "$K_DGON" != "${K_DG#* }" ] && [ "$K_DGON" != other ]; then
-    # 다른 모드가 순정 자리에 건 것(other)이면 [동글 켜기]도 건드리지 않고 other로 끝나므로 안내하지 않는다(PR #100 리뷰 7)
+    # 다른 모드가 순정 자리에 건 것(other)이면 동글 켜기도 건드리지 않고 other로 끝나므로 안내하지 않는다(PR #100 리뷰 7)
     # USB Wi-Fi 동글(#60): 칩이 없는 내비에 우리 드라이버가 받는 동글이 꽂혔는데 그 드라이버가 순정 자리에 걸리지 않았다(부팅 뒤에 꽂음).
-    # 그대로면 nochip의 ap.boot로 HMG-API 지기가 다시 시도하지 않거나 "켜는 중"·"못 켬"에 머문다. [동글 켜기]로 안내한다(PR #100 리뷰 4)
-    _vs dongleoff 1 "USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [동글 켜기]를 눌러 주세요."
+    # 그대로면 nochip의 ap.boot로 HMG-API 지기가 다시 시도하지 않거나 "켜는 중"·"못 켬"에 머문다. [무선 다시 붙이기]로 안내한다
+    # (PR #100 리뷰 4. 그 버튼이 동글 켜기를 함, 2026-12-05 [동글 켜기]를 합침)
+    _vs dongleoff 1 "USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [무선 다시 붙이기]를 눌러 주세요."
   elif [ "$K_DGBTN" = yes ] && [ "$K_DG" = none ] && [ "$K_DGUSED" = yes ] && [ "$K_DGON" != other ] \
       && { [ "$K_DGON" != none ] || [ "$K_NOCHIP" = yes ] || { [ -n "$K_UP" ] && [ "$K_UP" -ge "$DG_FIND" ]; }; }; then
     # USB Wi-Fi 동글이 빠짐: 칩이 없는 내비에서 동글을 쓰는 차(위 K_DGUSED)인데 지금 우리 드라이버가 받는 동글이 꽂혀 있지 않다.
@@ -372,6 +377,15 @@ st_verdict() {
   else
     _vs apfail 1 "HMG-API가 이번 부팅에 무선 연결용 Wi-Fi를 켜지 않았습니다. 내비를 재부팅해도 같으면 HMG-API 기록(/data/hmgapi/logs/hmgapi/wifi.log)을 확인해 주세요."
   fi
+  # [무선 다시 붙이기](#122)는 이번 부팅에 Wi-Fi 부품이 없거나(K_NOCHIP, nowifipart) 동글이 빠졌거나(donglegone) 꽂은 동글을 아직
+  # 켜지 않았으면(dongleoff) 숨긴다: 칩 차에서 누르면 블루투스만 껐다 켜고(통화가 끊김) AP는 켜질 수 없다(PR #145 리뷰 5).
+  # 다만 동글로 무선을 쓰는 내비(K_DGBTN: 묶음에 동글 드라이버가 있고 칩이 없음)에서는 보인다. 누르면 svc/reconnect.sh가 동글 쪽이
+  # 서지 않았음을 보고 동글을 켠다(블루투스는 둠, 예전 [동글 켜기]. 2026-12-05 사용자 결정으로 합침).
+  # 다른 Wi-Fi 패키지의 hostapd가 돌 때(otherwifi)는 늘 숨긴다: 안내는 그 패키지를 지우고 재부팅이고, 누르면 블루투스가 끊기거나
+  # AP를 켜 그 패키지와 Wi-Fi를 다툴 수 있다(리뷰 11)
+  [ "$K_NOCHIP" = yes ] && K_RCBTN=no
+  case "$V_CODE" in nowifipart|donglegone|dongleoff|otherwifi) K_RCBTN=no ;; esac
+  [ "$K_DGBTN" = yes ] && [ "$V_CODE" != otherwifi ] && K_RCBTN=yes
   # 차주용 요약 3줄
   case "$V_CODE" in
     installing) V_S1="설치: 진행 중" ;;
@@ -424,13 +438,16 @@ status_kv() {
   echo "feat_src=$K_FEATSRC"
   echo "chip=$K_CHIP"
   echo "wlan0=$K_WLAN"
-  # USB Wi-Fi 동글: 묶음의 드라이버(yes/no), 꽂힌 동글("<vid:pid> <드라이버>" 또는 none), 순정 자리에 건 것(드라이버·other·none), [동글 켜기],
+  # USB Wi-Fi 동글: 묶음의 드라이버(yes/no), 꽂힌 동글("<vid:pid> <드라이버>" 또는 none), 순정 자리에 건 것(드라이버·other·none),
+  # 동글로 무선을 쓰는 내비인가(dongle_btn: 드라이버가 있고 칩이 없음. 예전 [동글 켜기]의 키 이름을 둠, 관리 앱이 확인 창 문구를 고름),
   # 이 차에서 동글을 쓰는가(지금 우리 드라이버가 걸림, 또는 svc/dongle.sh의 기록이 있음)
   echo "dongle_drivers=$K_DGDRV"
   echo "dongle=$K_DG"
   echo "dongle_on=$K_DGON"
   echo "dongle_btn=$K_DGBTN"
   echo "dongle_used=$K_DGUSED"
+  # [무선 다시 붙이기](#122): 동글을 켜거나 블루투스와 무선 연결용 Wi-Fi를 껐다 켜는 버튼을 보이는가
+  echo "rc_btn=$K_RCBTN"
   # 이번 부팅에 칩이 없음(순정 드라이버가 포기함, svc/nochip.sh), 그래서 nochip.sh가 HMG-API의 다시 시도를 멈춤(ap.boot를 씀)
   echo "nochip=$K_NOCHIP"
   echo "nochip_mark=$K_NOCHIPW"
@@ -591,41 +608,43 @@ sysw_match() {
   esac
   return 1
 }
-# [동글 켜기] 요청($DGREQ, lib.sh, #60)을 하나 받는다. 받아도 되면 0. 받으면 바로 지운다. 이전 부팅·이미 받은 요청·깨진 값(bad),
-# 40초(NX4_RB_MAX)보다 오래됨·나이를 모름(old)이면 받지 않고 결과($DGRES)에 남긴다. 그 밖의 결과는 svc/dongle.sh --now가 쓴다
-dg_result() {
+# [무선 다시 붙이기] 요청($RCREQ, lib.sh, #122)을 하나 받는다. 받아도 되면 0. 받으면 바로 지운다. 이전 부팅·이미 받은 요청·깨진 값(bad),
+# 40초(NX4_RB_MAX)보다 오래됨·나이를 모름(old)이면 받지 않고 결과(${RCRES})에 남긴다. 그 밖의 결과는 svc/reconnect.sh --now가 쓴다.
+# 예전 판의 [동글 켜기] 요청(dongle.req)은 2026-12-05 [무선 다시 붙이기]에 합쳐 더 받지 않는다
+rc_result() {
   [ -n "$RQ_ID" ] || return 0
   ( umask 022
-    { echo "id=$RQ_ID"; echo "boot=$(cat ${BOOT_ID:-/proc/sys/kernel/random/boot_id} 2>/dev/null)"; echo "code=$1"; } > $DGRES.tmp \
-      && $BB chmod 644 $DGRES.tmp && $BB mv -f $DGRES.tmp $DGRES ) 2>/dev/null
+    { echo "id=$RQ_ID"; echo "boot=$(cat ${BOOT_ID:-/proc/sys/kernel/random/boot_id} 2>/dev/null)"; echo "code=$1"; } > $RCRES.tmp \
+      && $BB chmod 644 $RCRES.tmp && $BB mv -f $RCRES.tmp $RCRES ) 2>/dev/null
   return 0
 }
-take_dgreq() {
-  if ! req_peek $DGREQ $W/dongle.last; then
+take_rcreq() {
+  if ! req_peek $RCREQ $W/reconnect.last; then
     if [ -n "$RQ_RAW" ]; then
-      if [ "$RQ_RAW" != "$(cat $W/dongle.bad 2>/dev/null)" ]; then
-        echo "$RQ_RAW" > $W/dongle.bad
-        aplog "동글 켜기 요청 거절: 이번 부팅의 새 요청이 아님(이전 부팅·이미 받은 요청·깨진 값)"
-        dg_result bad
+      if [ "$RQ_RAW" != "$(cat $W/reconnect.bad 2>/dev/null)" ]; then
+        echo "$RQ_RAW" > $W/reconnect.bad
+        aplog "무선 다시 붙이기 요청 거절: 이번 부팅의 새 요청이 아님(이전 부팅·이미 받은 요청·깨진 값)"
+        rc_result bad
       fi
-      req_drop $DGREQ
+      req_drop $RCREQ
     fi
     return 1
   fi
-  req_drop $DGREQ
-  echo "$RQ_ID" > $W/dongle.last
+  req_drop $RCREQ
+  echo "$RQ_ID" > $W/reconnect.last
   _un=$(up_s)
-  case "$_un" in ''|*[!0-9]*) aplog "동글 켜기 요청 거절: 요청 나이를 알 수 없음"; dg_result old; return 1 ;; esac
+  case "$_un" in ''|*[!0-9]*) aplog "무선 다시 붙이기 요청 거절: 요청 나이를 알 수 없음"; rc_result old; return 1 ;; esac
   _ra=$((_un - RQ_EL))
-  if [ $_ra -lt 0 ] || [ $_ra -gt ${NX4_RB_MAX:-40} ]; then aplog "동글 켜기 요청 거절: 오래된 요청(${_ra}초)"; dg_result old; return 1; fi
+  if [ $_ra -lt 0 ] || [ $_ra -gt ${NX4_RB_MAX:-40} ]; then aplog "무선 다시 붙이기 요청 거절: 오래된 요청(${_ra}초)"; rc_result old; return 1; fi
   return 0
 }
-# 요청 받기(--take, #82): 관리 앱이 [지금 재부팅]·[동글 켜기]를 누르면 앱 개인 폴더에 요청 파일을 쓰고 HMG-API 서비스 "req"
+# 요청 받기(--take, #82): 관리 앱이 [지금 재부팅]·[무선 다시 붙이기]를 누르면 앱 개인 폴더에 요청 파일을 쓰고 HMG-API 서비스 "req"
 # (svc/req.sh, start=manual)를 부른다. hmgapid는 이 모드의 앱일 때만 받고 1초 안에 이 스크립트를 root로 띄운다. 있는 요청을 한 번씩
 # 받고 끝난다. 버튼을 누르지 않으면 아무것도 돌지 않는다(#82 전의 감시자 --watch는 화면을 열 때마다 10분 동안 1초마다 깼다).
-# 서비스를 다시 부르면 hmgapid는 아직 도는 이전 것을 그 프로세스 그룹째 멈추고 다시 띄운다. 그래서 1~2분 걸리는 [동글 켜기]
-# (svc/dongle.sh --now)는 setsid로 따로 띄운다(서비스가 끝나거나 다시 불려도 계속 돈다. 둘이 겹치지 않게 하는 것은 dongle.sh의
-# dongle.pid: 두 번째는 busy로 답함). 재부팅은 그 자리에서 한다(명령 기다림은 최대 NX4_RB_WAIT초).
+# 서비스를 다시 부르면 hmgapid는 아직 도는 이전 것을 그 프로세스 그룹째 멈추고 다시 띄운다. 그래서 1~3분 걸리는 [무선 다시 붙이기]
+# (svc/reconnect.sh --now, 동글 켜기면 그 안에서 svc/dongle.sh --now)는 setsid로 따로 띄운다(서비스가 끝나거나 다시 불려도 계속 돈다.
+# 겹치지 않게 하는 것은 reconnect.pid·dongle.pid: 두 스크립트는 서로의 것도 보고, 두 번째는 busy로 답함). 요청 파일은 하나라
+# 예전의 "두 요청이 함께 오면 [동글 켜기]만"(PR #145 리뷰 9)은 필요 없다. 재부팅은 그 자리에서 한다(명령 기다림은 최대 NX4_RB_WAIT초).
 if [ -n "$TAKE" ]; then
   # 재부팅 요청을 본다. 재부팅이 되면 이 셸도 함께 끝난다. 명령이 돌아오면(실패) 기록하고 결과(cmd)를 남긴다
   if [ -f $RBREQ ] && take_rbreq; then
@@ -652,11 +671,11 @@ if [ -n "$TAKE" ]; then
     rb_result cmd
     fi
   fi
-  # [동글 켜기](#60): 받으면 svc/dongle.sh --now를 따로(setsid) 띄우고 끝난다(1~2분 걸림. 그동안에도 [지금 재부팅]은 서비스를 다시 불러 받는다,
-  # PR #100 리뷰 2). 줄은 ap.log에
-  if [ -f $DGREQ ] && take_dgreq; then
-    aplog "관리 앱에서 동글 켜기 요청: 동글 드라이버를 걸고 무선 연결용 Wi-Fi를 다시 켬"
-    NX4_APP=$APP $BB setsid sh $APP/svc/dongle.sh --now $RQ_ID </dev/null >> $APLOG 2>&1 &
+  # [무선 다시 붙이기](#122): 받으면 svc/reconnect.sh --now를 따로(setsid) 띄우고 끝난다(동글 켜기면 3분 안, 그 밖은 2분 안. 그동안에도
+  # [지금 재부팅]은 서비스를 다시 불러 받는다, PR #100 리뷰 2). 줄은 ap.log에
+  if [ -f $RCREQ ] && take_rcreq; then
+    aplog "관리 앱에서 무선 다시 붙이기 요청: 동글을 켜거나 블루투스와 무선 연결용 Wi-Fi를 껐다 켬"
+    NX4_APP=$APP $BB setsid sh $APP/svc/reconnect.sh --now $RQ_ID </dev/null >> $APLOG 2>&1 &
   fi
   exit 0
 fi
