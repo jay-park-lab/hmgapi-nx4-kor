@@ -15,8 +15,8 @@
 #      포기한 줄(lib.sh dhd_gave_up)이 있을 때만 내린다(PR #99 리뷰 8).
 #   5. 순정은 호스트 세션마다 USB 포트 전원을 한 번 껐다 켠다(꽂은 채 부팅 약 40초, 다시 붙기까지 3.4~3.8초, #48 차 기록).
 #      그때 동글이 떨어졌다 다시 붙고(우리 드라이버가 이미 올라 있으면 wlan0이 새로 생김), AP는 꺼진 채로 남을 수 있다(Android는 AP가 켜져 있다고 보고
-#      HMG-API 지기는 이번 부팅에 띄웠다고 적어 둠, HMG-API #386). 동글의 장치 번호가 바뀔 때까지(부팅 뒤 NX4_DONGLE_SETTLE초까지)
-#      기다리고, wlan0을 NX4_DONGLE_WLAN초(우리 드라이버가 올라 있을 때만, 아래), AP를 NX4_DONGLE_AP초 기다린 뒤:
+#      HMG-API 지기는 이번 부팅에 띄웠다고 적어 둠, HMG-API #386). 동글의 장치 번호가 바뀔 때까지(부팅 뒤 NX4_DONGLE_SETTLE초까지.
+#      번호를 못 읽으면 빠지는 중으로 보고 더 기다림, #149) 기다리고, wlan0을 NX4_DONGLE_WLAN초(우리 드라이버가 올라 있을 때만, 아래), AP를 NX4_DONGLE_AP초 기다린 뒤:
 #      - wlan0이 올라와 있고 hostapd가 돌면 그대로 둔다.
 #      - 아니면 HMG-API 지기의 기록(wifi/ap.boot)과 상관없이 AP를 한 번 껐다 켠다(hooks.jar의 ApTool, Android Wi-Fi 서비스로.
 #        차의 Wi-Fi 클라이언트가 켜져 있거나 되살릴 것이면 두고 끝냄). wlan0이 생기지 않았어도 한다: 껐다 켜면 HAL이 이 자리의
@@ -217,6 +217,9 @@ while :; do
   [ -n "$_U" ] && [ "$_U" -lt "$SETTLE" ] && [ $_n -le "$STRIES" ] || break
   sleep $SPOLL
   dongle_find || continue
+  # 장치 번호를 못 읽었으면 다시 붙은 것으로 보지 않는다: 빠지는 순간에 걸리면 idVendor·idProduct는 읽히고 devnum만 못 읽는다.
+  # 그것을 다시 붙음으로 보면 바로 아래에서 장치가 없어 "동글이 빠짐"으로 끝난다(#149). 다시 붙은 장치는 번호가 있다
+  [ -n "$_DNUM" ] || continue
   [ "$_DD:$_DNUM" = "$D0:$M0" ] && continue
   cyc=yes; break
 done

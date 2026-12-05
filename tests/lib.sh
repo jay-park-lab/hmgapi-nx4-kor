@@ -381,14 +381,16 @@ streset() {
 noap() { : > $T/ps.out; rm -rf $T/sysnet/wlan0; }
 # usbdev <폴더> <이름> <vendor> <product> [devnum]: 가짜 /sys/bus/usb/devices의 장치 하나. 옆 숨은 폴더(.new-<이름>, 서비스의
 # $USBDEV/* 글롭에 걸리지 않음)에 다 만든 뒤 mv로 한 번에 놓는다(sysfs처럼 장치와 그 파일이 함께 보임). 서비스가 도는 중에 뒤에서
-# 꽂을 때 반쯤 만든 장치(devnum 없음)를 읽지 않게(규칙 7). 이미 있으면 바꿔 놓는다
+# 꽂을 때 반쯤 만든 장치(devnum 없음)를 읽지 않게(규칙 7). 이미 있으면 바꿔 놓는다. devnum 없이 부르면 번호 없는 장치를 놓는다
+# (빠지는 순간의 장치를 일부러 만들 때, dgnonum)
 usbdev() {
   rm -rf $1/.new-$2; mkdir -p $1/.new-$2; echo $3 > $1/.new-$2/idVendor; echo $4 > $1/.new-$2/idProduct
   [ -z "$5" ] || echo $5 > $1/.new-$2/devnum
   rm -rf $1/$2; mv $1/.new-$2 $1/$2
 }
-# usbgone <폴더> <이름>: 그 장치를 한 번에 뺀다(mv로 숨긴 뒤 지움). rm -rf는 파일을 하나씩 지워, 도는 서비스가 devnum만 없는
-# 장치를 읽고 장치 번호가 바뀌었다고 볼 수 있다(바쁜 PC에서 dongle 영역이 그렇게 실패함)
+# usbgone <폴더> <이름>: 그 장치를 한 번에 뺀다(mv로 숨긴 뒤 지움). rm -rf는 파일을 하나씩 지워 devnum만 없는 장치가 한동안
+# 남는다. 한 번에 빼도 서비스가 장치의 파일을 하나씩 읽는 사이에 빠지면 devnum만 못 읽는 일은 남는다(차의 sysfs도 같음). 그것은
+# 서비스 쪽에서 막는다(svc/dongle.sh 5의 기다림, #149). 테스트 쪽은 그 순간을 늘리지 않을 뿐이다
 usbgone() { rm -rf $1/.gone-$2; mv $1/$2 $1/.gone-$2 2>/dev/null; rm -rf $1/.gone-$2; }
 
 # --- 동글(dongle·donglestock·donglewatch·donglenow): mkpkg·mkstatus 뒤에 부른다 ---
@@ -458,6 +460,12 @@ dgours() { mkdir -p $T/dsysmod/bcmdhd/parameters; : > $T/dsysmod/bcmdhd/paramete
 # 동글에 wlan0이 생기므로 서비스는 wlan0을 기다린다. 기록을 기다리는 것은 바쁜 PC에서 서비스가 늦게 시작해 이미 바뀐 장치 번호를
 # 처음 값으로 읽지 않게 하려는 것(PR #99 리뷰 중 그렇게 멈춤)
 dgcycle() { ( _w=0; until [ -s $T/ddongle ] || [ $_w -ge 200 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; dgours; /bin/sleep 0.2; usbgone $T/dusb 4-1; /bin/sleep 0.3; usbdev $T/dusb 4-1 0bda b831 3; mkdir -p $T/dnet/wlan0; echo ${1:-0x1003} > $T/dnet/wlan0/flags ) & }
+# dgnonum <새 번호>: dgcycle과 같되, 떨어질 때 장치 번호(devnum)만 없는 동글이 0.6초 보인다(빠지는 순간에 서비스가 devnum만 못 읽은
+# 것과 같음, #149). 서비스는 0.1초마다 보므로 그 동글을 여러 번 읽고, 바로 뒤 다시 찾기도 번호 없이 읽는다. 다시 붙음으로 보지 않고
+# 새 번호가 보일 때까지 기다려야 다시 붙음 줄이 "장치 번호 <처음> → <새 번호>"가 된다(고치기 전에는 번호가 빈 줄). 0.6초는 결과를
+# 정하지 않는다: 서비스가 그 동안을 못 보고 지나가도 다시 붙음 줄은 같다(규칙 7). 서비스가 동글을 건 뒤에(기록이 생긴 뒤, 최대
+# 20초: donglewatch에서는 지켜보기가 동글을 보고 --auto가 걸기까지 기다림) 한다
+dgnonum() { ( _w=0; until [ -s $T/ddongle ] || [ $_w -ge 400 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; dgours; /bin/sleep 0.2; usbdev $T/dusb 4-1 0bda b831; /bin/sleep 0.6; usbdev $T/dusb 4-1 0bda b831 $1; mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags ) & }
 mounted() { awk -v p=$T/dslot/bcmdhd.ko '$5 == p { r = $4 } END { print r }' $T/dmountinfo; }
 # --- 받기(fetch·build) ---
 sha256() { python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }

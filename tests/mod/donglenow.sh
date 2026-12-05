@@ -36,6 +36,10 @@ rm -f $T/dstatus.calls
 dgreset; echo "500.00 1.00" > $T/duptime; printf '%s\n' "$DHDL" "<6>[  497.100000] usb 4-1: new high-speed USB device number 2 using ehci-platform" > $T/ddmesg
 dgcycle; _dc=$!; dgnow 777002 APTOOL_UP=1; wait $_dc
 check "  막 꽂은 동글이면 순정의 포트 끄고 켜기(장치 번호가 바뀜)를 붙은 때+20초까지 기다린 뒤 AP를 봄" 'grep -q "동글이 다시 붙음(포트 전원 껐다 켬, 장치 번호 2 → 3" $T/dg.out && [ "$(dgv code)" = ok ]' || cat $T/dg.out
+# 그 기다림 중 장치 번호(devnum)만 없는 동글이 잠깐 보임(빠지는 순간, #149): 차주에게 code=gone("동글이 빠짐")을 답하지 않음
+dgreset; echo "500.00 1.00" > $T/duptime; printf '%s\n' "$DHDL" "<6>[  497.100000] usb 4-1: new high-speed USB device number 2 using ehci-platform" > $T/ddmesg
+dgnonum 4; _dc=$!; dgnow 777012 APTOOL_UP=1; wait $_dc
+check "  포트 끄고 켜기를 기다리는 중 장치 번호만 없는 동글이 보여도 code=gone으로 끝내지 않고 새 번호(2 → 4)를 기다림(#149)" 'grep -q "동글이 다시 붙음(포트 전원 껐다 켬, 장치 번호 2 → 4," $T/dg.out && [ "$(dgv code)" = ok ] && [ "$(dgv id)" = 777012 ]' || cat $T/dg.out
 dgreset; echo "500.00 1.00" > $T/duptime; : > $T/ddmesg; dgnow 777003 APTOOL_UP=1
 check "  붙은 때를 모르면(커널 줄 없음) 기다리지 않음" 'grep -q "동글이 붙은 때를 모름" $T/dg.out && [ "$(dgv code)" = ok ]' || cat $T/dg.out
 dgreset; rm -rf $T/dusb/4-1; dgnow 777004 NX4_DONGLE_FTRIES=3
