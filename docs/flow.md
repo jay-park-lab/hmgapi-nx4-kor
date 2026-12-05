@@ -213,7 +213,7 @@ sequenceDiagram
     Note over S: 드라이버를 순정 자리에 걺 → 순정 bcmdhd 내림 →<br/>(막 꽂았으면) 포트 끄고 켜기 기다림 → AP 껐다 켬
     S-->>App: 결과 파일(code) → 버튼 위에 안내
   end
-  opt [무선 다시 붙이기](공식 모드가 프로젝션 AP를 요청한 내비, Wi-Fi 부품·동글이 없는 판정은 빼고, #122)
+  opt [무선 다시 붙이기](공식 모드가 프로젝션 AP를 요청한 내비, Wi-Fi 부품·동글이 없거나 다른 Wi-Fi 패키지가 쓰는 판정은 빼고, #122)
     U->>App: 무선 카플레이가 멈췄을 때 누름 → 확인
     App->>App: 앱 개인 폴더에 reconnect.req(기다림은 reconnect.wait)
     App->>H: service-start req

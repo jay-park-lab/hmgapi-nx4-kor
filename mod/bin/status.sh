@@ -378,9 +378,10 @@ st_verdict() {
   fi
   # [무선 다시 붙이기](#122)는 이번 부팅에 Wi-Fi 부품이 없거나(K_NOCHIP, nowifipart) 동글이 빠졌거나(donglegone) 꽂은 동글을 아직
   # 켜지 않았으면(dongleoff) 숨긴다: 누르면 블루투스만 껐다 켜고(통화가 끊김) AP는 켜질 수 없다. 동글은 다시 꽂기·[동글 켜기]가 먼저다
-  # (PR #145 리뷰 5)
+  # (PR #145 리뷰 5). 다른 Wi-Fi 패키지의 hostapd가 돌 때(otherwifi)도 숨긴다: 안내는 그 패키지를 지우고 재부팅이고, 누르면
+  # 블루투스가 끊기고 순정 AP를 켜 그 패키지와 Wi-Fi를 다툴 수 있다(리뷰 11)
   [ "$K_NOCHIP" = yes ] && K_RCBTN=no
-  case "$V_CODE" in nowifipart|donglegone|dongleoff) K_RCBTN=no ;; esac
+  case "$V_CODE" in nowifipart|donglegone|dongleoff|otherwifi) K_RCBTN=no ;; esac
   # 차주용 요약 3줄
   case "$V_CODE" in
     installing) V_S1="설치: 진행 중" ;;

@@ -151,6 +151,7 @@ check "status.sh: 무선 카플레이가 연결돼 있으면(AP 판정보다 앞
 # 순정(netd)이 아닌 hostapd: 부모가 netd가 아님
 streset; echo "77 (fooapd) S 1 77" > $T/sproc/99/stat; stsh
 check "status.sh: 순정이 아닌 hostapd(다른 Wi-Fi 패키지)가 돌면 verdict=otherwifi, other_ap=yes" '[ "$(sv verdict)" = otherwifi ] && [ "$(sv other_ap)" = yes ] && [ "$(sv s2)" = "무선 Wi-Fi: 다른 패키지가 씀" ]' || cat $T/status.txt
+_rcow=$(sv rc_btn); _rcop=$(sv proj)
 streset; printf 'interface=wlan0\nssid=NX4 Hotspot\n' > $T/hapd.conf; stsh
 check "status.sh: AP가 일반 핫스팟 SSID(S1)로 떠 있으면 verdict=aphotspot, ap_mode=hotspot" '[ "$(sv verdict)" = aphotspot ] && [ "$(sv ap_mode)" = hotspot ] && [ "$(sv verdict_lv)" = 1 ]' || cat $T/status.txt
 streset; echo "555 wifi 0:00 /system/bin/wpa_supplicant -iwlan0 -Dnl80211" > $T/ps.out; stsh
@@ -236,9 +237,9 @@ usbdev $T/susb 4-1 0bda b831; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNT
 check "  다시 꽂으면(드라이버가 걸린 동글이 보임) donglegone이 아님" '[ "$(sv dongle)" = "0bda:b831 rtl8831bu" ] && [ "$(sv verdict)" != donglegone ] && [ "$(sv verdict)" != dongleoff ]' || cat $T/status.txt
 _rcrp=$(sv rc_btn)
 # [무선 다시 붙이기](#122) 버튼: 위 판정마다 모아 둔 rc_btn
-check "status.sh [무선 다시 붙이기](#122): 공식 무선 모드가 프로젝션 AP를 요청했으면 rc_btn=yes(ready·apoff·동글을 다시 꽂음), 요청이 없으면 no(noproj), Wi-Fi 부품이 없거나(nowifipart, 이번 부팅 칩 없음) 동글이 빠졌거나(donglegone) 꽂은 동글을 아직 켜지 않았으면(dongleoff) no(누르면 블루투스만 껐다 켬, PR #145 리뷰 5)" \
-  '[ "$_rcrd" = yes ] && [ "$_rcao" = yes ] && [ "$_rcrp" = yes ] && [ "$_rcnp" = no ] && [ "$_rcnw" = no ] && [ "$_rcpj" = yes ] && [ "$_rcna" = no ] && [ "$_rcnn" = yes ] && [ "$_rcdo" = no ] && [ "$_rcdg" = no ]' \
-  || echo "  ready=$_rcrd apoff=$_rcao replug=$_rcrp noproj=$_rcnp nowifipart=$_rcnw(proj=$_rcpj) nochip-apwait=$_rcna(nochip=$_rcnn) dongleoff=$_rcdo donglegone=$_rcdg"
+check "status.sh [무선 다시 붙이기](#122): 공식 무선 모드가 프로젝션 AP를 요청했으면 rc_btn=yes(ready·apoff·동글을 다시 꽂음), 요청이 없으면 no(noproj), Wi-Fi 부품이 없거나(nowifipart, 이번 부팅 칩 없음) 동글이 빠졌거나(donglegone) 꽂은 동글을 아직 켜지 않았으면(dongleoff) no(누르면 블루투스만 껐다 켬, PR #145 리뷰 5), 다른 Wi-Fi 패키지의 hostapd가 돌면(otherwifi) no(그 패키지를 지우는 것이 먼저, 리뷰 11)" \
+  '[ "$_rcrd" = yes ] && [ "$_rcao" = yes ] && [ "$_rcrp" = yes ] && [ "$_rcnp" = no ] && [ "$_rcnw" = no ] && [ "$_rcpj" = yes ] && [ "$_rcna" = no ] && [ "$_rcnn" = yes ] && [ "$_rcdo" = no ] && [ "$_rcdg" = no ] && [ "$_rcow" = no ] && [ "$_rcop" = yes ]' \
+  || echo "  ready=$_rcrd apoff=$_rcao replug=$_rcrp noproj=$_rcnp nowifipart=$_rcnw(proj=$_rcpj) nochip-apwait=$_rcna(nochip=$_rcnn) dongleoff=$_rcdo donglegone=$_rcdg otherwifi=$_rcow(proj=$_rcop)"
 # 08:41 진단: 동글 없이 부팅해 순정 자리가 비어 있음(dongle_on=none). 지난 부팅에 건 기록만 남음
 echo "other-boot 0bda:b831 rtl8831bu 10" > $T/sdongle; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
 check "  동글 없이 부팅해 순정 자리가 비어 있어도 svc/dongle.sh의 기록(지난 부팅)이 있으면 donglegone(2026-12-03 08:41 차)" \
@@ -529,12 +530,14 @@ _cpe=$(env PATH=$P0 BB=$T/bin/bb APP=$TP PROCNET=$RA/nothing SYSNET=$RA/net sh -
 check "lib.sh cp_count peers(#122): 센 연결(7000번 ESTABLISHED, wlan0 주소)의 폰 쪽 주소:포트만 한 줄씩(TIME_WAIT·다른 포트는 빼고), 수(cp_count)는 그대로 1, 파일이 없으면 peers는 빈 출력·수는 0" \
   '[ "$_cpn" = 1 ] && [ "$_cpp" = "000080FE000000000000000002000000:C350" ] && [ "$_cpe" = "[0]" ]' || echo "  [$_cpn] [$_cpp] [$_cpe]"
 # svc/reconnect.sh --now. 가짜 도구(fakerctool): 부른 것을 적고, RC_EXIT로 끝나며, RC_NEWCP면 폰이 새로 붙은 것처럼 새 연결 줄을 더함,
-# RC_LATE면 스크립트가 도구의 결과 줄을 남긴 뒤(폰 기다림 중) 붙음(그때의 잠금 파일을 $RA/locks에 적음. RC_LATE=v4면 그때 wlan0에
-# IPv4 주소가 붙고 IPv4 연결), RC_UP이면 그때 부팅 뒤 초, RC_APGONE이면 hostapd가 내려간 채.
+# RC_LATE면 스크립트가 도구의 결과 줄을 남긴 뒤(폰 기다림 중) 붙음(그때의 잠금 파일을 $RA/locks에 적음. RC_LATE=v4면 루프 앞
+# cp_prep의 ifconfig까지 본 뒤(누르기 전 하나, 루프 앞 하나: $RA/ifcalls가 두 줄) wlan0에 IPv4 주소가 붙고 IPv4 연결, PR #145 리뷰 13),
+# RC_UP이면 그때 부팅 뒤 초, RC_APGONE이면 hostapd가 내려간 채.
 # RC_LATE의 뒤쪽 프로세스는 pid를 $T/rclate.pid에 남기고 rcreset이 거둔다(그 테스트가 실패해 결과 줄이 안 나와도 다음 테스트의 tcp6에
 # 줄을 더하지 않게, 기다림 상한 10초, PR #145 리뷰 10)
 # 가짜 ifconfig(가짜 busybox $T/rcbin/bb를 BB로 줄 때만. lib.sh가 PATH를 정해 두므로 PATH로는 바꿀 수 없음): 부른 것을 $RA/ifcalls에
-# 적고, $RA/v4가 있으면 wlan0의 IPv4 주소(192.168.10.1)를 보임. 다른 명령은 $T/bin/bb로 넘김
+# 적고, $RA/v4가 있으면 wlan0의 IPv4 주소(192.168.10.1)를 보임($RA/v4는 적기 전에 봄: 도우미가 두 줄째를 보고 주소를 붙여도 그
+# 호출은 주소 없음). 다른 명령은 $T/bin/bb로 넘김
 CPV4="  0: 010AA8C0:1B58 020AA8C0:C350 01 00000000:00000000 00:00000000 00000000 0 0 1"
 cat > $T/bin/fakerctool <<E
 #!/bin/sh
@@ -545,7 +548,10 @@ echo "rctool \$*" >> $RA/calls
 if [ -n "\$RC_LATE" ]; then
   ( _w=0; until grep -q "껐다 켜기:" $RA/out 2>/dev/null || [ \$_w -ge 200 ]; do /bin/sleep 0.05; _w=\$((_w+1)); done
     { [ -e $RA/w/reconnect.pid ] && echo pid; cat $RA/w/reconnect.cpwait 2>/dev/null; } > $RA/locks
-    if [ "\$RC_LATE" = v4 ]; then : > $RA/v4; echo "$CPV4" >> $RA/procnet/tcp; else echo "$CPB" >> $RA/procnet/tcp6; fi ) >/dev/null 2>&1 &
+    if [ "\$RC_LATE" = v4 ]; then
+      _w=0; until [ "\$(grep -c . $RA/ifcalls 2>/dev/null)" -ge 2 ] 2>/dev/null || [ \$_w -ge 200 ]; do /bin/sleep 0.05; _w=\$((_w+1)); done
+      : > $RA/v4; echo "$CPV4" >> $RA/procnet/tcp
+    else echo "$CPB" >> $RA/procnet/tcp6; fi ) >/dev/null 2>&1 &
   echo \$! > $T/rclate.pid
 fi
 echo "\${RC_LINE:-down in 1250 ms, projection AP on in 2500 ms (AP was 13, Bluetooth was 12), Bluetooth on in 1500 ms (asked 1 time)}"
@@ -554,8 +560,9 @@ E
 mkdir -p $T/rcbin
 cat > $T/rcbin/ifconfig <<E
 #!/bin/sh
+_v4=no; [ -e $RA/v4 ] && _v4=yes
 echo "ifconfig \$*" >> $RA/ifcalls
-[ -e $RA/v4 ] || exit 0
+[ \$_v4 = yes ] || exit 0
 echo "\$1      Link encap:Ethernet"
 echo "          inet addr:192.168.10.1  Bcast:192.168.10.255  Mask:255.255.255.0"
 E
@@ -595,9 +602,9 @@ check "  폰을 기다리는 동안 잠금은 reconnect.cpwait(이 스크립트�
 rcreset; mkdir -p $RA/proc/4242; echo "4242 test-boot-id" > $RA/w/reconnect.cpwait; rcnow 8013
 check "  폰을 기다리는 다른 다시 붙이기(같은 부팅의 reconnect.cpwait, 살아 있음)가 있으면 도구를 부르지 않고 code=busy, 그 잠금은 둠" \
   '[ "$(rcv code)" = busy ] && [ ! -s $RA/calls ] && grep -qx "4242 test-boot-id" $RA/w/reconnect.cpwait && grep -q "다른 다시 붙이기가 도는 중(pid 4242)" $RA/out' || cat $RA/out
-rcreset; rcnow 8014 RC_LATE=v4 NX4_RC_WATCH=200 BB=$T/rcbin/bb
-check "  AP가 막 켜져 wlan0의 IPv4 주소가 폰을 기다리는 중에 붙어도 IPv4로 새로 붙은 연결을 셈(주소가 없으면 볼 때마다 다시 구함, PR #145 리뷰 8)" \
-  '[ "$(rcv code)" = ok ] && [ "$(rcv cp)" = 0 ] && grep -q "^ifconfig wlan0$" $RA/ifcalls' || { cat $RA/out $RA/rcres $RA/ifcalls; }
+rcreset; rcnow 8014 RC_LATE=v4 NX4_RC_WATCH=9 NX4_RC_POLL=0.2 BB=$T/rcbin/bb
+check "  AP가 막 켜져 wlan0의 IPv4 주소가 루프 앞 cp_prep 뒤에 붙어도 IPv4로 새로 붙은 연결을 셈(주소가 없으면 볼 때마다 다시 구함, PR #145 리뷰 8). 10번보다 적게 보므로 10번마다 다시 구하기로는 통과하지 못함(리뷰 13)" \
+  '[ "$(rcv code)" = ok ] && [ "$(rcv cp)" = 0 ] && [ "$(grep -c "^ifconfig wlan0$" $RA/ifcalls)" -ge 3 ]' || { cat $RA/out $RA/rcres $RA/ifcalls; }
 rcreset; : > $RA/v4; rcnow 8015 NX4_RC_WATCH=25 NX4_RC_POLL=0.01 BB=$T/rcbin/bb
 check "  폰을 기다리는 동안 인터페이스·IPv4 주소(ifconfig)는 루프 앞 한 번과 10번마다만 다시 구함(누르기 전 1, 앞 1, 25번 보며 2: 모두 4번, PR #145 리뷰 8)" \
   '[ "$(rcv code)" = nocp ] && [ "$(grep -c "^ifconfig wlan0$" $RA/ifcalls)" = 4 ]' || { cat $RA/out; sort $RA/ifcalls | uniq -c; }
