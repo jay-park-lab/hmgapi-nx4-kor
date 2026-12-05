@@ -35,7 +35,7 @@ if [ "$BB" = "$BB_OWN" ]; then PS="$BB ps -o pid,stat,args"; else PS="$BB ps"; f
 SRC=${SRC:-/data/misc/wifi/softap.conf}
 # Wi-Fi 장치 이름은 여기 한 곳에서 정한다(기본값 wlan0). 주석·화면 문구 속 "wlan0" 글자는 그대로 둔다
 WIF=${WIF:-wlan0}
-# 관리 앱의 작업 폴더(받은 재부팅·동글 켜기 요청, 설치 대기 pid). /data/local/tmp 아래라 재부팅 뒤에도 남는다
+# 관리 앱의 작업 폴더(받은 재부팅·무선 다시 붙이기 요청, 설치 대기 pid). /data/local/tmp 아래라 재부팅 뒤에도 남는다
 W=${W:-/data/local/tmp/nx4-kor}
 BK=${BK:-/data/nx4-kor/backup}
 PROC=${PROC:-/proc}
@@ -446,7 +446,7 @@ wlan_up() {
   return 1
 }
 # 순정 bcmdhd가 이번 부팅에 칩 켜기를 포기했는가: 커널 줄(dhd_gave_up). 오래 켜 두어 그 줄이 밀려났으면 svc/nochip.sh의
-# 이번 부팅 칩 없음 기록으로 본다([동글 켜기]는 부팅 뒤 오래 지나 누를 수 있음)
+# 이번 부팅 칩 없음 기록으로 본다([무선 다시 붙이기]의 동글 켜기는 부팅 뒤 오래 지나 누를 수 있음)
 stock_gave_up() { dhd_gave_up || this_boot $NOCHIP; }
 # 장치($1 sysfs 이름, $2 장치 번호)가 붙은 때(부팅 뒤 정수 초): 커널 줄 "usb <이름>: new … device number <번호> using …"의 시각.
 # 못 찾으면(링 버퍼에서 밀려남) 빈 값
@@ -455,11 +455,11 @@ dongle_since() {
     'index($0, d) && index($0, n) { s = $0 } END { if (s != "") { sub(/^[^[]*\[ */, "", s); sub(/\].*$/, "", s); print int(s) } }'
 }
 
-# [동글 켜기](#60): 관리 앱이 앱 개인 폴더에 쓰는 요청(꼴은 reboot.req와 같음: "<요청 id> <boot_id> <부팅 뒤 초>", 서비스
-# "req"의 status.sh --take만 받음)과 그 결과(644: id·boot·code, 그리고 svc/dongle.sh --now가 쓰면 usb·drv). 다른 앱은 그 폴더에 쓸 수 없다
-DGREQ=${NX4_DGREQ:-/data/data/io.github.jayparklab.nx4kor/files/dongle.req}
+# 동글 켜기(svc/dongle.sh --now)의 결과(644: id·boot·code·usb·drv). svc/reconnect.sh는 이것을 $W/reconnect.dg로 바꿔 받는다(2026-12-05
+# [동글 켜기]를 [무선 다시 붙이기]에 합침. 예전 판의 [동글 켜기] 요청 dongle.req는 더 받지 않음)
 DGRES=${DGRES:-/data/local/tmp/nx4-kor-dongle-result.txt}
-# [무선 다시 붙이기](#122, 2026-12-04): 요청(꼴은 dongle.req와 같음)과 결과(644: id·boot·code, svc/reconnect.sh --now가 쓰면 tool·cp)
+# [무선 다시 붙이기](#122, 2026-12-04): 관리 앱이 앱 개인 폴더에 쓰는 요청(꼴은 reboot.req와 같음: "<요청 id> <boot_id> <부팅 뒤 초>",
+# 서비스 "req"의 status.sh --take만 받음. 다른 앱은 그 폴더에 쓸 수 없다)과 결과(644: id·boot·code, svc/reconnect.sh --now가 쓰면 way·tool·cp·usb·drv)
 RCREQ=${NX4_RCREQ:-/data/data/io.github.jayparklab.nx4kor/files/reconnect.req}
 RCRES=${RCRES:-/data/local/tmp/nx4-kor-reconnect-result.txt}
 # "<pid> <boot_id>" 잠금 파일($1)의 pid가 이번 부팅에 살아 있는가(자기 자신은 뺀다). 그러면 LK_PID에 pid.
@@ -470,7 +470,7 @@ lock_alive() {
   [ -n "$1" ] && [ "$1" != "$$" ] && [ "$2" = "$(boot_id)" ] && [ -d $PROC/$1 ] || return 1
   LK_PID=$1
 }
-# [동글 켜기]를 누르기 전·뒤의 기록(svc/dongle.sh --now가 $W/dongle-before.txt·dongle-after.txt로 씀. USB 진단 [모으기]가 logs/로 모음,
+# 동글 켜기 전·뒤의 기록(svc/dongle.sh --now가 $W/dongle-before.txt·dongle-after.txt로 씀. USB 진단 [모으기]가 logs/로 모음,
 # #60 2026-11-26 결정). USB 장치, 순정 자리, bcmdhd, wlan0, hostapd, HMG-API 지기·nochip 기록, 커널 줄 일부. MAC 꼴 값은 가린다
 dongle_snap() {
   boot_secs

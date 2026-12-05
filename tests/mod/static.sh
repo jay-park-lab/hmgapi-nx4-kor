@@ -24,7 +24,7 @@ assert m["id"] == "nx4-kor"
 assert m["hmgapi"] == ">=1.1.0", m["hmgapi"]
 for s in m["services"]:
     assert os.path.isfile(os.path.join(d, s["script"])), s
-# launch: 관리 앱이 열릴 때 부름. req: 관리 앱이 [지금 재부팅]·[동글 켜기]를 누를 때 부름(한 번 돌고 끝남, 감시자 없음, #82).
+# launch: 관리 앱이 열릴 때 부름. req: 관리 앱이 [지금 재부팅]·[무선 다시 붙이기]를 누를 때 부름(한 번 돌고 끝남, 감시자 없음, #82).
 # nochip: 칩 없는 차에서 HMG-API 지기의 다시 시도를 멈춤(부팅 때 한 번, 상주는 inotifyd뿐).
 # dongle: USB Wi-Fi 동글 드라이버를 순정 자리에 걺(부팅 때 한 번, 상주 없음, #80)
 assert [(s["name"], s["start"], s["user"], s["restart"]) for s in m["services"]] == [("launch", "manual", "root", False), ("req", "manual", "root", False), ("diag", "manual", "root", False), ("nochip", "boot", "root", False), ("dongle", "boot", "root", False)], m["services"]

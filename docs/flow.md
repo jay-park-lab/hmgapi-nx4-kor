@@ -204,23 +204,20 @@ sequenceDiagram
     F-->>App: 1초마다 읽어 진행 화면(막대·%·경과 시간)
     F-->>App: 마지막 sync 뒤 USB 폴더 경로("이제 USB를 빼도 됩니다"), 실패 시 멈춘 단계와 사유
   end
-  opt [동글 켜기](칩 없는 내비, 동글 드라이버가 든 묶음, [무선 다시 붙이기]가 보이면 숨음, #60)
-    U->>App: 동글을 꽂고 누름 → 확인
-    App->>App: 앱 개인 폴더에 dongle.req(기다림은 dongle.wait)
-    App->>H: service-start req
-    H->>S: svc/req.sh → bin/status.sh --take
-    S->>S: svc/dongle.sh --now를 따로(setsid) 띄우고 끝남
-    Note over S: 드라이버를 순정 자리에 걺 → 순정 bcmdhd 내림 →<br/>(막 꽂았으면) 포트 끄고 켜기 기다림 → AP 껐다 켬
-    S-->>App: 결과 파일(code) → 버튼 위에 안내
-  end
-  opt [무선 다시 붙이기](공식 모드가 프로젝션 AP를 요청한 내비, Wi-Fi 부품·동글이 없거나 다른 Wi-Fi 패키지가 쓰는 판정은 빼고, #122)
-    U->>App: 무선 카플레이가 멈췄을 때 누름 → 확인
+  opt [무선 다시 붙이기](공식 모드가 프로젝션 AP를 요청했거나 동글로 무선을 쓰는 내비, 다른 Wi-Fi 패키지가 쓰는 판정 등은 빼고, #122. 2026-12-05 [동글 켜기](#60)를 합침)
+    U->>App: 무선 카플레이가 멈췄거나 동글을 꽂았을 때 누름 → 확인
     App->>App: 앱 개인 폴더에 reconnect.req(기다림은 reconnect.wait)
     App->>H: service-start req
     H->>S: svc/req.sh → bin/status.sh --take
     S->>S: svc/reconnect.sh --now를 따로(setsid) 띄우고 끝남
-    Note over S: 지금 연결의 폰 쪽 주소를 적어 둠 →<br/>ReconnectTool: 블루투스 끄기 → AP 끄기 → AP 켜기 → 블루투스 켜기(35초 안) →<br/>잠금을 reconnect.cpwait로 옮기고(동글 작업을 막지 않음) 새 연결을 60초까지 기다림
-    S-->>App: 결과 파일(code, 걸린 초) → 버튼 위에 안내
+    Note over S: 지금 연결의 폰 쪽 주소를 적어 둠 → 누른 때 고름
+    alt 칩 없는 동글 차이고 동글 쪽이 서지 않음(우리 드라이버·wlan0·hostapd)
+      Note over S: svc/dongle.sh --now(결과는 reconnect.dg, 블루투스는 둠):<br/>드라이버를 순정 자리에 걺 → 순정 bcmdhd 내림 →<br/>(막 꽂았으면) 포트 끄고 켜기 기다림 → AP 껐다 켬
+    else 그 밖
+      Note over S: ReconnectTool: 블루투스 끄기 → AP 끄기 → AP 켜기 → 블루투스 켜기(35초 안)
+    end
+    Note over S: AP가 섰으면 잠금을 reconnect.cpwait로 옮기고(동글 작업을 막지 않음) 새 연결을 60초까지 기다림
+    S-->>App: 결과 파일(code, way, 걸린 초, 동글이면 drv) → 버튼 위에 안내
   end
 ```
 

@@ -4,7 +4,7 @@
 #   1. Wi-Fi 칩이 있는 내비(lib.sh wifi_chip_seen)이거나 이 묶음에 동글 드라이버가 없으면 아무것도 하지 않는다.
 #   2. 꽂힌 USB 장치에서 우리 드라이버가 받는 동글을 찾는다(lib.sh dongle_find, drivers/usb-ids.txt). 부팅 뒤
 #      NX4_DONGLE_FIND초까지 NX4_DONGLE_POLL초마다 본다. 차의 데이터 포트 장치는 부팅 뒤 11.5~12초에 처음 보인다(11-26·27 진단
-#      기록 5개, PR #99 리뷰 1). 동글이 없으면 6으로 간다(나중에 꽂으면 6이 켬. 관리 앱 [동글 켜기]도 그대로, #60).
+#      기록 5개, PR #99 리뷰 1). 동글이 없으면 6으로 간다(나중에 꽂으면 6이 켬. 관리 앱 [무선 다시 붙이기]의 동글 켜기도 그대로, #60).
 #   3. 맞는 .ko를 /system/wifi/bcmdhd.ko 위에 bind mount한다(lib.sh ko_mount). 루트 이름공간의 /system이 shared라
 #      system_server(HAL) 쪽에도 보인다(#80). 이번 부팅에 건 것을 DONGLE 기록에 한 줄 남긴다(부팅마다 한 번 씀).
 #   4. 순정 HAL은 동글이 보이기 전(약 9.8초)에 순정 bcmdhd를 올리고, 그 모듈은 18초까지 칩을 찾다 포기한 채 남는다. HAL은 그 모듈이
@@ -29,20 +29,21 @@
 #      동글로 AP를 띄웠으면 이번 부팅의 칩 없음 기록(nochip.sh)을 지운다: 관리 앱이 "Wi-Fi 부품 없음"이 아니라 실제 AP를 보게.
 #   6. 다시 붙는 동글 지켜보기(#107): NX4_DONGLE_WATCH초(기본 5)마다 USB 장치 목록(이름과 장치 번호)만 셸 안에서 읽는다(목록 읽기에 외부 명령을
 #      띄우지 않음. 5초 기다림의 sleep은 셸에 따라 외부 명령일 수 있음). 목록이 바뀌고 우리 드라이버가 받는 동글이 새로 보이거나 장치 번호가 바뀌었으면(뺐다 꽂음, 포트 전원 껐다 켬,
-#      QuickBoot에서 깨어남) 아래 --auto로 [동글 켜기]와 같은 일을 한다. 순정 포트가 유선 카플레이로 장치 모드가 되면 버스가
+#      QuickBoot에서 깨어남) 아래 --auto로 동글 켜기(--now)와 같은 일을 한다. 순정 포트가 유선 카플레이로 장치 모드가 되면 버스가
 #      사라지는데, 그때는 동글이 보이지 않으니 하지 않는다. Wi-Fi 칩이 있는 내비, 동글 드라이버가 없는 묶음, 다른 것이 자리에 걸린
-#      경우에는 지켜보지 않는다. 지켜보는 동안에는 dongle.pid를 쥐지 않아 [동글 켜기]를 막지 않는다.
-# --now <요청 id>: 관리 앱 [동글 켜기](#60). 서비스 req(bin/status.sh --take, #82)가 요청을 받아 따로(setsid) 띄운다. 부팅 뒤 꽂은 동글에 위 2~5를
-#   한 번 하되 다음이 다르다.
+#      경우에는 지켜보지 않는다. 지켜보는 동안에는 dongle.pid를 쥐지 않아 [무선 다시 붙이기]를 막지 않는다.
+# --now <요청 id>: 관리 앱 [무선 다시 붙이기]의 동글 켜기(예전 [동글 켜기], #60. 2026-12-05 사용자 결정으로 [무선 다시 붙이기]에 합침).
+#   svc/reconnect.sh --now가 칩 없는 내비에서 동글 쪽이 서지 않았을 때 자기 잠금을 쥔 채 부르고(NX4_DG_PARENT=그 pid), 결과(DGRES)를
+#   자기 결과로 옮긴다. 부팅 뒤 꽂은 동글에 위 2~5를 한 번 하되 다음이 다르다.
 #   - 찾기는 지금부터 NX4_DONGLE_NOWFIND초. 포트 끄고 켜기는 그 장치가 붙은 지(커널 줄 시각) NX4_DONGLE_NOWSETTLE초가 안 됐을 때만
 #     기다린다(부팅 뒤 꽂으면 약 8초 뒤 순정이 껐다 켬).
 #   - AP가 떠 있지 않으면 HMG-API 지기의 기록과 상관없이 ApTool로 한 번 껐다 켠다(그때 HAL이 우리 드라이버를 올림).
-#   - 누르기 전·뒤를 $W/dongle-before.txt·dongle-after.txt에(lib.sh dongle_snap), 결과를 ${DGRES}에(관리 앱이 읽음) 쓴다.
-#     결과를 쓰기 바로 앞에 상태 파일을 새로 쓴다(bin/status.sh): 관리 앱이 결과와 같은 때의 AP로 판정 띠를 그리게(#111).
-#   부팅 서비스가 아직 돌고 있으면(같은 부팅의 dongle.pid) 하지 않고 busy로 답한다. [무선 다시 붙이기](svc/reconnect.sh의
-#   reconnect.pid)가 블루투스와 AP를 껐다 켜는 중이어도 busy로 답한다(--auto도 하지 않음). 그 뒤 폰만 기다리는 동안(reconnect.cpwait)은
-#   AP를 만지지 않으므로 막지 않는다(PR #145 리뷰 6).
-# --auto: 6이 부른다. --now와 같되 결과 파일·누르기 전·뒤 기록은 쓰지 않는다(그것은 [동글 켜기]의 것). 다른 동글 작업이 돌면 하지 않는다.
+#   - 누르기 전·뒤를 $W/dongle-before.txt·dongle-after.txt에(lib.sh dongle_snap), 결과를 ${DGRES}에(reconnect.sh가 $W/reconnect.dg로 줌) 쓴다.
+#     결과를 쓰기 바로 앞에 상태 파일을 새로 쓴다(bin/status.sh, #111).
+#   부팅 서비스가 아직 돌고 있으면(같은 부팅의 dongle.pid) 하지 않고 busy로 답한다. 다른 [무선 다시 붙이기](svc/reconnect.sh의
+#   reconnect.pid, 부른 것 말고)가 블루투스와 AP를 껐다 켜는 중이어도 busy로 답한다(--auto도 하지 않음). 그 뒤 폰만 기다리는
+#   동안(reconnect.cpwait)은 AP를 만지지 않으므로 막지 않는다(PR #145 리뷰 6).
+# --auto: 6이 부른다. --now와 같되 결과 파일·누르기 전·뒤 기록은 쓰지 않는다(그것은 [무선 다시 붙이기]의 것). 다른 동글 작업이 돌면 하지 않는다.
 # 이 모드를 끄거나 지우면 hmgapid가 이 서비스의 프로세스 묶음을 내린다. 건 mount는 재부팅하면 풀린다(지울 때는 preun.sh가 푼다).
 # 줄은 hmgapid 서비스 기록(logs/nx4-kor/dongle.log, USB 진단 logs/service/)에 남는다.
 . ${NX4_APP:-${HMGAPI_MOD_DIR:-/data/hmgapi/mods/nx4-kor}}/svc/env.sh
@@ -67,7 +68,7 @@ say() { log_ts; echo "$_LT NX4 KOR 동글: $*"; }
 NOW=; RQ=; AUTO=; QUICK=
 if [ "$1" = --now ]; then
   NOW=1; QUICK=1; RQ=$2
-  case "$RQ" in ''|*[!0-9]*) say "[동글 켜기] 요청 id가 없음: 하지 않음"; exit 0 ;; esac
+  case "$RQ" in ''|*[!0-9]*) say "동글 켜기 요청 id가 없음: 하지 않음"; exit 0 ;; esac
 elif [ "$1" = --auto ]; then
   AUTO=1; QUICK=1
 fi
@@ -121,7 +122,7 @@ st_once() {
   if [ -n "$NX4_STATUS_CMD" ]; then $NX4_STATUS_CMD
   else APP=$NX4_APP sh $NX4_APP/bin/status.sh --once; fi
 }
-# 끝내기: 부팅 서비스는 6으로 가고, [동글 켜기]는 누른 뒤 기록과 결과(code, 관리 앱이 읽음)를 남긴다
+# 끝내기: 부팅 서비스는 6으로 가고, 동글 켜기(--now)는 누른 뒤 기록과 결과(code, svc/reconnect.sh가 읽어 관리 앱에 넘김)를 남긴다
 dg_done() {
   case $1 in ok|restarted) nochip_clear ;; esac
   if [ -n "$NOW" ]; then
@@ -136,7 +137,7 @@ dg_done() {
   [ -z "$QUICK" ] && case $1 in chip|nodrivers|other|fail) ;; *) replug_watch ;; esac
   exit 0
 }
-# 한 번에 하나만(부팅 서비스와 [동글 켜기]): "<pid> <boot_id>". 이번 부팅에 살아 있는 다른 것이 있으면 하지 않는다
+# 한 번에 하나만(부팅 서비스, 다시 붙음, 동글 켜기): "<pid> <boot_id>". 이번 부팅에 살아 있는 다른 것이 있으면 하지 않는다
 ( umask 077; mkdir -p $W ) 2>/dev/null
 _lk=$(cat $W/dongle.pid 2>/dev/null)
 set -- $_lk
@@ -147,9 +148,10 @@ if [ -n "$1" ] && [ "$1" != "$$" ] && [ "$2" = "$(boot_id)" ] && [ -d $PROC/$1 ]
   fi
   exit 0
 fi
-# [무선 다시 붙이기](svc/reconnect.sh, #122)가 블루투스와 AP를 껐다 켜는 중이면 [동글 켜기]·다시 붙음은 하지 않는다(AP를 둘이 함께 만지지 않게).
-# 폰만 기다리는 동안의 잠금(reconnect.cpwait)은 보지 않는다(리뷰 6: 그때 동글을 다시 꽂아도 켬)
-if [ -n "$QUICK" ] && lock_alive $W/reconnect.pid; then
+# [무선 다시 붙이기](svc/reconnect.sh, #122)가 블루투스와 AP를 껐다 켜는 중이면 다시 붙음(--auto)은 하지 않는다(AP를 둘이 함께 만지지 않게).
+# 폰만 기다리는 동안의 잠금(reconnect.cpwait)은 보지 않는다(리뷰 6: 그때 동글을 다시 꽂아도 켬). --now는 reconnect.sh가 자기 잠금을 쥔 채
+# 부르므로 그 pid(NX4_DG_PARENT)의 잠금은 막지 않는다(2026-12-05 [동글 켜기]를 [무선 다시 붙이기]에 합침)
+if [ -n "$QUICK" ] && lock_alive $W/reconnect.pid && [ "$LK_PID" != "${NX4_DG_PARENT:-}" ]; then
   say "[무선 다시 붙이기]가 도는 중(pid $LK_PID): 하지 않음"
   if [ -n "$NOW" ]; then
     ( umask 022; { echo "id=$RQ"; echo "boot=$(boot_id)"; echo "code=busy"; } > $DGRES.tmp && $BB chmod 644 $DGRES.tmp && $BB mv -f $DGRES.tmp $DGRES ) 2>/dev/null
@@ -163,7 +165,7 @@ if [ -n "$QUICK" ]; then
   case "$_U" in ''|*[!0-9]*) _U=0 ;; esac
   FIND=$((_U + ${NX4_DONGLE_NOWFIND:-15}))
   FTRIES=${NX4_DONGLE_FTRIES:-$((${NX4_DONGLE_NOWFIND:-15} / POLL + 2))}
-  if [ -n "$NOW" ]; then say "[동글 켜기] 요청 $RQ(부팅 뒤 ${_U}초)"; else say "[다시 붙음] 켜기 시작(부팅 뒤 ${_U}초)"; fi
+  if [ -n "$NOW" ]; then say "[무선 다시 붙이기]의 동글 켜기 $RQ(부팅 뒤 ${_U}초)"; else say "[다시 붙음] 켜기 시작(부팅 뒤 ${_U}초)"; fi
 fi
 
 if wifi_chip_seen; then say "Wi-Fi 칩이 있는 내비: 할 일 없음"; dg_done chip; fi

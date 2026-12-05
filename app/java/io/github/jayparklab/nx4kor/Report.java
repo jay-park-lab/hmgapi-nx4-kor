@@ -308,55 +308,6 @@ final class Report {
         return "fail".equals(get("state")) ? 2 : 1;
     }
 
-    // --- [동글 켜기] (#60, 2.2.0) ---
-    // [지금 재부팅]과 같은 길: 앱 폴더에 dongle.req를 쓰고 HMG-API 서비스 req를 부르면 root(status.sh --take, #82)가 받아
-    // svc/dongle.sh --now를 띄우고, 그것이 결과(id·boot·code·usb·drv)를 DGRES 파일에 남긴다. 상태 파일의 dongle_btn=yes(묶음에 동글 드라이버가 있고 칩이 없는 내비)일 때만 보인다
-    static final String DG_CONFIRM = "USB Wi-Fi 동글을 꽂은 뒤 누르세요. 동글 드라이버를 걸고 무선 연결용 Wi-Fi를 다시 켭니다. 1~2분 걸리고, 그동안 무선 카플레이가 끊길 수 있습니다.";
-    static final String DG_SENT = "동글을 켜는 중입니다…(1~2분)";
-    static final String DG_WRITE_FAILED = "동글 켜기 요청을 저장하지 못했습니다. 다시 눌러 주세요.";
-    static final String DG_TIMEOUT = "동글 켜기 결과를 받지 못했습니다. 관리 앱을 다시 열어 표를 확인하고, 안 되면 재부팅해 주세요.";
-    /** 결과를 기다리는 최대 시간(초). root 쪽은 찾기 15 + 포트 끄고 켜기 20 + 순정 내리기 30 + AP 껐다 켜기·기다림 약 45로 2분 남짓 */
-    static final long DG_WAIT = 180;
-
-    /**
-     * [동글 켜기]를 보일지: busybox가 도는 내비이고 상태 파일이 dongle_btn=yes. 단 [무선 다시 붙이기]가 보이면(rc_btn=yes: 동글이
-     * 이미 켜졌고 공식 모드가 AP를 요청함) 숨긴다. 그때 [동글 켜기]가 할 일은 AP를 껐다 켜는 것뿐이고 [무선 다시 붙이기]도 그것을
-     * 한다. 넷을 쌓으면 세 줄 안내 띠가 판정을 가린다(PR #145 리뷰 3, 2026-12-04 사용자 결정 "상태에 따라 하나만").
-     * [동글 켜기]를 기다리는 중(dgWaiting, 앱의 dongle.wait)이면 결과를 받을 때까지 이 버튼을 두고 [무선 다시 붙이기]를 숨긴다
-     * (도는 중에 상태 파일이 rc_btn=yes로 새로 쓰여도 기다림과 안내를 잃지 않게)
-     */
-    boolean dongleButton(boolean dgWaiting) { return !nobb() && yes("dongle_btn") && (dgWaiting || !yes("rc_btn")); }
-
-    /**
-     * root가 남긴 [동글 켜기] 결과(res)에서 내 요청(reqId)에 대한 안내. 이번 부팅의 내 요청이 아니거나 아직 답이 없으면 null.
-     * code: ok·restarted(AP 뜸) · noap·nowlan(드라이버는 걸었지만 AP가 아직) · noproj(AP 요청 없음) · nodongle · nodrivers · chip ·
-     * other(다른 것이 자리에 걸림) · fail(걸지 못함) · gone(빠짐) · busy(부팅 서비스가 도는 중) · old·bad(요청을 받지 못함)
-     */
-    static String dgAnswer(Report res, String boot, long reqId) {
-        if (boot == null || boot.trim().isEmpty() || reqId <= 0) return null;
-        if (!boot.trim().equals(res.get("boot").trim()) || !String.valueOf(reqId).equals(res.get("id").trim())) return null;
-        String c = res.get("code").trim();
-        if (c.isEmpty()) return null;
-        String n = drvName(res.get("drv").trim());
-        if ("ok".equals(c) || "restarted".equals(c)) return "동글(" + n + ")을 켰습니다. 무선 연결용 Wi-Fi가 떴습니다. 폰에서 무선 카플레이를 다시 연결해 보세요.";
-        if ("noap".equals(c) || "nowlan".equals(c)) return "동글 드라이버(" + n + ")는 걸었지만 무선 연결용 Wi-Fi가 아직 뜨지 않았습니다. 1~2분 뒤 표를 확인하고, 안 되면 재부팅해 주세요.";
-        if ("noproj".equals(c)) return "동글 드라이버(" + n + ")를 걸었습니다. 공식 무선 모드가 무선 연결용 Wi-Fi를 요청하지 않아 켜지 않았습니다.";
-        if ("nodongle".equals(c)) return "꽂힌 동글을 찾지 못했습니다. 지원하는 동글(RTL8831BU·RTL88x2BU)인지, 포트에 끝까지 꽂혔는지 확인해 주세요.";
-        if ("nodrivers".equals(c)) return "이 NX4 KOR 묶음에는 동글 드라이버가 없습니다.";
-        if ("chip".equals(c)) return "이 내비에는 Wi-Fi 칩이 있어 동글을 쓰지 않습니다.";
-        if ("other".equals(c)) return "다른 모드가 순정 Wi-Fi 드라이버 자리를 쓰고 있어 동글 드라이버를 걸지 않았습니다.";
-        if ("gone".equals(c)) return "동글이 빠졌습니다. 다시 꽂은 뒤 눌러 주세요.";
-        if ("busy".equals(c)) return "동글을 켜는 작업이 이미 도는 중입니다. 1~2분 뒤 다시 눌러 주세요.";
-        if ("old".equals(c) || "bad".equals(c)) return "동글 켜기 요청을 받지 못했습니다. 다시 눌러 주세요.";
-        return "동글을 켜지 못했습니다(" + c + "). 재부팅한 뒤 다시 눌러 주세요.";
-    }
-
-    /** 결과가 좋은 소식인가(AP가 뜸). 아니면 노란 띠로 보인다 */
-    static boolean dgGood(Report res) {
-        String c = res.get("code").trim();
-        return "ok".equals(c) || "restarted".equals(c);
-    }
-
     /** 드라이버 이름(dongle.sh·usb-ids.txt의 rtl8831bu 등)을 화면 이름으로 */
     static String drvName(String d) {
         if ("rtl8831bu".equals(d)) return "RTL8831BU";
@@ -364,28 +315,36 @@ final class Report {
         return d == null || d.isEmpty() || "none".equals(d) ? "?" : d;
     }
 
-    // --- [무선 다시 붙이기] (#122, 2026-12-04 사용자 결정) ---
-    // [동글 켜기]와 같은 길: 앱 폴더에 reconnect.req를 쓰고 HMG-API 서비스 req를 부르면 root(status.sh --take)가 받아
-    // svc/reconnect.sh --now를 띄운다. 그것이 블루투스와 무선 연결용 Wi-Fi(프로젝션 AP)를 껐다 켜고(hooks.jar의 ReconnectTool),
-    // 폰이 다시 붙는지 60초까지 본 뒤 결과(id·boot·code·tool·cp)를 RCRES 파일에 남긴다. 상태 파일의 rc_btn=yes(공식 무선 모드가
-    // 프로젝션 AP를 요청함)일 때만 보인다. 자동으로는 돌지 않는다
+    // --- [무선 다시 붙이기] (#122, 2026-12-04 사용자 결정. 2026-12-05 [동글 켜기](#60)를 합침) ---
+    // [지금 재부팅]과 같은 길: 앱 폴더에 reconnect.req를 쓰고 HMG-API 서비스 req를 부르면 root(status.sh --take)가 받아
+    // svc/reconnect.sh --now를 띄운다. 그것이 누른 때 무엇을 할지 고른다: 칩 없는 내비에서 동글 쪽이 서지 않았으면 동글 켜기
+    // (svc/dongle.sh --now, 블루투스는 둠, way=dongle), 그 밖이면 블루투스와 무선 연결용 Wi-Fi(프로젝션 AP) 껐다 켜기(hooks.jar의
+    // ReconnectTool, way=bt). 그 뒤 폰이 붙는지 60초까지 보고 결과(id·boot·code·way·tool·cp·usb·drv)를 RCRES 파일에 남긴다.
+    // 상태 파일의 rc_btn=yes(공식 무선 모드가 프로젝션 AP를 요청함, 또는 동글로 무선을 쓰는 내비)일 때만 보인다. 자동으로는 돌지 않는다
     static final String RC_CONFIRM = "무선 카플레이가 멈췄거나 다시 붙지 않을 때 누르세요. 블루투스와 무선 연결용 Wi-Fi를 잠깐 껐다 켭니다. 통화 중이면 통화가 끊깁니다. 1분쯤 걸립니다.";
+    /** 동글로 무선을 쓰는 내비(dongle_btn=yes)의 확인 창: 동글 켜기와 블루투스·AP 껐다 켜기 중 무엇을 할지 root가 누른 때 고른다 */
+    static final String RC_CONFIRM_DG = "무선 카플레이가 멈췄거나 붙지 않을 때 누르세요. USB Wi-Fi 동글이 아직 켜지지 않았으면 동글을 켜고, 켜져 있으면 블루투스와 무선 연결용 Wi-Fi를 잠깐 껐다 켭니다(통화 중이면 통화가 끊깁니다). 1~3분 걸립니다.";
     static final String RC_SENT = "블루투스와 무선 연결용 Wi-Fi를 껐다 켜는 중입니다…(1분쯤)";
+    static final String RC_SENT_DG = "무선 연결을 다시 붙이는 중입니다…(1~3분)";
     static final String RC_WRITE_FAILED = "다시 붙이기 요청을 저장하지 못했습니다. 다시 눌러 주세요.";
     static final String RC_TIMEOUT = "다시 붙이기 결과를 받지 못했습니다. 관리 앱을 다시 열어 표를 확인하고, 안 되면 재부팅해 주세요.";
-    /** 결과를 기다리는 최대 시간(초). root 쪽은 껐다 켜기 35(ReconnectTool) + 폰 기다림 60 + 앱·서비스 띄우기로 2분 안 */
-    static final long RC_WAIT = 120;
-
     /**
-     * [무선 다시 붙이기]를 보일지: busybox가 도는 내비이고 상태 파일이 rc_btn=yes. 단 [동글 켜기]를 기다리는 중(dgWaiting)이면 숨긴다
-     * (두 버튼 중 하나만, dongleButton)
+     * 결과를 기다리는 최대 시간(초). root 쪽은 동글 켜기면 찾기 15 + 순정 내리기 30 + 포트 끄고 켜기 20 + AP 껐다 켜기·기다림 약 45로
+     * 2분 남짓, 블루투스·AP 껐다 켜기면 35(ReconnectTool). 그 뒤 폰 기다림 60과 앱·서비스 띄우기
      */
-    boolean reconnectButton(boolean dgWaiting) { return !nobb() && yes("rc_btn") && !(dgWaiting && yes("dongle_btn")); }
+    static final long RC_WAIT = 240;
+
+    /** [무선 다시 붙이기]를 보일지: busybox가 도는 내비이고 상태 파일이 rc_btn=yes */
+    boolean reconnectButton() { return !nobb() && yes("rc_btn"); }
+
+    /** 동글로 무선을 쓰는 내비인가(묶음에 동글 드라이버가 있고 칩이 없음): 확인 창·보냄 안내를 동글 켜기까지 말하는 것으로 */
+    boolean dongleCar() { return yes("dongle_btn"); }
 
     /**
      * root가 남긴 [무선 다시 붙이기] 결과(res)에서 내 요청(reqId)에 대한 안내. 이번 부팅의 내 요청이 아니거나 아직 답이 없으면 null.
-     * code: ok(붙음, cp=누른 뒤 초) · nocp(다시 켰지만 폰이 아직) · noap · nobt · client(차의 Wi-Fi가 다른 Wi-Fi에) ·
-     * noproj · busy(다시 붙이기나 동글 작업이 도는 중) · old·bad(요청을 받지 못함) · fail
+     * code: ok(붙음, cp=누른 뒤 초) · nocp(AP는 섰지만 폰이 아직) · noap · nobt · client(차의 Wi-Fi가 다른 Wi-Fi에) · noproj ·
+     * busy(다시 붙이기나 동글 작업이 도는 중) · old·bad(요청을 받지 못함) · fail, 동글 켜기(way=dongle)면 dongle.sh의 code도
+     * (nodongle · nodrivers · other(다른 것이 자리에 걸림) · gone(빠짐) · nowlan · chip)
      */
     static String rcAnswer(Report res, String boot, long reqId) {
         if (boot == null || boot.trim().isEmpty() || reqId <= 0) return null;
@@ -396,13 +355,25 @@ final class Report {
             String s = res.get("cp").trim();
             return "무선 카플레이가 다시 붙었습니다" + (s.matches("[0-9]+") ? "(" + s + "초)." : ".");
         }
+        if ("busy".equals(c)) return "다시 붙이기나 동글 작업이 이미 도는 중입니다. 잠시 뒤 다시 눌러 주세요.";
+        if ("old".equals(c) || "bad".equals(c)) return "다시 붙이기 요청을 받지 못했습니다. 다시 눌러 주세요.";
+        if ("dongle".equals(res.get("way").trim())) {
+            // 동글 켜기(예전 [동글 켜기]의 안내, PR #100)
+            String n = drvName(res.get("drv").trim());
+            if ("nocp".equals(c)) return "동글(" + n + ")을 켜 무선 연결용 Wi-Fi가 떴습니다. 아이폰이 아직 붙지 않았으면 폰에서 무선 카플레이를 다시 연결해 보세요.";
+            if ("noap".equals(c) || "nowlan".equals(c)) return "동글 드라이버(" + n + ")는 걸었지만 무선 연결용 Wi-Fi가 아직 뜨지 않았습니다. 1~2분 뒤 표를 확인하고, 안 되면 재부팅해 주세요.";
+            if ("noproj".equals(c)) return "동글 드라이버(" + n + ")를 걸었습니다. 공식 무선 모드가 무선 연결용 Wi-Fi를 요청하지 않아 켜지 않았습니다.";
+            if ("nodongle".equals(c)) return "꽂힌 동글을 찾지 못했습니다. 지원하는 동글(RTL8831BU·RTL88x2BU)인지, 포트에 끝까지 꽂혔는지 확인해 주세요.";
+            if ("nodrivers".equals(c)) return "이 NX4 KOR 묶음에는 동글 드라이버가 없습니다.";
+            if ("other".equals(c)) return "다른 모드가 순정 Wi-Fi 드라이버 자리를 쓰고 있어 동글 드라이버를 걸지 않았습니다.";
+            if ("gone".equals(c)) return "동글이 빠졌습니다. 다시 꽂은 뒤 눌러 주세요.";
+            return "동글을 켜지 못했습니다(" + c + "). 재부팅한 뒤 다시 눌러 주세요.";
+        }
         if ("nocp".equals(c)) return "블루투스와 무선 연결용 Wi-Fi를 다시 켰습니다. 아이폰이 아직 붙지 않았으면 아이폰의 블루투스를 껐다 켜 보세요.";
         if ("noap".equals(c)) return "무선 연결용 Wi-Fi가 다시 켜지지 않았습니다. 1~2분 뒤 표를 확인하고, 안 되면 재부팅해 주세요.";
         if ("nobt".equals(c)) return "블루투스가 다시 켜지지 않았습니다. 순정 설정에서 블루투스를 켜거나 재부팅해 주세요.";
         if ("client".equals(c)) return "차의 Wi-Fi가 다른 Wi-Fi에 연결돼 있어 하지 않았습니다.";
         if ("noproj".equals(c)) return "공식 무선 모드가 무선 연결용 Wi-Fi를 요청하지 않아 하지 않았습니다.";
-        if ("busy".equals(c)) return "다시 붙이기나 동글 작업이 이미 도는 중입니다. 잠시 뒤 다시 눌러 주세요.";
-        if ("old".equals(c) || "bad".equals(c)) return "다시 붙이기 요청을 받지 못했습니다. 다시 눌러 주세요.";
         return "다시 붙이지 못했습니다(" + c + "). 재부팅해 주세요.";
     }
 

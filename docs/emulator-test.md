@@ -127,15 +127,15 @@ done
 |---|---|---|
 | `ready` | `verdict=ready`, 진행 100% | 시안 세로 표시와 시안 글자 "무선 카플레이·안드로이드 오토 준비됨."(띠 없음), [지금 재부팅]. 왼쪽 칸에 설치 "끝남", 무선 Wi-Fi "켜짐(HMG-API)", 폰 연결 "지금 연결된 폰 없음", "자세히" 표(공식 무선 모드 "2.2.0, 켜짐", 한국 카플레이 길안내 "켜짐"(#71), 무선 연결용 Wi-Fi "켜짐") |
 | `connected` | `cp_conn=1`, `verdict=connected` | 시안 표시와 시안 "무선 카플레이 연결됨", 왼쪽 칸 폰 연결 "카플레이 1대 연결됨" |
-| `reconnect` | `connected`와 같고 `rc_btn=yes`(#122) | `connected` 화면에 [지금 재부팅] 바로 위 [무선 다시 붙이기](보조). 누르면 확인 창(제목 "무선 다시 붙이기", "통화 중이면 통화가 끊깁니다", [다시 붙이기]·[취소]) 뒤 "블루투스와 무선 연결용 Wi-Fi를 껐다 켜는 중입니다…(1분쯤)"와 꺼진 버튼. 결과는 `files/reconnect.req`의 id로 `/data/local/tmp/nx4-kor-reconnect-result.txt`(`id=… boot=… code=ok cp=23`)를 넣어 "무선 카플레이가 다시 붙었습니다(23초)."를, `code=nocp`면 노란 띠로 아이폰 블루투스 안내를 봄. 120초 동안 결과가 없으면 "결과를 받지 못했습니다" |
-| `reconnectdg` | `reconnect`와 같고 칩 없이 동글로 씀(`chip=no`, `dongle_on=rtl8831bu`, `dongle_btn=yes`, `rc_btn=yes`, PR #145 리뷰 3) | 오른쪽 칸 아래 버튼 셋([USB 진단 기록 모으기]·[무선 다시 붙이기]·[지금 재부팅]). 동글이 켜진 차라 [동글 켜기]는 숨음. [무선 다시 붙이기]를 눌러 버튼 위 안내 띠("…껐다 켜는 중입니다…")가 나와도, 결과(`code=nocp`, 노란 띠 세 줄)를 넣어도 판정 "무선 카플레이 연결됨"이 가려지지 않는지. `dongleoff`에서 [동글 켜기]를 누른 뒤 이 시나리오로 바꿔 열면(도는 중에 상태 파일이 `rc_btn=yes`로 새로 쓰인 것을 흉내) 결과를 받을 때까지 꺼진 [동글 켜기]와 "동글을 켜는 중입니다…"가 남고 [무선 다시 붙이기]는 숨는지, 결과(`/data/local/tmp/nx4-kor-dongle-result.txt`, `code=ok`)를 넣으면 [동글 켜기]가 [무선 다시 붙이기]로 바뀌고 결과 안내가 남는지 |
+| `reconnect` | `connected`와 같고 `rc_btn=yes`(#122) | `connected` 화면에 [지금 재부팅] 바로 위 [무선 다시 붙이기](보조). 누르면 확인 창(제목 "무선 다시 붙이기", "통화 중이면 통화가 끊깁니다", [다시 붙이기]·[취소]) 뒤 "블루투스와 무선 연결용 Wi-Fi를 껐다 켜는 중입니다…(1분쯤)"와 꺼진 버튼. 결과는 `files/reconnect.req`의 id로 `/data/local/tmp/nx4-kor-reconnect-result.txt`(`id=… boot=… code=ok cp=23`)를 넣어 "무선 카플레이가 다시 붙었습니다(23초)."를, `code=nocp`면 노란 띠로 아이폰 블루투스 안내를 봄. 240초 동안 결과가 없으면 "결과를 받지 못했습니다" |
+| `reconnectdg` | `reconnect`와 같고 칩 없이 동글로 씀(`chip=no`, `dongle_on=rtl8831bu`, `dongle_btn=yes`, `rc_btn=yes`, PR #145 리뷰 3) | 오른쪽 칸 아래 버튼 셋([USB 진단 기록 모으기]·[무선 다시 붙이기]·[지금 재부팅]). [무선 다시 붙이기]의 확인 창이 동글 켜기까지 말하는지("USB Wi-Fi 동글이 아직 켜지지 않았으면 동글을 켜고, 켜져 있으면 블루투스와 무선 연결용 Wi-Fi를…", "1~3분", 2026-12-05 [동글 켜기]를 합침), 누른 뒤 "무선 연결을 다시 붙이는 중입니다…(1~3분)"와 꺼진 버튼. 버튼 위 안내 띠가 나와도, 결과(`code=nocp way=bt`, 노란 띠 세 줄)를 넣어도 판정 "무선 카플레이 연결됨"이 가려지지 않는지 |
 | `installing` | 진행 `pct=55`, `step=3/5`, `state=run` | 결과 화면 대신 설치 진행 화면(가운데 정렬): "NX4 KOR 2.0.0 설치 중", "단계 3/5 · map을 확인하는 중입니다", 시안 막대 55%, 시안 "55%"와 회색 "경과 2분 02초", 회색 "보통 5분 안에 끝납니다 …", 맨 아래 [닫기] 블록 |
 | `reboot` | `verdict=reboot` | 노란 띠 "[지금 재부팅]을 눌러 내비를 재부팅해 주세요." |
 | `failed` | `verdict=failed`(설치기가 쓴 실패 문장), `hookmap=mismatch` | 빨간 띠(설치기 문장), 왼쪽 칸 설치 "안 됨(오른쪽 안내를 보세요)" |
 | `nowireless` | `verdict=nowireless`, `wm=no` | 빨간 띠 "공식 무선 모드(Wireless CarPlay + Android Auto)가 설치되어 있지 않습니다 …", 표의 공식 무선 모드 "없음 (설치 필요)" |
 | `nowifipart` | `verdict=nowifipart`(수준 1), `chip=no`, `ap_fail=yes` | 노란 띠 "이 차의 내비에는 Wi-Fi 부품이 없는 것으로 보여 …"(지우는 법 줄 없음), 왼쪽 칸 무선 Wi-Fi "부품 없음(USB 동글 필요)", 표의 Wi-Fi 칩 "안 보임" |
-| `dongleoff` | `verdict=dongleoff`(수준 1), `chip=no`, `dongle_drivers=yes`, `dongle=0bda:b831 rtl8831bu`, `dongle_on=none`, `dongle_btn=yes`(#60) | 노란 띠 "USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [동글 켜기]를 눌러 주세요.", 그 아래 [동글 켜기](보조)와 [지금 재부팅]. 오른쪽 칸이 넘치지 않는지. 왼쪽 칸 무선 Wi-Fi "동글 꽂힘(켜기 전)", 표의 USB Wi-Fi 동글 "RTL8831BU (0bda:b831), 드라이버 안 걸림". [동글 켜기]를 누르면 확인 창 뒤 "동글을 켜는 중입니다…(1~2분)"와 꺼진 버튼. 결과는 `files/dongle.req`의 id로 `/data/local/tmp/nx4-kor-dongle-result.txt`(`id=… boot=… code=ok drv=rtl8831bu`)를 넣어 봄. 결과를 넣기 전에 상태 파일을 `dongle_on=rtl8831bu`·`ap=yes`·`verdict=ready`로 바꿔 두면(root가 결과 바로 앞에 새로 쓰는 것을 흉내, #111), 결과를 받은 화면이 그 상태로 다시 그려져 띠가 "준비됨"이 되고 결과 안내가 버튼 위에 남는지 봄 |
-| `donglegone` | `verdict=donglegone`(수준 1), `chip=no`, `dongle_drivers=yes`, `dongle=none`, `dongle_on=rtl8831bu`, `dongle_btn=yes`, `dongle_used=yes` | 노란 띠 "USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다(꽂고 1분쯤 뒤 화면을 다시 열어 확인해 주세요)."(지우는 법 줄 없음), 그 아래 [동글 켜기](보조)와 [지금 재부팅]. 왼쪽 칸 무선 Wi-Fi "동글 빠짐", 표의 USB Wi-Fi 동글 "안 꽂힘" |
+| `dongleoff` | `verdict=dongleoff`(수준 1), `chip=no`, `dongle_drivers=yes`, `dongle=0bda:b831 rtl8831bu`, `dongle_on=none`, `dongle_btn=yes`, `rc_btn=yes`(#60) | 노란 띠 "USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [무선 다시 붙이기]를 눌러 주세요.", 그 아래 [무선 다시 붙이기](보조)와 [지금 재부팅]. 오른쪽 칸이 넘치지 않는지. 왼쪽 칸 무선 Wi-Fi "동글 꽂힘(켜기 전)", 표의 USB Wi-Fi 동글 "RTL8831BU (0bda:b831), 드라이버 안 걸림". [무선 다시 붙이기]를 누르면 동글 켜기까지 말하는 확인 창 뒤 "무선 연결을 다시 붙이는 중입니다…(1~3분)"와 꺼진 버튼. 결과는 `files/reconnect.req`의 id로 `/data/local/tmp/nx4-kor-reconnect-result.txt`(`id=… boot=… code=nocp way=dongle usb=0bda:b831 drv=rtl8831bu`)를 넣어 "동글(RTL8831BU)을 켜 무선 연결용 Wi-Fi가 떴습니다. …"를 봄. 결과를 넣기 전에 상태 파일을 `dongle_on=rtl8831bu`·`ap=yes`·`verdict=ready`로 바꿔 두면(root가 결과 바로 앞에 새로 쓰는 것을 흉내, #111), 결과를 받은 화면이 그 상태로 다시 그려져 띠가 "준비됨"이 되고 결과 안내가 버튼 위에 남는지 봄 |
+| `donglegone` | `verdict=donglegone`(수준 1), `chip=no`, `dongle_drivers=yes`, `dongle=none`, `dongle_on=rtl8831bu`, `dongle_btn=yes`, `dongle_used=yes`, `rc_btn=yes` | 노란 띠 "USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다(꽂고 1분쯤 뒤 화면을 다시 열어 확인해 주세요)."(지우는 법 줄 없음), 그 아래 [무선 다시 붙이기](보조, `rc_btn=yes`)와 [지금 재부팅]. 왼쪽 칸 무선 Wi-Fi "동글 빠짐", 표의 USB Wi-Fi 동글 "안 꽂힘". 결과 `code=nodongle way=dongle`을 넣으면 "꽂힌 동글을 찾지 못했습니다. …" |
 | `nocar` | 다른 차 `product`, `verdict_end=yes` | 빨간 띠 "지원하지 않는 차입니다 …"와 그 아래 회색 지우는 방법 안내 |
 | `nobb` | 짧은 상태 파일(`support=nobb`) | 노란 띠 "이 내비에서는 동작하지 않습니다(busybox를 실행하지 못함) …", 왼쪽 칸은 요약 없이 짧은 표, **[지금 재부팅] 없음** |
 | `hint` | `ready`와 같고 힌트(`iph=wifi`, `aa=cpwait`)·알림 | 시안 판정 아래 노란 띠 두 개(아이폰 Wi-Fi 다시 연결, 안드로이드 오토는 카플레이 연결 중이라 대기), 연노랑 띠 "알림 HH:MM …", 맨 아래 [지금 재부팅] |
@@ -274,6 +274,17 @@ sh scripts/build-app.sh               # .env.local의 NX4_APP_KEYS(배포용 키
 - 차 화면 맨 위 시스템 줄의 `<`가 앱에 뒤로 키로 가는지. 이 시험은 `keyevent 4`만 봅니다(차에서 확인, [`design.md`](design.md) "차에서 확인할 것", 결과는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)).
 
 ## 마지막 결과
+
+2026-12-05, [동글 켜기]를 [무선 다시 붙이기]에 합친 앱(PR #145 브랜치 `feature/wireless-reconnect`, 테스트 키), 같은 에뮬레이터·이미지, 창 없이.
+
+- `dongleoff`: 버튼은 [USB 진단 기록 모으기]·[무선 다시 붙이기]·[지금 재부팅]이고, 판정 띠가 [무선 다시 붙이기]를 가리킴. 누르면 확인 창이 동글 켜기까지 말하고("…동글이 아직 켜지지 않았으면 동글을 켜고, 켜져 있으면 블루투스와 무선 연결용 Wi-Fi를 잠깐 껐다 켭니다(…). 1~3분 걸립니다."), [다시 붙이기] 뒤 "무선 연결을 다시 붙이는 중입니다…(1~3분)"와 꺼진 버튼.
+  - 차의 차례(결과 바로 앞에 상태 파일을 새로 씀)대로 상태를 `reconnectdg`(동글 켜짐)로 바꾼 뒤 `code=ok way=dongle cp=41 drv=rtl8831bu`를 넣으면, 표가 "켜짐(HMG-API)"·"카플레이 1대 연결됨"으로 바뀌고 "무선 카플레이가 다시 붙었습니다(41초)."와 켜진 버튼.
+  - 상태를 그대로 둔 채 `code=nocp way=dongle drv=rtl8831bu`를 넣으면 "동글(RTL8831BU)을 켜 무선 연결용 Wi-Fi가 떴습니다. …"(세 줄).
+- `donglegone`: 버튼 셋은 같음. `code=nodongle way=dongle`을 넣으면 "꽂힌 동글을 찾지 못했습니다. …"(세 줄). 판정 띠도 세 줄이라 셋째 줄이 띠 아래쪽 흐림에 가려짐(판정 띠가 넘칠 때의 모습). 예전 [동글 켜기]도 같은 버튼 셋·같은 안내였으므로 합쳐서 생긴 것은 아님. 위 `nocp`(상태를 새로 쓰지 않음)도 같음.
+- `reconnect`(칩이 있는 차): 확인 창은 블루투스·AP 문구("…블루투스와 무선 연결용 Wi-Fi를 잠깐 껐다 켭니다. 통화 중이면 통화가 끊깁니다. 1분쯤 걸립니다.").
+- `logcat`에 이 앱의 크래시·`AndroidRuntime` 오류 없음(부팅 때 시스템 `BatteryService` 오류 하나는 이 에뮬레이터 이미지의 것).
+
+아래는 그 전 결과입니다.
 
 2026-12-04, [무선 다시 붙이기]([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122), PR #145 브랜치 `feature/wireless-reconnect`)의 앱(테스트 키), 같은 에뮬레이터·이미지, 창 없이.
 

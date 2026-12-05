@@ -67,7 +67,7 @@
 | HMG-API 모드 id | `nx4-kor` (HMG-API 앱 목록 이름 "NX4 KOR: Tucson NX4 (Korea)") |
 | 관리 앱 | "NX4 KOR", 패키지 `io.github.jayparklab.nx4kor` |
 | USB 폴더 | `NX4/` |
-| 차 안 기록 | `/data/nx4-kor` (관리 앱의 [지금 재부팅]·[동글 켜기]·[무선 다시 붙이기] 기록 `logs/ap.log`) |
+| 차 안 기록 | `/data/nx4-kor` (관리 앱의 [지금 재부팅]·[무선 다시 붙이기] 기록 `logs/ap.log`) |
 | 차 안 작업 폴더·상태 파일 | `/data/local/tmp/nx4-kor`, `/data/local/tmp/nx4-kor-*.txt` |
 
 설계와 차에서 확인할 것은 [`docs/design.md`](docs/design.md)에 있습니다.
@@ -145,8 +145,10 @@
 - 오른쪽 칸의 판정: 준비됨·연결됨이면 시안 글자(띠 없음), 확인이 필요하면 노란 띠, 문제면 빨간 띠입니다. 판정은 HMG-API 판, 공식 무선 모드(설치·켜짐·판·훅), HMG-API 훅(map), 프로젝션 AP, Wi-Fi 부품을 차례로 봅니다. 판정 코드별 뜻은 [`docs/design.md`](docs/design.md) "관리 앱".
 - 왼쪽 칸: 요약 3줄(설치 / 무선 Wi-Fi / 폰 연결)과 그 아래 자세한 상태표.
 - 오른쪽 칸 판정 아래의 노란 띠: 설치 중 안내와 알림.
-- **[동글 켜기]**(2.2.0, [지금 재부팅] 위, Wi-Fi 칩이 없는 내비에서 묶음에 동글 드라이버가 있을 때만. 동글이 켜져 [무선 다시 붙이기]가 보이면 숨음): 부팅 뒤 USB Wi-Fi 동글(RTL8831BU·RTL88x2BU)을 꽂았을 때 재부팅 없이 켭니다. 동글을 꽂은 뒤 누르면 1~2분 동안 드라이버를 걸고 무선 연결용 Wi-Fi를 다시 켭니다(그동안 무선 카플레이가 끊길 수 있음). 동글을 꽂은 채 시동을 켜거나, 부팅 뒤 꽂거나 뺐다 다시 꽂으면 이 모드가 알아서 켜므로 보통은 누르지 않아도 됩니다(2.2.0-beta.3부터, [#107](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/107)·[#110](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/110)). 꽂은 지 1분이 넘도록 켜지지 않을 때 누릅니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48), [#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60)).
-- **[무선 다시 붙이기]**([지금 재부팅] 바로 위, 공식 무선 모드가 프로젝션 AP를 요청한 내비에서만. Wi-Fi 부품이 없거나 USB Wi-Fi 동글이 빠졌거나 켜기 전이거나 다른 Wi-Fi 패키지가 Wi-Fi를 쓰면 보이지 않음. 동글로 쓰는 내비에서는 이 버튼이 보이면 [동글 켜기]가 숨음): 무선 카플레이의 그림·소리가 멈추거나, 끊긴 뒤 폰이 다시 붙지 않을 때 차를 껐다 켜지 않고 다시 붙여 봅니다. 확인 창에서 [다시 붙이기]를 누르면 블루투스와 무선 연결용 Wi-Fi를 잠깐 껐다 켜고, 폰이 새로 붙는지 1분쯤 기다립니다. 통화 중이면 통화가 끊깁니다. 누를 때만 돌고 자동으로 돌지 않습니다. 다시 붙지 않으면 아이폰의 블루투스를 껐다 켜거나 내비를 재부팅해 주세요([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122)).
+- **[무선 다시 붙이기]**([지금 재부팅] 바로 위. 공식 무선 모드가 프로젝션 AP를 요청한 내비와, Wi-Fi 칩 없이 USB Wi-Fi 동글로 무선을 쓰는 내비에서만. 동글 드라이버가 없는 묶음에서 Wi-Fi 부품이 없거나 다른 Wi-Fi 패키지가 Wi-Fi를 쓰면 보이지 않음): 무선 카플레이의 그림·소리가 멈추거나, 끊긴 뒤 폰이 다시 붙지 않을 때 차를 껐다 켜지 않고 다시 붙여 봅니다. 확인 창에서 [다시 붙이기]를 누르면 내비가 그때 할 일을 고릅니다.
+  - 동글로 쓰는 내비에서 동글이 아직 켜지지 않았으면(부팅 뒤 꽂음, 동글을 바꿈) 동글(RTL8831BU·RTL88x2BU)을 재부팅 없이 켭니다. 1~2분 동안 드라이버를 걸고 무선 연결용 Wi-Fi를 다시 켜고, 블루투스는 끊지 않습니다. 동글을 꽂은 채 시동을 켜거나, 부팅 뒤 꽂거나 뺐다 다시 꽂으면 이 모드가 알아서 켜므로 보통은 누르지 않아도 됩니다(2.2.0-beta.3부터, [#107](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/107)·[#110](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/110)). 꽂은 지 1분이 넘도록 켜지지 않을 때 누릅니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48), [#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60)).
+  - 그 밖이면 블루투스와 무선 연결용 Wi-Fi를 잠깐 껐다 켭니다. 통화 중이면 통화가 끊깁니다.
+  - 그 뒤 폰이 새로 붙는지 1분쯤 기다립니다. 누를 때만 돌고 자동으로 돌지 않습니다. 다시 붙지 않으면 아이폰의 블루투스를 껐다 켜거나 내비를 재부팅해 주세요([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122)). 예전 [동글 켜기]는 2026-12-05 이 버튼에 합쳤습니다.
 - **[지금 재부팅]**(오른쪽 칸 맨 아래): 차를 세운 상태에서만 누르세요. 켜진 지 2분이 안 돼 재부팅되거나 꺼지는 일이 6번 이어지면 HMG-API가 훅을 끄므로, 그 횟수에 가까우면 켜진 지 3~5분이 될 때까지 막힙니다. 그래서 재부팅하라는 안내가 나오면 바로 눌러도 됩니다.
 
 더 자세한 기록은 HMG-API 쪽에 있습니다: 프로젝션 AP는 `/data/hmgapi/logs/hmgapi/wifi.log`, 모드·훅은 HMG-API 앱의 Logs 탭. adb가 없으면 USB를 꽂고 관리 앱에서 [USB 진단 기록 모으기]를 누르면 USB의 `NX4/diag/<시각>/logs/`에 함께 모입니다.
@@ -295,7 +297,7 @@ cp mod/icons/icon_night.png app/res/drawable-night-hdpi/ic_launcher.png
 ```
 
 **PC 시험**
-- `sh tests/mod-test.sh`: `mod.json`(뺀 것 포함), 앱 메뉴 타일 그림과 앱 아이콘, 서비스 래퍼, 삭제 전 정리, 상태 판정(공식 무선 모드·훅·프로젝션 AP·Wi-Fi 부품·USB Wi-Fi 동글), [지금 재부팅]·[동글 켜기]·[무선 다시 붙이기] 요청, 동글 부팅 서비스, 무선 다시 붙이기(`reconnect.sh`, 블루투스·AP 껐다 켜기 차례 `ReconnectToolTest`, #122), USB 설치기(공식 무선 모드 설치, 옛 2.0.x 되돌리기, map 만들기·확인, 계획 읽기와 적용, 진행 기록), 지우기(HMG-API를 먼저 지운 경우, `UNINSTALL-ALL` 포함), 공식 무선 모드 받기(`fetch-wireless.sh`), 관리 앱의 `ReportTest`, 한국 카플레이 길안내의 판단(`TbtGateTest`), 뒷좌석 벨트 조회 기록(`BeltLogTest`, `RearBeltTest`, #126), 카플레이 채널 넘기기 다시 부르기(`Iap2HandoverTest`, #131), 카플레이 차선 들이기(`Iap2LanesTest`, #90), 카플레이 그림 멈춤 복구(`CpKeyFrameTest`, #122), 정적 검사. `HMGAPI_SRC`에 HMG-API 소스를 주면 빌드와 HMG-API 엔진(PC) 설치·계획·지우기, 차종 제한(NX4.KOR 260902만)까지 봅니다. `ANDROID_HOME`도 있으면 `hooks.jar`를 진짜로 만들고 곧 회전 그림 판단과 곧 회전 거리, 바이트로 온 차선 읽기(`NearFitTest`)도 돌립니다. 이 모드는 HMG-API 1.1.0 이상을 요구하므로 `HMGAPI_SRC`도 v1.1.0 이상이어야 합니다(낮으면 엔진이 설치를 거절하고 테스트가 실패로 알림).
+- `sh tests/mod-test.sh`: `mod.json`(뺀 것 포함), 앱 메뉴 타일 그림과 앱 아이콘, 서비스 래퍼, 삭제 전 정리, 상태 판정(공식 무선 모드·훅·프로젝션 AP·Wi-Fi 부품·USB Wi-Fi 동글), [지금 재부팅]·[무선 다시 붙이기] 요청, 동글 부팅 서비스, 무선 다시 붙이기(`reconnect.sh`: 동글 켜기와 블루투스·AP 껐다 켜기 고르기, 블루투스·AP 껐다 켜기 차례 `ReconnectToolTest`, #122), USB 설치기(공식 무선 모드 설치, 옛 2.0.x 되돌리기, map 만들기·확인, 계획 읽기와 적용, 진행 기록), 지우기(HMG-API를 먼저 지운 경우, `UNINSTALL-ALL` 포함), 공식 무선 모드 받기(`fetch-wireless.sh`), 관리 앱의 `ReportTest`, 한국 카플레이 길안내의 판단(`TbtGateTest`), 뒷좌석 벨트 조회 기록(`BeltLogTest`, `RearBeltTest`, #126), 카플레이 채널 넘기기 다시 부르기(`Iap2HandoverTest`, #131), 카플레이 차선 들이기(`Iap2LanesTest`, #90), 카플레이 그림 멈춤 복구(`CpKeyFrameTest`, #122), 정적 검사. `HMGAPI_SRC`에 HMG-API 소스를 주면 빌드와 HMG-API 엔진(PC) 설치·계획·지우기, 차종 제한(NX4.KOR 260902만)까지 봅니다. `ANDROID_HOME`도 있으면 `hooks.jar`를 진짜로 만들고 곧 회전 그림 판단과 곧 회전 거리, 바이트로 온 차선 읽기(`NearFitTest`)도 돌립니다. 이 모드는 HMG-API 1.1.0 이상을 요구하므로 `HMGAPI_SRC`도 v1.1.0 이상이어야 합니다(낮으면 엔진이 설치를 거절하고 테스트가 실패로 알림).
   - 테스트는 영역 파일(`tests/mod/<영역>.sh`)로 나뉘어 있고, 입구가 영역을 하나씩 따로 프로세스로 돌립니다([#124](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/124)). 영역 목록은 `sh tests/mod-test.sh --list`입니다. 고치는 중에는 `sh tests/mod-test.sh status dongle`처럼 고른 영역만 돌려도 되고, 리뷰·합치기 전에는 모든 영역을 돌립니다. `--each`는 차례대로 한 번, 거꾸로 한 번 돌려 결과 줄이 같은지 봅니다(영역이 다른 영역에 기대지 않는지).
   - 테스트를 더하거나 고칠 때는 [`docs/development.md`](docs/development.md) "테스트"의 규칙(어느 영역에 두나, 혼자 돌기, 자기 테스트 폴더에만 쓰기 등)을 따릅니다. `static` 영역이 규칙을 어긴 꼴을 찾아 실패로 알립니다.
   - 끝에 구간별 걸린 시간(초, ok 수)과 영역별 합을 내고, 끝 줄은 "모두 통과(ok N개)" 또는 "실패 N개(ok M개)"입니다(건너뛴 것이 있으면 skip 수도). 영역이 끝까지 돌지 않았거나 같은 이름의 테스트 줄이 둘 이상이어도 실패입니다.

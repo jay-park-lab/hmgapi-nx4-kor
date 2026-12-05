@@ -33,7 +33,7 @@ rm -f /data/local/tmp/nx4-kor-status.txt /data/local/tmp/nx4-kor-status.txt.tmp
 # #82 전 판의 감시자가 쓰던 끝 시각 파일
 rm -f /data/local/tmp/nx4-kor-watch.txt /data/local/tmp/nx4-kor-watch.txt.tmp
 rm -f $HINT $HINT.tmp
-# [동글 켜기](#60) 결과(누르기 전·뒤 기록은 위 작업 폴더 ${W}에 있어 함께 지워짐), [무선 다시 붙이기](#122) 결과
+# 동글 켜기(#60, 예전 판의 [동글 켜기]) 결과(누르기 전·뒤 기록은 위 작업 폴더 ${W}에 있어 함께 지워짐), [무선 다시 붙이기](#122) 결과
 rm -f $DGRES $DGRES.tmp $RCRES $RCRES.tmp
 # 새 판으로 바꾸기 전(bin/uninstall.sh --update): 여기서 끝낸다. 모드는 HMG-API가 새 판으로 바꾼다
 if [ "$NX4_UPDATE" = 1 ]; then

@@ -73,8 +73,8 @@ case $S in
     { base; echo "cp_conn=1"; echo "state=done"; echo "rc_btn=yes"; verdict connected 0 "무선 카플레이 연결됨" no "설치: 끝남" "무선 Wi-Fi: 켜짐(HMG-API)" "폰 연결: 카플레이 1대 연결됨"; } > $D/status
     prog 100 done "무선 카플레이·안드로이드 오토 준비됨." "" > $D/prog ;;
   reconnectdg)
-    # 칩이 없고 USB Wi-Fi 동글로 무선 카플레이를 쓰는 내비(#60·#122): dongle_btn·rc_btn이 둘 다 yes여도 [동글 켜기]는 숨고 버튼은
-    # 셋([USB 진단 기록 모으기]·[무선 다시 붙이기]·[지금 재부팅]). 판정과 버튼 위 세 줄 안내 띠가 함께 보이는지 본다(PR #145 리뷰 3)
+    # 칩이 없고 USB Wi-Fi 동글로 무선 카플레이를 쓰는 내비(#60·#122): 버튼은 셋([USB 진단 기록 모으기]·[무선 다시 붙이기]·[지금 재부팅]).
+    # [무선 다시 붙이기]의 확인 창은 동글 켜기까지 말한다(2026-12-05 [동글 켜기]를 합침). 판정과 버튼 위 세 줄 안내 띠가 함께 보이는지 본다(PR #145 리뷰 3)
     { base | sed -e 's/^chip=yes/chip=no/'; echo "cp_conn=1"; echo "state=done"
       echo "dongle_drivers=yes"; echo "dongle=0bda:b831 rtl8831bu"; echo "dongle_on=rtl8831bu"; echo "dongle_btn=yes"; echo "dongle_used=yes"; echo "rc_btn=yes"
       verdict connected 0 "무선 카플레이 연결됨" no "설치: 끝남" "무선 Wi-Fi: 켜짐(HMG-API)" "폰 연결: 카플레이 1대 연결됨"; } > $D/status
@@ -103,17 +103,19 @@ case $S in
       verdict nowifipart 1 "$M" no "설치: 끝남" "무선 Wi-Fi: 부품 없음(USB 동글 필요)" "폰 연결: 지금 연결된 폰 없음"; } > $D/status
     prog 100 done "설치를 마쳤습니다." "" > $D/prog ;;
   dongleoff)
-    # 칩이 없는 내비에 부팅 뒤 USB Wi-Fi 동글을 꽂았고 아직 켜지 않음(#60): [동글 켜기] 버튼과 표의 "USB Wi-Fi 동글" 줄
-    M="USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [동글 켜기]를 눌러 주세요."
+    # 칩이 없는 내비에 부팅 뒤 USB Wi-Fi 동글을 꽂았고 아직 켜지 않음(#60): [무선 다시 붙이기](누르면 동글을 켬, 2026-12-05 [동글 켜기]를
+    # 합침)와 표의 "USB Wi-Fi 동글" 줄
+    M="USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [무선 다시 붙이기]를 눌러 주세요."
     { base | noap | sed -e 's/^chip=yes/chip=no/' -e 's/^wlan0=yes/wlan0=no/' -e 's/^ap_boot=yes/ap_boot=no/'; echo "cp_conn=0"; echo "state=done"
-      echo "dongle_drivers=yes"; echo "dongle=0bda:b831 rtl8831bu"; echo "dongle_on=none"; echo "dongle_btn=yes"
+      echo "dongle_drivers=yes"; echo "dongle=0bda:b831 rtl8831bu"; echo "dongle_on=none"; echo "dongle_btn=yes"; echo "rc_btn=yes"
       verdict dongleoff 1 "$M" no "설치: 끝남" "무선 Wi-Fi: 동글 꽂힘(켜기 전)" "폰 연결: 지금 연결된 폰 없음"; } > $D/status
     prog 100 done "설치를 마쳤습니다." "" > $D/prog ;;
   donglegone)
-    # 칩이 없는 내비에서 쓰던 USB Wi-Fi 동글을 뺌(진단 USB를 꽂으려고 등): 순정 자리의 드라이버는 재부팅 전까지 남음
+    # 칩이 없는 내비에서 쓰던 USB Wi-Fi 동글을 뺌(진단 USB를 꽂으려고 등): 순정 자리의 드라이버는 재부팅 전까지 남음. 동글 차라
+    # [무선 다시 붙이기]는 보임(누르면 동글을 찾아 켜려 하고 없으면 nodongle 안내)
     M="USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다(꽂고 1분쯤 뒤 화면을 다시 열어 확인해 주세요)."
     { base | noap | sed -e 's/^chip=yes/chip=no/' -e 's/^wlan0=yes/wlan0=no/'; echo "cp_conn=0"; echo "state=done"
-      echo "dongle_drivers=yes"; echo "dongle=none"; echo "dongle_on=rtl8831bu"; echo "dongle_btn=yes"; echo "dongle_used=yes"
+      echo "dongle_drivers=yes"; echo "dongle=none"; echo "dongle_on=rtl8831bu"; echo "dongle_btn=yes"; echo "dongle_used=yes"; echo "rc_btn=yes"
       verdict donglegone 1 "$M" no "설치: 끝남" "무선 Wi-Fi: 동글 빠짐" "폰 연결: 지금 연결된 폰 없음"; } > $D/status
     prog 100 done "설치를 마쳤습니다." "" > $D/prog ;;
   nocar)

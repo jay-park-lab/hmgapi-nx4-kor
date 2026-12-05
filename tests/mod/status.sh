@@ -215,18 +215,18 @@ check "status.sh 동글: 묶음에 드라이버가 있고 칩이 없으면 dongl
 _dgchip=$(sv dongle_btn); rm -rf $T/susb; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
 check "  칩이 있는 내비면 dongle_btn=no, 동글이 없고 건 것도 없으면 dongle=none·dongle_on=none, 묶음에 드라이버가 없으면 dongle_drivers=no" \
   '[ "$_dgchip" = no ] && [ "$(sv dongle)" = none ] && [ "$(sv dongle_on)" = none ] && [ "$(sv dongle_btn)" = yes ] && { stsh; [ "$(sv dongle_drivers)" = no ] && [ "$(sv dongle_btn)" = no ]; }' || cat $T/status.txt
-# 칩 없는 차(포기한 줄)에 부팅 뒤 꽂은 동글, 순정 자리에 아직 걸지 않음 → dongleoff([동글 켜기] 안내, PR #100 리뷰 4)
+# 칩 없는 차(포기한 줄)에 부팅 뒤 꽂은 동글, 순정 자리에 아직 걸지 않음 → dongleoff(PR #100 리뷰 4. 2026-12-05부터 [무선 다시 붙이기] 안내)
 streset; noap; rm -f $T/wifiseen; echo "$DHDL" > $T/sdmesg; usbdev $T/susb 4-1 0bda b831; cat $T/bootid > $T/snochip; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
 _dgv1=$(sv verdict); _dgs2=$(sv s2); _dgm=$(sv verdict_msg); _rcdo=$(sv rc_btn)
 stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo
-check "status.sh 동글: 칩 없는 내비에 꽂힌 동글의 드라이버가 걸리지 않았으면 dongleoff(노랑, [동글 켜기] 안내, 무선 Wi-Fi '동글 꽂힘(켜기 전)'), 다른 드라이버가 걸려 있어도 같음, 묶음에 드라이버가 없으면 예전 판정" \
-  '[ "$_dgv1" = dongleoff ] && [ "$_dgs2" = "무선 Wi-Fi: 동글 꽂힘(켜기 전)" ] && [ "$_dgm" = "USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [동글 켜기]를 눌러 주세요." ] && [ "$(sv verdict)" = dongleoff ] && [ "$(sv verdict_lv)" = 1 ] && { stsh; [ "$(sv verdict)" != dongleoff ]; }' || cat $T/status.txt
+check "status.sh 동글: 칩 없는 내비에 꽂힌 동글의 드라이버가 걸리지 않았으면 dongleoff(노랑, [무선 다시 붙이기] 안내, 무선 Wi-Fi '동글 꽂힘(켜기 전)'), 다른 드라이버가 걸려 있어도 같음, 묶음에 드라이버가 없으면 예전 판정" \
+  '[ "$_dgv1" = dongleoff ] && [ "$_dgs2" = "무선 Wi-Fi: 동글 꽂힘(켜기 전)" ] && [ "$_dgm" = "USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [무선 다시 붙이기]를 눌러 주세요." ] && [ "$(sv verdict)" = dongleoff ] && [ "$(sv verdict_lv)" = 1 ] && { stsh; [ "$(sv verdict)" != dongleoff ]; }' || cat $T/status.txt
 printf '%s\n' "99 20 179:13 /hmgapi/mods/nx4-kor/drivers/rtl8831bu/bcmdhd.ko $T/sslot rw shared:20 - ext4 /dev/block/data rw" > $T/smountinfo2
 stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
 check "  꽂힌 동글의 드라이버가 걸려 있으면 dongleoff가 아님" '[ "$(sv verdict)" != dongleoff ] && [ "$(sv dongle_on)" = rtl8831bu ]' || cat $T/status.txt
 printf '%s\n' "99 20 179:13 /data/other/bcmdhd.ko $T/sslot rw shared:20 - ext4 /dev/block/data rw" > $T/smountinfo3
 stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo3
-check "  다른 모드가 순정 자리에 건 것(dongle_on=other)이면 dongleoff가 아님([동글 켜기]도 other로 끝남, PR #100 리뷰 7)" '[ "$(sv dongle_on)" = other ] && [ "$(sv verdict)" != dongleoff ]' || cat $T/status.txt
+check "  다른 모드가 순정 자리에 건 것(dongle_on=other)이면 dongleoff가 아님(눌러도 동글 켜기가 other로 끝남, PR #100 리뷰 7)" '[ "$(sv dongle_on)" = other ] && [ "$(sv verdict)" != dongleoff ]' || cat $T/status.txt
 # 동글이 빠짐(2026-12-03 차): 칩 없는 차에서 동글을 쓰는데(순정 자리에 우리 드라이버가 걸림, 또는 svc/dongle.sh의 기록 DONGLE)
 # 지금 꽂힌 동글이 없음 → nowifipart("부품 없음")가 아니라 donglegone. 19:38 진단: 이번 부팅에 걸고 쓰다 뺌(dongle_on=rtl8831bu, dongle=none, nochip=yes)
 streset; noap; rm -f $T/wifiseen; echo "$DHDL" > $T/sdmesg; cat $T/bootid > $T/snochip; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
@@ -236,9 +236,10 @@ _rcdg=$(sv rc_btn)
 usbdev $T/susb 4-1 0bda b831; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2; rm -rf $T/susb
 check "  다시 꽂으면(드라이버가 걸린 동글이 보임) donglegone이 아님" '[ "$(sv dongle)" = "0bda:b831 rtl8831bu" ] && [ "$(sv verdict)" != donglegone ] && [ "$(sv verdict)" != dongleoff ]' || cat $T/status.txt
 _rcrp=$(sv rc_btn)
-# [무선 다시 붙이기](#122) 버튼: 위 판정마다 모아 둔 rc_btn
-check "status.sh [무선 다시 붙이기](#122): 공식 무선 모드가 프로젝션 AP를 요청했으면 rc_btn=yes(ready·apoff·동글을 다시 꽂음), 요청이 없으면 no(noproj), Wi-Fi 부품이 없거나(nowifipart, 이번 부팅 칩 없음) 동글이 빠졌거나(donglegone) 꽂은 동글을 아직 켜지 않았으면(dongleoff) no(누르면 블루투스만 껐다 켬, PR #145 리뷰 5), 다른 Wi-Fi 패키지의 hostapd가 돌면(otherwifi) no(그 패키지를 지우는 것이 먼저, 리뷰 11)" \
-  '[ "$_rcrd" = yes ] && [ "$_rcao" = yes ] && [ "$_rcrp" = yes ] && [ "$_rcnp" = no ] && [ "$_rcnw" = no ] && [ "$_rcpj" = yes ] && [ "$_rcna" = no ] && [ "$_rcnn" = yes ] && [ "$_rcdo" = no ] && [ "$_rcdg" = no ] && [ "$_rcow" = no ] && [ "$_rcop" = yes ]' \
+# [무선 다시 붙이기](#122) 버튼: 위 판정마다 모아 둔 rc_btn. 2026-12-05 [동글 켜기]를 합쳐 동글로 무선을 쓰는 내비(dongle_btn=yes)는
+# 판정과 상관없이 보인다(누르면 svc/reconnect.sh가 동글 쪽을 보고 동글을 켜거나 블루투스·AP를 껐다 켬)
+check "status.sh [무선 다시 붙이기](#122): 공식 무선 모드가 프로젝션 AP를 요청했으면 rc_btn=yes(ready·apoff·동글을 다시 꽂음), 요청이 없으면 no(noproj), 동글 드라이버가 없는 묶음에서 Wi-Fi 부품이 없으면(nowifipart, 이번 부팅 칩 없음) no(누르면 블루투스만 껐다 켬, PR #145 리뷰 5), 다른 Wi-Fi 패키지의 hostapd가 돌면(otherwifi) no(그 패키지를 지우는 것이 먼저, 리뷰 11), 동글로 무선을 쓰는 내비는 꽂은 동글을 아직 켜지 않았거나(dongleoff) 빠졌어도(donglegone) yes(누르면 동글을 켬)" \
+  '[ "$_rcrd" = yes ] && [ "$_rcao" = yes ] && [ "$_rcrp" = yes ] && [ "$_rcnp" = no ] && [ "$_rcnw" = no ] && [ "$_rcpj" = yes ] && [ "$_rcna" = no ] && [ "$_rcnn" = yes ] && [ "$_rcdo" = yes ] && [ "$_rcdg" = yes ] && [ "$_rcow" = no ] && [ "$_rcop" = yes ]' \
   || echo "  ready=$_rcrd apoff=$_rcao replug=$_rcrp noproj=$_rcnp nowifipart=$_rcnw(proj=$_rcpj) nochip-apwait=$_rcna(nochip=$_rcnn) dongleoff=$_rcdo donglegone=$_rcdg otherwifi=$_rcow(proj=$_rcop)"
 # 08:41 진단: 동글 없이 부팅해 순정 자리가 비어 있음(dongle_on=none). 지난 부팅에 건 기록만 남음
 echo "other-boot 0bda:b831 rtl8831bu 10" > $T/sdongle; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
@@ -266,6 +267,11 @@ check "  칩이 있는 내비면(dongle_btn=no) donglegone이 아님" '[ "$(sv c
 rm -f $T/sdongle; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
 check "  동글을 건 적이 없는 칩 없는 차(순정 자리 비었고 기록 없음)는 그대로 nowifipart('부품 없음(USB 동글 필요)'), dongle_used=no" \
   '[ "$(sv verdict)" = nowifipart ] && [ "$(sv dongle_used)" = no ] && [ "$(sv dongle_btn)" = yes ] && [ "$(sv s2)" = "무선 Wi-Fi: 부품 없음(USB 동글 필요)" ]' || cat $T/status.txt
+_rcdn=$(sv rc_btn)
+# 동글 드라이버가 있는 묶음이라도 다른 Wi-Fi 패키지의 hostapd가 돌면(otherwifi) 버튼을 숨김(PR #145 리뷰 13과 같은 규칙)
+streset; echo "77 (fooapd) S 1 77" > $T/sproc/99/stat; rm -f $T/wifiseen; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/nomountinfo
+check "  [무선 다시 붙이기]: 동글을 건 적이 없는 칩 없는 동글 차(nowifipart, dongle_btn=yes)도 rc_btn=yes(누르면 동글을 켬), 그 차에서 다른 Wi-Fi 패키지가 돌면(otherwifi) no" \
+  '[ "$_rcdn" = yes ] && [ "$(sv verdict)" = otherwifi ] && [ "$(sv dongle_btn)" = yes ] && [ "$(sv rc_btn)" = no ]' || { echo "  nowifipart-dongle=$_rcdn"; cat $T/status.txt; }
 # 동글로 AP를 띄운 부팅: 지기가 ap.boot를 썼고 dongle.sh가 칩 없음 기록을 지웠으며 커널 줄도 밀려남. 그때 동글을 빼면 apoff("폰을 연결해 보고")가 아님
 streset; noap; rm -f $T/wifiseen; stsh DONGLE_IDS=$T/sids.txt KO_SLOT=$T/sslot MOUNTINFO=$T/smountinfo2
 check "  동글로 AP를 띄운 부팅(ap.boot, 칩 없음 기록 없음)에 동글을 빼면 apoff가 아니라 donglegone" '[ "$(sv ap_boot)" = yes ] && [ "$(sv nochip)" = no ] && [ "$(sv verdict)" = donglegone ]' || cat $T/status.txt
@@ -405,15 +411,14 @@ check "  hook/disable이 있거나 hook/enable이 없으면(횟수가 멈춘 옛
 rm -f $T/ps.out $T/features
 
 part "k status.sh --take 요청"
-# status.sh --take: 관리 앱이 [지금 재부팅]·[동글 켜기]·[무선 다시 붙이기]를 누르면 요청 파일(앱 개인 폴더의 reboot.req·dongle.req·
-# reconnect.req)을 쓰고
-# 서비스 req(svc/req.sh)를 부른다. req는 status.sh --take를 한 번 돌리고 끝난다(감시자 없음, #82). 여기서는 요청마다 바로 돌린다
+# status.sh --take: 관리 앱이 [지금 재부팅]·[무선 다시 붙이기]를 누르면 요청 파일(앱 개인 폴더의 reboot.req·reconnect.req)을 쓰고
+# 서비스 req(svc/req.sh)를 부른다(예전 [동글 켜기]의 dongle.req는 2026-12-05 [무선 다시 붙이기]에 합쳐 받지 않음). req는 status.sh --take를 한 번 돌리고 끝난다(감시자 없음, #82). 여기서는 요청마다 바로 돌린다
 RW=$T/rw; rm -rf $RW; mkdir -p $RW/w $RW/bk $RW/proc
 printf '#!/bin/sh\necho reboot >> %s/rbcalls\nexit 1\n' $RW > $T/bin/fakereboot; chmod +x $T/bin/fakereboot
 echo "100.00 50.00" > $RW/uptime
 rtake() { (env PATH=$P0 BB=$T/bin/bb APP=$TP W=$RW/w BK=$RW/bk PROG=$RW/prog NOTICE=$RW/notice BOOT_ID=$T/bootid UPTIME=$RW/uptime PROC=$RW/proc STATUS=$RW/status.txt \
    NX4_RBREQ=$RW/reboot.req RBRES=$RW/rbres NX4_REBOOT=$T/bin/fakereboot NX4_SYNC=true NX4_RB_WAIT=1 NX4_APLOG=$RW/ap.log \
-   HOOKSTARTS=$RW/hook/starts HMGINST=$RW/inst NX4_DMESG=$RW/dmesg NX4_DGREQ=$RW/dongle.req DGRES=$RW/dgres NX4_STATUS_CMD=true WIFI_SEEN=$RW/noseen SDIO=$RW/nosdio \
+   HOOKSTARTS=$RW/hook/starts HMGINST=$RW/inst NX4_DMESG=$RW/dmesg NX4_STATUS_CMD=true WIFI_SEEN=$RW/noseen SDIO=$RW/nosdio \
    NX4_RCREQ=$RW/reconnect.req RCRES=$RW/rcres WIFIASKS=$RW/nowifiasks \
    sh $TP/bin/status.sh --take) >> $RW/take.out 2>&1; echo $? > $RW/take.rc; }
 rbreq() { echo "$1 $2 $3" > $RW/reboot.req.tmp; mv -f $RW/reboot.req.tmp $RW/reboot.req; rtake; }
@@ -421,7 +426,7 @@ rbreq() { echo "$1 $2 $3" > $RW/reboot.req.tmp; mv -f $RW/reboot.req.tmp $RW/reb
 # STATUS에 상태 파일을 쓰고 한 줄 요약을 내므로 둘 다 없어야 한다(PR #135 리뷰 2)
 rtake
 check "status.sh --take: 요청이 없으면 바로 끝남(reboot 안 부름, 결과·상태 파일 안 씀, 한 줄 요약 없음)" \
-  '[ "$(cat $RW/take.rc)" = 0 ] && [ ! -e $RW/rbcalls ] && [ ! -e $RW/rbres ] && [ ! -e $RW/dgres ] && [ ! -e $RW/status.txt ] && [ ! -s $RW/take.out ]' || { cat $RW/take.out; ls $RW $RW/w; }
+  '[ "$(cat $RW/take.rc)" = 0 ] && [ ! -e $RW/rbcalls ] && [ ! -e $RW/rbres ] && [ ! -e $RW/rcres ] && [ ! -e $RW/status.txt ] && [ ! -s $RW/take.out ]' || { cat $RW/take.out; ls $RW $RW/w; }
 rbreq 5001 test-boot-id 95
 check "status.sh --take: 이번 부팅의 새 요청(5초 전) → sync 뒤 reboot을 부름, 명령이 돌아오면 결과 code=cmd(앱은 RESET 안내), 요청 지움" \
   '[ "$(grep -c reboot $RW/rbcalls 2>/dev/null)" = 1 ] && grep -qx "id=5001" $RW/rbres && grep -qx "code=cmd" $RW/rbres && [ ! -f $RW/reboot.req ] && grep -q "관리 앱에서 재부팅 요청" $RW/ap.log'
@@ -476,39 +481,24 @@ check "  커널 줄 'hooks on'(10초)이고 starts=6이면 10+120+15=145초 전(
 echo "150.00 50.00" > $RW/uptime; c0=$(rbn); rbreq 5018 test-boot-id 145
 check "  145초가 지나면(부팅 뒤 150초) starts=6이어도 막지 않음" '[ "$(rbn)" = $((c0+1)) ]'
 echo "100.00 50.00" > $RW/uptime; : > $RW/dmesg
-# [동글 켜기](#60): --take가 dongle.req를 받아 svc/dongle.sh --now <id>를 따로(setsid) 띄우고 바로 끝난다(이 묶음에는 동글
-# 드라이버가 없어 nodrivers로 답함). PC에는 setsid가 없어 이 블록에서만 그대로 돌리는 가짜를 둔다
-printf '#!/bin/sh\nexec "$@"\n' > $T/bin/setsid; chmod +x $T/bin/setsid
-dgwait() { _k=0; until grep -qx "id=$1" $RW/dgres 2>/dev/null || [ $_k -ge 100 ]; do /bin/sleep 0.1; _k=$((_k+1)); done; }
-dgreq() { echo "$1 $2 $3" > $RW/dongle.req.tmp; mv -f $RW/dongle.req.tmp $RW/dongle.req; rtake; dgwait $1; }
-c0=$(rbn); dgreq 6001 test-boot-id 95
-check "status.sh --take: 이번 부팅의 새 [동글 켜기] 요청을 받아 dongle.sh --now <id>를 띄움(결과 id·code, 요청 지움, ap.log에 줄), 재부팅은 하지 않음" \
-  'grep -qx "id=6001" $RW/dgres && grep -qx "code=nodrivers" $RW/dgres && [ ! -f $RW/dongle.req ] && grep -q "관리 앱에서 동글 켜기 요청" $RW/ap.log && grep -q "이 묶음에 동글 드라이버가 없음" $RW/ap.log && [ "$(rbn)" = $c0 ]' || { cat $RW/dgres $RW/ap.log; }
-dgreq 6002 other-boot 95
-check "  지난 부팅의 요청 → code=bad" 'grep -qx "id=6002" $RW/dgres && grep -qx "code=bad" $RW/dgres' || cat $RW/dgres
-dgreq 6003 test-boot-id 30
-check "  40초보다 오래된 요청 → code=old" 'grep -qx "id=6003" $RW/dgres && grep -qx "code=old" $RW/dgres' || cat $RW/dgres
-# 서비스 req를 다시 부르면 hmgapid가 돌던 것을 프로세스 그룹째 멈추므로 dongle.sh --now는 setsid로 따로 띄운다. PC의 가짜 setsid는
-# 그대로 돌리기만 해 결과로는 가를 수 없어 코드로 본다(PR #135 리뷰 2)
-check "  dongle.sh --now는 busybox setsid로 따로 띄움(서비스 req를 다시 불러도 멈추지 않음)" \
-  'grep -qF "\$BB setsid sh \$APP/svc/dongle.sh --now" $TP/bin/status.sh'
 # [무선 다시 붙이기](#122): --take가 reconnect.req를 받아 svc/reconnect.sh --now <id>를 따로(setsid) 띄운다. 이 상태 파일에는
-# 프로젝션 AP 요청이 없어 reconnect.sh는 도구를 부르지 않고 noproj로 답한다(도구까지 가는 길은 아래 구간 "k2")
+# 프로젝션 AP 요청이 없고 이 묶음에는 동글 드라이버가 없어 reconnect.sh는 블루투스 쪽으로 가 도구를 부르지 않고 noproj로 답한다
+# (도구·동글 켜기까지 가는 길은 아래 구간 "k2"). PC에는 setsid가 없어 이 블록에서만 그대로 돌리는 가짜를 둔다
+printf '#!/bin/sh\nexec "$@"\n' > $T/bin/setsid; chmod +x $T/bin/setsid
 rcwait() { _k=0; until grep -qx "id=$1" $RW/rcres 2>/dev/null || [ $_k -ge 100 ]; do /bin/sleep 0.1; _k=$((_k+1)); done; }
 rcreq() { echo "$1 $2 $3" > $RW/reconnect.req.tmp; mv -f $RW/reconnect.req.tmp $RW/reconnect.req; rtake; rcwait $1; }
 c0=$(rbn); rcreq 7001 test-boot-id 95
-check "status.sh --take: 이번 부팅의 새 [무선 다시 붙이기] 요청을 받아 reconnect.sh --now <id>를 띄움(결과 id·code, 요청 지움, ap.log에 줄), 재부팅·동글 켜기는 하지 않음" \
-  'grep -qx "id=7001" $RW/rcres && grep -qx "code=noproj" $RW/rcres && [ ! -f $RW/reconnect.req ] && grep -q "관리 앱에서 무선 다시 붙이기 요청" $RW/ap.log && grep -q "공식 무선 모드가 프로젝션 AP를 요청하지 않음" $RW/ap.log && [ "$(rbn)" = $c0 ] && ! grep -qx "id=7001" $RW/dgres' || { cat $RW/rcres $RW/ap.log; }
+check "status.sh --take: 이번 부팅의 새 [무선 다시 붙이기] 요청을 받아 reconnect.sh --now <id>를 띄움(결과 id·code·way, 요청 지움, ap.log에 줄), 재부팅은 하지 않음" \
+  'grep -qx "id=7001" $RW/rcres && grep -qx "code=noproj" $RW/rcres && grep -qx "way=bt" $RW/rcres && [ ! -f $RW/reconnect.req ] && grep -q "관리 앱에서 무선 다시 붙이기 요청: 동글을 켜거나 블루투스와 무선 연결용 Wi-Fi를 껐다 켬" $RW/ap.log && grep -q "공식 무선 모드가 프로젝션 AP를 요청하지 않음" $RW/ap.log && [ "$(rbn)" = $c0 ]' || { cat $RW/rcres $RW/ap.log; }
 rcreq 7002 other-boot 95
 check "  [무선 다시 붙이기] 지난 부팅의 요청 → code=bad" 'grep -qx "id=7002" $RW/rcres && grep -qx "code=bad" $RW/rcres && grep -q "무선 다시 붙이기 요청 거절: 이번 부팅의 새 요청이 아님" $RW/ap.log' || cat $RW/rcres
 rcreq 7003 test-boot-id 30
 check "  [무선 다시 붙이기] 40초보다 오래된 요청 → code=old" 'grep -qx "id=7003" $RW/rcres && grep -qx "code=old" $RW/rcres' || cat $RW/rcres
-_rcl=$(grep -c "관리 앱에서 무선 다시 붙이기 요청: 블루투스" $RW/ap.log)
-echo "7004 test-boot-id 95" > $RW/reconnect.req; echo "6004 test-boot-id 95" > $RW/dongle.req; rtake; rcwait 7004; dgwait 6004
-check "  [동글 켜기]·[무선 다시 붙이기] 요청이 함께 있으면 둘 다 받아 지우고 [동글 켜기]만 띄움, [무선 다시 붙이기]는 code=busy(두 스크립트의 잠금 보기·쓰기는 원자적이지 않음, PR #145 리뷰 9)" \
-  'grep -qx "id=7004" $RW/rcres && grep -qx "code=busy" $RW/rcres && grep -qx "id=6004" $RW/dgres && [ ! -f $RW/reconnect.req ] && [ ! -f $RW/dongle.req ] && grep -q "무선 다시 붙이기 요청 거절: 동글 켜기를 함께 받아 그것만 띄움" $RW/ap.log && [ "$(grep -c "관리 앱에서 무선 다시 붙이기 요청: 블루투스" $RW/ap.log)" = "$_rcl" ]' || { cat $RW/rcres $RW/dgres $RW/ap.log; }
-check "  reconnect.sh --now도 busybox setsid로 따로 띄움" \
+check "  reconnect.sh --now는 busybox setsid로 따로 띄움(서비스 req를 다시 불러도 멈추지 않음, PR #135 리뷰 2: 가짜 setsid로는 가를 수 없어 코드로 봄)" \
   'grep -qF "\$BB setsid sh \$APP/svc/reconnect.sh --now" $TP/bin/status.sh'
+# 예전 [동글 켜기]의 요청(dongle.req)은 2026-12-05 [무선 다시 붙이기]에 합쳐 받지 않는다. 동글 켜기는 reconnect.sh가 누른 때 고른다
+check "  [동글 켜기]의 요청은 받지 않음: status.sh·lib.sh에 요청 경로(DGREQ)가 없고 --take가 dongle.sh를 직접 띄우지 않음" \
+  '! grep -q DGREQ $TP/bin/status.sh $TP/svc/lib.sh && ! grep -q "setsid sh \$APP/svc/dongle.sh" $TP/bin/status.sh'
 rm -f $T/bin/setsid
 # 감시자는 없다(#82): status.sh에 --watch·끝 시각 파일이 남지 않고, 관리 앱은 요청 뒤 서비스 req를 부른다
 check "  감시자 없음: status.sh에 --watch 인자·끝 시각 파일이 없고 서비스 req(svc/req.sh)는 status.sh --take를 돌림, 관리 앱은 요청 파일을 쓴 뒤 서비스 req를 부르고 감시자 파일을 보지 않음" \
@@ -636,5 +626,61 @@ rcreset; echo "4242 other-boot" > $RA/w/reconnect.pid; echo "4243 test-boot-id" 
 check "  지난 부팅의 잠금·죽은 pid의 잠금은 보지 않음" '[ "$(rcv code)" = ok ]' || cat $RA/out
 rcreset; rcnow ""
 check "  요청 id가 없으면 아무것도 하지 않음(결과 없음)" '[ "$(cat $RA/rc)" = 0 ] && [ ! -e $RA/rcres ] && [ ! -s $RA/calls ]' || cat $RA/out
+# 동글 켜기(2026-12-05 [동글 켜기]를 합침): 칩이 없는 내비(WIFI_SEEN 없음, SDIO 비어 있음)이고 묶음에 동글 드라이버 목록(DONGLE_IDS)이
+# 있는데 동글 쪽이 서지 않았으면(우리 드라이버 SYSMOD/bcmdhd/parameters/rtw_country_code, wlan0 IFF_UP, hostapd) svc/dongle.sh --now를
+# 부른다. 가짜 dongle.sh(fakedgnow): 부른 것(인자·NX4_DG_PARENT·DGRES)을 적고, 부른 때의 잠금(reconnect.pid의 pid)을 $RA/dglock에,
+# DG_CODE(기본 ok, none이면 결과 파일 없음)·DG_DRV로 결과를 DGRES에 쓴다. DG_NEWCP면 폰이 새로 붙은 것처럼 새 연결 줄을 더함,
+# DG_LATE면 스크립트가 "AP가 섬" 줄을 남긴 뒤(폰 기다림 중) 붙음(그때의 잠금 파일을 $RA/locks에)
+cat > $T/bin/fakedgnow <<E
+#!/bin/sh
+echo "dgnow \$* parent=\$NX4_DG_PARENT res=\$DGRES" >> $RA/calls
+echo "\$NX4_DG_PARENT \$(cut -d' ' -f1 $RA/w/reconnect.pid 2>/dev/null)" > $RA/dglock
+[ -n "\$DG_NEWCP" ] && echo "$CPB" >> $RA/procnet/tcp6
+if [ -n "\$DG_LATE" ]; then
+  ( _w=0; until grep -q "로 AP가 섬" $RA/out 2>/dev/null || [ \$_w -ge 200 ]; do /bin/sleep 0.05; _w=\$((_w+1)); done
+    { [ -e $RA/w/reconnect.pid ] && echo pid; cat $RA/w/reconnect.cpwait 2>/dev/null; } > $RA/locks
+    echo "$CPB" >> $RA/procnet/tcp6 ) >/dev/null 2>&1 &
+  echo \$! > $T/rclate.pid
+fi
+[ "\$DG_CODE" = none ] && exit 0
+{ echo "id=\$2"; echo "boot=test-boot-id"; echo "code=\${DG_CODE:-ok}"; [ -n "\$DG_DRV" ] && { echo "usb=0bda:b831"; echo "drv=\$DG_DRV"; }; :; } > \$DGRES
+E
+chmod +x $T/bin/fakedgnow
+# rdg <id> [환경]: 동글 차(드라이버 목록 있음, 칩 없음)로 reconnect.sh --now. dgup: 동글 쪽이 섬(우리 드라이버, wlan0 올라옴)
+rdg() { _id=$1; shift; printf '0bda:b831 rtl8831bu\n' > $RA/ids; mkdir -p $RA/nosdio
+  rcnow $_id DONGLE_IDS=$RA/ids NX4_DGNOW=$T/bin/fakedgnow SYSMOD=$RA/sysmod SDIO=$RA/nosdio "$@"; }
+dgup() { mkdir -p $RA/sysmod/bcmdhd/parameters $RA/net/wlan0; : > $RA/sysmod/bcmdhd/parameters/rtw_country_code; echo 0x1003 > $RA/net/wlan0/flags; }
+rcreset; rdg 8101 DG_DRV=rtl8831bu DG_NEWCP=1
+check "reconnect.sh 동글 켜기: 칩 없는 동글 차에서 동글 쪽이 서지 않았으면 블루투스·AP 도구는 부르지 않고 dongle.sh --now <id>를 한 번(결과는 \$W/reconnect.dg, NX4_DG_PARENT는 잠금을 쥔 이 스크립트의 pid), 폰이 붙으면 code=ok·way=dongle·usb·drv, 다 끝나면 잠금·reconnect.dg를 지움" \
+  '[ "$(cat $RA/calls)" = "dgnow --now 8101 parent=$(cut -d" " -f1 $RA/dglock) res=$RA/w/reconnect.dg" ] && awk '"'"'$1 != "" && $1 == $2 { ok = 1 } END { exit !ok }'"'"' $RA/dglock && [ "$(rcv code)" = ok ] && [ "$(rcv way)" = dongle ] && [ "$(rcv usb)" = 0bda:b831 ] && [ "$(rcv drv)" = rtl8831bu ] && [ -n "$(rcv cp)" ] && [ -z "$(rcv tool)" ] && [ ! -e $RA/w/reconnect.pid ] && [ ! -e $RA/w/reconnect.cpwait ] && [ ! -e $RA/w/reconnect.dg ] && grep -q "동글을 켬(블루투스는 둠)" $RA/out && grep -q "동글 0bda:b831(rtl8831bu)로 AP가 섬" $RA/out' || { cat $RA/calls $RA/dglock $RA/out $RA/rcres; }
+rcreset; rdg 8102 DG_DRV=rtl8831bu DG_LATE=1 NX4_RC_WATCH=200
+check "  동글 켜기가 ok면 폰을 기다리고(늦게 붙어도 ok), 그동안 잠금은 reconnect.cpwait뿐(동글 작업을 막지 않음, 블루투스 쪽과 같음)" \
+  '[ "$(rcv code)" = ok ] && [ "$(rcv way)" = dongle ] && [ -s $RA/locks ] && ! grep -qx pid $RA/locks && grep -q "^[0-9][0-9]* test-boot-id$" $RA/locks && [ ! -e $RA/w/reconnect.cpwait ]' || { cat $RA/locks $RA/out $RA/rcres; }
+rcreset; rdg 8103 DG_CODE=restarted DG_DRV=rtl88x2bu
+check "  동글 켜기가 restarted(이미 건 드라이버로 AP만 다시)여도 폰을 기다리고, 붙지 않으면 code=nocp·way=dongle·drv" \
+  '[ "$(rcv code)" = nocp ] && [ "$(rcv way)" = dongle ] && [ "$(rcv drv)" = rtl88x2bu ] && grep -q "폰이 다시 붙지 않음(3번 봄)" $RA/out' || { cat $RA/out $RA/rcres; }
+rcreset; rdg 8104 DG_CODE=nodongle
+check "  동글 켜기가 ok가 아니면(nodongle) 그 code로 끝냄(way=dongle, 드라이버를 모르면 usb·drv 없음), 폰은 기다리지 않고 블루투스·AP 도구도 부르지 않음, 결과 앞에 상태 파일을 씀, 잠금을 지움" \
+  '[ "$(rcv code)" = nodongle ] && [ "$(rcv way)" = dongle ] && [ -z "$(rcv drv)" ] && [ -z "$(rcv usb)" ] && ! grep -q rctool $RA/calls && ! grep -q "폰이 다시 붙지 않음" $RA/out && [ "$(cat $RA/status.calls)" = "status rcres=no" ] && [ ! -e $RA/w/reconnect.pid ] && [ ! -e $RA/w/reconnect.dg ] && grep -q "동글을 켜지 못함(nodongle): 끝냄" $RA/out' || { cat $RA/out $RA/rcres; }
+rcreset; rdg 8105 DG_CODE=noap DG_DRV=rtl88x2bu
+check "  noap(드라이버는 걸었지만 AP가 안 섬)이면 code=noap·way=dongle·usb·drv" '[ "$(rcv code)" = noap ] && [ "$(rcv way)" = dongle ] && [ "$(rcv usb)" = 0bda:b831 ] && [ "$(rcv drv)" = rtl88x2bu ]' || cat $RA/out $RA/rcres
+rcreset; rdg 8106 DG_CODE=none
+check "  dongle.sh가 결과를 남기지 않으면 code=fail·way=dongle" '[ "$(rcv code)" = fail ] && [ "$(rcv way)" = dongle ] && grep -q "동글 켜기의 결과가 없음" $RA/out' || cat $RA/out $RA/rcres
+rcreset; rdg 8107 DG_CODE=busy
+check "  dongle.sh가 busy(다른 동글 작업)면 code=busy, 이 스크립트가 쥔 잠금(reconnect.pid)은 지움, 상태 파일은 쓰지 않음" \
+  '[ "$(rcv code)" = busy ] && [ "$(rcv way)" = dongle ] && [ ! -e $RA/w/reconnect.pid ] && [ ! -e $RA/status.calls ]' || cat $RA/out $RA/rcres
+rcreset; rdg 8108 DG_CODE=chip RC_NEWCP=1
+check "  dongle.sh가 칩을 보면(chip) 블루투스·AP 도구로 감(way=bt, usb·drv 없음)" \
+  '[ "$(head -1 $RA/calls | cut -d" " -f1-3)" = "dgnow --now 8108" ] && [ "$(sed -n 2p $RA/calls)" = "rctool reconnect" ] && [ "$(rcv code)" = ok ] && [ "$(rcv way)" = bt ] && [ -z "$(rcv drv)" ] && [ -n "$(rcv tool)" ] && grep -q "Wi-Fi 칩이 보임" $RA/out' || { cat $RA/calls $RA/out $RA/rcres; }
+rcreset; dgup; rdg 8109 RC_NEWCP=1
+check "  동글 쪽이 섰으면(우리 드라이버, wlan0 올라옴, hostapd 돎) 동글 켜기 없이 블루투스·AP 껐다 켜기(way=bt)" \
+  '[ "$(cat $RA/calls)" = "rctool reconnect" ] && [ "$(rcv code)" = ok ] && [ "$(rcv way)" = bt ]' || { cat $RA/calls $RA/out; }
+rcreset; dgup; : > $T/ps.out; rdg 8110 DG_DRV=rtl8831bu DG_NEWCP=1
+_dgnoap=$(head -1 $RA/calls | cut -d" " -f1); rcreset; mkdir -p $RA/sysmod/bcmdhd/parameters; : > $RA/sysmod/bcmdhd/parameters/rtw_country_code; rdg 8111 DG_DRV=rtl8831bu DG_NEWCP=1
+check "  우리 드라이버가 올라 있어도 hostapd가 없거나 wlan0이 안 올라왔으면 동글 켜기(way=dongle)" '[ "$_dgnoap" = dgnow ] && [ "$(head -1 $RA/calls | cut -d" " -f1)" = dgnow ] && [ "$(rcv way)" = dongle ]' || { echo "  noap=$_dgnoap"; cat $RA/calls $RA/out; }
+rcreset; mkdir -p $RA/h/public; : > $RA/h/public/wifi-chip; rdg 8112 RC_NEWCP=1
+check "  칩을 본 적이 있는 내비(WIFI_SEEN)는 동글 드라이버 목록이 있어도 블루투스·AP 껐다 켜기(way=bt)" '[ "$(cat $RA/calls)" = "rctool reconnect" ] && [ "$(rcv way)" = bt ]' || { cat $RA/calls $RA/out; }
+rcreset; mkdir -p $RA/proc/4242; echo "4242 test-boot-id" > $RA/w/dongle.pid; rdg 8113
+check "  동글 작업(dongle.pid)이 돌면 동글 켜기도 하지 않고 code=busy(way=bt: 고르기 전)" '[ "$(rcv code)" = busy ] && [ ! -s $RA/calls ]' || cat $RA/out
 rm -f $T/ps.out
 area_end
