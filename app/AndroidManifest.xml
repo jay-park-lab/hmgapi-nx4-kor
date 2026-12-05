@@ -22,11 +22,11 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="landscape" />
+        <!-- USB 진단 기록: 설치 진행 화면과 같은 화면 전체(2026-12-03 사용자 결정). 테마는 앱의 것(Holo.NoActionBar) -->
         <activity
             android:name=".DiagActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:screenOrientation="landscape" />
     </application>
 </manifest>

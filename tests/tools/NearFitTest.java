@@ -8,8 +8,9 @@ import java.util.Arrays;
  * near-turn distance (PR #87: near() itself with ordinary roads at 600 m, out past 650 m, expressway exits at 1050 m;
  * dynamicD and bar) and far turns as the picture too (#89, farBig: bar 90 past D, the put-off hold, the stale-dist
  * picture, a jump held whatever its distance, the icon for kinds with no picture; off is KP's way), no distance and the first
- * put-off as the picture for NO_DIST_PICTURE_MS (#109), and a kind change on the same turn keeping the first distance and D
- * (#108, staysNear too) on the PC.
+ * put-off as the picture until the first distance (#109), a kind change on the same turn keeping the first distance and D
+ * (#108, staysNear too), and "no turn" (type 0) with an exit angle drawn as that turn, the U-turn picture from 157 degrees
+ * (#136) on the PC.
  * Compiled with hooks/src against the same classpath as scripts/build-hooks.sh (HMG-API runtime, iAP2 stubs, android.jar).
  * Prints one line per case and "ok" at the end; exits 1 on the first failure.
  */
@@ -55,10 +56,10 @@ public class NearFitTest {
             lanes.output(i, 3);
         }
         lanes.summary("end");
-        is(lines.get(lines.size() - 1).endsWith("session=2 end received=703 noBody=1 noGroup=1 emptyList=1 requested=700 lastIndex=699 lastCount=3"), "lane 122 totals at session end");
+        is(lines.get(lines.size() - 1).endsWith("session=2 end received=703 noBody=1 noGroup=1 emptyList=1 requested=700 lastIndex=699 lastCount=3 bytesRead=0 bytesUnread=0"), "lane 122 totals at session end");
         LaneSession fresh = new LaneSession(3, lines::add);
         fresh.callback(false, false);
-        is(lines.get(lines.size() - 1).endsWith("session=3 guidance received=0 noBody=0 noGroup=0 emptyList=0 requested=0 lastIndex=-1 lastCount=0"), "new session resets counters");
+        is(lines.get(lines.size() - 1).endsWith("session=3 guidance received=0 noBody=0 noGroup=0 emptyList=0 requested=0 lastIndex=-1 lastCount=0 bytesRead=0 bytesUnread=0"), "new session resets counters");
         for (int type : new int[] { 1, 5 }) {
             com.tcc.iap2.Iap2NotiMsg msg = new com.tcc.iap2.Iap2NotiMsg();
             msg.getItemGroup().add(12, type, new int[] { 0 });
@@ -77,7 +78,7 @@ public class NearFitTest {
         is(eq(CpTurnsFit.nearDisplay(6, 0, 1, 90, 105), 105, 4, 12), "entering a roundabout (type 6): the exit icon stays");
         is(eq(CpTurnsFit.nearDisplay(33, 0, 1, 0, 105), 105, 0, 0), "roundabout without an exit angle: the exit icon stays");
         is(eq(CpTurnsFit.nearDisplay(33, 1, 1, 90, 105), 105, 4, 12), "left-hand traffic (side 1): the exit icon stays");
-        is(CpTurnsFit.nearDisplay(33, 0, 1, 90, CpTurnsFit.NO_ICON) == null, "roundabout with no icon: no near-turn picture");
+        is(CpTurnsFit.nearDisplay(33, 0, 1, 90, TurnArrow.NONE) == null, "roundabout with no icon: no near-turn picture");
 
         // on-ramp without an angle (2.4.10 L-2): the stock right on-ramp shape, its mirror for left-hand traffic
         is(eq(CpTurnsFit.nearDisplay(9, 0, 0, 0, 160), 13, 1, 3), "on-ramp, no angle, side 0: 13, bit 1, slot 3 (22.5 degrees)");
@@ -101,6 +102,26 @@ public class NearFitTest {
         is(CpTurnsFit.facilityNear(1, "좌회전", "OO로", left) == null && CpTurnsFit.facilityNear(1, null, null, left) == null,
                 "no facility word: unchanged");
         is(CpTurnsFit.facilityNear(3, null, "OO지하차도", CpTurnsFit.nearDisplay(3, 0, 0, 0, 65)) == null, "straight ahead: unchanged");
+
+        // 회전 없음(0)에 나가는 길 각도가 오면 그 각도의 회전(#136, 2026-12-03 TMAP: 종류 0, exit -120). 각도가 없으면 그대로 아이콘
+        is(eq(CpTurnsFit.nearDisplay(0, 0, 0, -120, 69), 13, 10, 33), "no turn (0) with exit -120 (TMAP, #136): 13, bit 10, slot 33");
+        is(eq(CpTurnsFit.nearDisplay(0, 0, 0, 90, 67), 13, 4, 12), "no turn (0) with exit 90: 13 at slot 12, like a right turn");
+        is(CpTurnsFit.nearDisplay(0, 0, 0, 0, TurnArrow.NONE) == null, "no turn (0) without an angle: no near-turn picture (the icon)");
+        is(eq(CpTurnsFit.nearDisplay(0, 0, 1, 90, 105), 32, 4, 12), "no turn (0) at a roundabout (junction 1): the roundabout picture as before");
+        // PR #138 리뷰 1: 출발은 각도가 와도 아이콘이어야 한다(각도 0만 넣으면 case 0을 11·18까지 넓혀도 통과함)
+        is(CpTurnsFit.nearDisplay(11, 0, 0, 30, 1) == null && CpTurnsFit.nearDisplay(18, 0, 0, -90, 1) == null
+                && CpTurnsFit.nearDisplay(11, 0, 0, 0, 1) == null && CpTurnsFit.nearDisplay(18, 0, 0, 0, 1) == null,
+                "start (11, 18) even with an exit angle (30, -90) or none: no near-turn picture (the icon), unchanged by #136");
+        // PR #138 리뷰 2: TurnArrow.pick이 유턴(72/73)을 고르는 157도부터는 유턴 그림(유턴 4와 같음), 156도까지는 그 각도의 회전
+        is(eq(CpTurnsFit.nearDisplay(0, 0, 0, -157, 72), 31, -1, 36) && TurnArrow.pick(0, 0, 0, -157) == 72
+                && eq(CpTurnsFit.nearDisplay(0, 0, 0, 170, 72), 31, -1, 36) && eq(CpTurnsFit.nearDisplay(0, 0, 0, 200, 72), 31, -1, 36)
+                && eq(CpTurnsFit.nearDisplay(0, 1, 0, 180, 73), 31, -1, 12) && TurnArrow.pick(0, 1, 0, 180) == 73,
+                "no turn (0) from 157 degrees (-157, 170, 200 = 160, 180 left-hand): the U-turn picture 31 as type 4, where the icon is the U-turn");
+        int[] n156 = CpTurnsFit.nearDisplay(0, 0, 0, -156, 69);
+        is(n156 != null && n156[0] == 13 && TurnArrow.pick(0, 0, 0, -156) == 69,
+                "no turn (0) at -156: still the turn picture 13, where the icon is the sharp left 69");
+        is(CpTurnsFit.facilityNear(0, null, "OO지하차도", CpTurnsFit.nearDisplay(0, 0, 0, -90, 70)) == null,
+                "no turn (0) with an angle: no underpass / overpass picture (not a left / right kind)");
         is(CpTurnsFit.facilityNear(23, null, "OO지하차도", CpTurnsFit.nearDisplay(23, 0, 0, 0, 164)) == null, "highway exit (17): unchanged");
         is(CpTurnsFit.facilityNear(1, null, "OO지하차도", null) == null, "no near-turn picture: unchanged");
         is(CpTurnsFit.FACILITY_NOT_WORDS.length == 18, "18 not-into words");
@@ -156,17 +177,38 @@ public class NearFitTest {
         dest.type = 12;   // arrive at destination: no near-turn picture
         is(nearAt(g, new CpTurnsFit.Update(0, null), dest, 900) == null && "type".equals(g.nearWhy),
                 "farBig, destination 900 m: the icon still (no picture for the kind)");
+        // #136: TMAP의 회전 없음(0) + exit -120(2026-12-03 19:32~19:36 차 기록, 338 m → 11 m). 전에는 내내 아이콘 칸(far (type))
+        CpTurnsFit.Maneuver noTurn = new CpTurnsFit.Maneuver(0, 0, null);
+        noTurn.type = 0;
+        noTurn.exit = -120;
+        CpTurnsFit.Update u0 = new CpTurnsFit.Update(0, null);
+        int[] n338 = nearAt(g, u0, noTurn, 338);
+        is(n338 != null && n338[0] == 13 && n338[2] == 33 && n338[3] == 90 && n338[4] == 338 && "in-d".equals(g.nearWhy),
+                "farBig, no turn (0) exit -120 first at 338 m (TMAP, #136): the picture at slot 33, bar 90, D 338");
+        int[] n11 = nearAt(g, u0, noTurn, 11);
+        is(n11 != null && n11[2] == 33 && n11[3] == 10, "then 11 m: the same picture, bar 10");
+        noTurn.exit = 0;
+        is(nearAt(g, new CpTurnsFit.Update(0, null), noTurn, 300) == null && "type".equals(g.nearWhy),
+                "farBig, no turn (0) without an angle at 300 m: the icon still");
+        noTurn.exit = -120;
+        g.farBig = false;
+        is(nearAt(g, new CpTurnsFit.Update(0, null), noTurn, 338) != null, "farBig off, no turn (0) exit -120 at 338 m: the near picture too");
+        g.farBig = true;
         CpTurnsFit.Update un = new CpTurnsFit.Update(0, null);
         g.clock += 1000L;
         int[] nd = g.near(7, un, turn, 70);
         is(nd != null && nd[0] == 13 && nd[3] == 90 && nd[4] == 600 && "no-dist".equals(g.nearWhy),
                 "farBig, no distance yet (a guidance start, #109): the picture, bar 90, D 600, not the icon card");
-        g.clock += CpTurnsFit.NO_DIST_PICTURE_MS;
-        is(g.near(7, un, turn, 70) != null, "farBig, still no distance exactly NO_DIST_PICTURE_MS (5000 ms) after the first: the picture");
-        g.clock += 1L;
-        is(g.near(7, un, turn, 70) == null && "no-dist".equals(g.nearWhy),
-                "farBig, no distance past NO_DIST_PICTURE_MS (an app that never sends item 10, PR #112 review 1): the icon");
+        // 네이버 지도는 안내를 시작하고 21초, 109초 뒤에 첫 거리를 보냈다(2026-12-03 beta.6 차): 그때까지 그림 그대로(#109, 5초 제한 없음)
+        g.clock += 109_000L;
+        int[] late = g.near(7, un, turn, 70);
+        is(late != null && late[0] == 13 && late[3] == 90 && "no-dist".equals(g.nearWhy),
+                "farBig, still no distance 109 s after the start (Naver Map, #109): the picture, bar 90, not the icon card");
+        int[] first = nearAt(g, un, turn, 1500);
+        is(first != null && first[3] == 90 && "far-big".equals(g.nearWhy), "then the first distance 1500 m: far-big, bar 90");
         un.nearForget();
+        un.distNextSeen = false;
+        un.distNext = -1;
         g.clock += 1000L;
         is(g.near(7, un, turn, 70) != null, "a new route (nearForget) with no distance: the picture again");
         is(g.near(7, new CpTurnsFit.Update(0, null), dest, 70) == null, "farBig, no distance, destination: the icon still (no picture for the kind)");
@@ -374,7 +416,135 @@ public class NearFitTest {
         int[] y9 = nearAt(t9e, u9e, turn, 690);
         is(y9 != null && y9[3] == 90 && y9[4] == 600 && !"in-d+same".equals(t9e.nearWhy), "new number of another kind (left 1) at 690 m: a new turn, its own D 600, bar 90");
 
+        laneBytes();
+
         System.out.println(n + " cases");
         System.out.println("ok");
+    }
+
+    /** "00 06 ..." (spaces allowed) as bytes */
+    static byte[] bytes(String hex) {
+        String h = hex.replace(" ", "");
+        byte[] b = new byte[h.length() / 2];
+        for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);
+        return b;
+    }
+
+    static int[] laneOf(byte[] f, int k) {
+        return new int[] { f[k + 3] & 0xff, f[k * 3 + 19], f[k * 3 + 20], f[k * 3 + 21] };
+    }
+
+    /**
+     * #90 (2026-12-04): lanes that come as bytes (item type 11) once Iap2Lanes lets 0x5204 through the iAP2 server:
+     * LaneBytes, laneFrame, itemsLine and LaneArrows.lane's route-angle rule. The lane bytes follow the library's lane table;
+     * the per-app shapes (Naver's straight among the arrows, TMAP's and Kakao's only as the route angle) are from other
+     * 260902 cars' logs (2026-11-30) and are still to be seen on this car.
+     */
+    static void laneBytes() {
+        // LaneBytes.of: sub-params "size BE16 (head included) | id BE16 | value"; id 0 number, 1 state, 2 arrow, 3 route
+        String naverLeft = "000600000000 0005000100 00060002ffa6";
+        String tmapStraight = "000600000001 0005000102 000600030000";
+        String straightRight = "000600000002 0005000101 00060002005a 000600030000";
+        LaneBytes l = LaneBytes.of(bytes(naverLeft));
+        is(l != null && l.state == 0 && Arrays.equals(l.arrows, new int[] { -90 }) && l.routes == null,
+                "lane bytes, Naver left (number 0, state 0, arrow -90): state 0, arrows [-90], no route");
+        l = LaneBytes.of(bytes(tmapStraight));
+        is(l != null && l.state == 2 && l.arrows == null && Arrays.equals(l.routes, new int[] { 0 }),
+                "lane bytes, TMAP straight (state 2, route 0, no arrow): state 2, routes [0]");
+        l = LaneBytes.of(bytes(straightRight));
+        is(l != null && l.state == 1 && Arrays.equals(l.arrows, new int[] { 90 }) && Arrays.equals(l.routes, new int[] { 0 }),
+                "lane bytes, straight + right (arrow 90, route 0): state 1, arrows [90], routes [0]");
+        l = LaneBytes.of(bytes("00060002ffa6 000600020000 0005000101 000600030000"));
+        is(l != null && Arrays.equals(l.arrows, new int[] { -90, 0 }) && Arrays.equals(l.routes, new int[] { 0 }),
+                "lane bytes, two arrows: [-90, 0] in the phone's order");
+        l = LaneBytes.of(bytes("000f0002 0005000101 00060002005a"));
+        is(l != null && l.state == 1 && Arrays.equals(l.arrows, new int[] { 90 }),
+                "lane bytes inside the lane param's own head (size 15 = all, id 2): read inside it");
+        l = LaneBytes.of(bytes("000600010002 00060002005a"));
+        is(l != null && l.state == 2, "lane bytes, state in 2 bytes: 2");
+        l = LaneBytes.of(bytes("0006000900ff 0005000101"));
+        is(l != null && l.state == 1 && l.arrows == null && l.routes == null, "lane bytes, unknown id 9: passed over");
+        l = LaneBytes.of(bytes("00060002005a"));
+        is(l != null && l.state == -1 && Arrays.equals(l.arrows, new int[] { 90 }), "lane bytes without a state: -1 (LaneArrows.lane takes it as 1)");
+        is(LaneBytes.of(bytes("0003000100")) == null && LaneBytes.of(bytes("0008000100")) == null,
+                "lane bytes, size under 4 or past the end: not a lane");
+        is(LaneBytes.of(bytes("0005000200")) == null && LaneBytes.of(bytes("00070001000000")) == null,
+                "lane bytes, arrow of 1 byte, state of 3 bytes: not a lane");
+        is(LaneBytes.of(bytes("000500010100")) == null && LaneBytes.of(bytes("0001")) == null && LaneBytes.of(null) == null
+                && LaneBytes.of(new byte[0]) == null, "lane bytes, one byte left over, 2 bytes, null, empty: not a lane");
+        is(LaneBytes.guidanceIndex(bytes("0007")) == 7 && LaneBytes.guidanceIndex(bytes("0102")) == 258
+                && LaneBytes.guidanceIndex(bytes("000007")) == -1 && LaneBytes.guidanceIndex(null) == -1,
+                "guidance index: 2 bytes big-endian, else -1");
+        is("ab01".equals(LaneBytes.toHex(bytes("ab01"), 8)) && "abcd..".equals(LaneBytes.toHex(bytes("abcdef"), 2))
+                && "-".equals(LaneBytes.toHex(null, 8)), "toHex: cut with .., null as -");
+
+        // LaneArrows.lane: a route direction none of the lane's arrows has is an arrow of the lane too, on the route, in front
+        is(eq(LaneArrows.lane(2, null, new int[] { 0 }), 2, 1, 0, 0), "straight only as the route (state 2, no arrow, route 0): blue straight");
+        is(eq(LaneArrows.lane(1, new int[] { 90 }, new int[] { 0 }), 13, 16, 18, 0),
+                "arrow 90, route 0: straight white, right grey (16, 18)");
+        is(eq(LaneArrows.lane(1, new int[] { 0 }, new int[] { -90 }), 7, 9, 12, 0),
+                "arrow 0, route -90: left on the route (white), straight grey (9, 12)");
+        is(eq(LaneArrows.lane(1, new int[] { 90 }, new int[] { 90 }), 1, 3, 0, 0), "route among the arrows: as before (right, white)");
+        is(eq(LaneArrows.lane(1, new int[] { 0, 90 }, new int[] { 0 }), 13, 16, 18, 0),
+                "arrows 0, 90, route 0: as before, the same as arrow 90 with route 0");
+        is(eq(LaneArrows.lane(1, new int[] { 90 }, new int[] { 0, 0, -90 }), 53, 28, 22, 24),
+                "two new route directions (0 twice, -90): each once, on the route (left, straight white; right grey)");
+        is(eq(LaneArrows.lane(0, new int[] { -90 }, null), 3, 7, 0, 0), "no route: as before (state 0 grey left)");
+        is(eq(LaneArrows.lane(1, null, new int[] { 1000 }), 1, 0, 0, 0), "route 1000 (none): as before, the lane's value on slot 0");
+
+        // laneFrame with lanes as bytes: index from item 1 (2 bytes), lanes from item 2, item 3 (description) not read
+        java.util.List<String> got = new java.util.ArrayList<String>();
+        LaneSession s = new LaneSession(9, got::add);
+        CpTurnsFit f = new CpTurnsFit(null, null, null);
+        com.tcc.iap2.Iap2NotiMsg msg = new com.tcc.iap2.Iap2NotiMsg();
+        msg.getItemGroup().add(1, LaneBytes.ITEM_TYPE, bytes("0005")).add(2, LaneBytes.ITEM_TYPE, bytes(naverLeft))
+                .add(2, LaneBytes.ITEM_TYPE, bytes(tmapStraight)).add(2, LaneBytes.ITEM_TYPE, bytes(straightRight))
+                .add(3, LaneBytes.ITEM_TYPE, bytes("414243"));
+        int[] at = { -1 };
+        byte[] fr = f.laneFrame(msg.getItemGroup(), msg.getItemGroup().getItemCnt(), s, at);
+        is(fr != null && (fr[0] & 0xff) == 0xF1 && fr.length == 81 && fr[1] == 3 && at[0] == 5,
+                "lane bytes message: frame 0xF1, 3 lanes, index 5");
+        is(eq(laneOf(fr, 0), 3, 7, 0, 0) && eq(laneOf(fr, 1), 2, 1, 0, 0) && eq(laneOf(fr, 2), 13, 16, 18, 0),
+                "lane bytes in the frame: grey left, blue straight, straight white + right grey");
+        is(s.bytesRead == 1 && s.bytesUnread == 0 && got.size() == 1 && got.get(0).contains("session=9 lane bytes read")
+                && got.get(0).endsWith("bytesRead=1 bytesUnread=0"), "lane bytes message: counted, one line on the first");
+        f.laneFrame(msg.getItemGroup(), msg.getItemGroup().getItemCnt(), s, at);
+        is(s.bytesRead == 2 && got.size() == 1, "second lane bytes message: counted, no line");
+        is(f.laneFrame(msg.getItemGroup(), msg.getItemGroup().getItemCnt(), null, at) != null, "lane bytes message without a session: the frame");
+        com.tcc.iap2.Iap2NotiMsg many = new com.tcc.iap2.Iap2NotiMsg();
+        for (int k = 0; k < 10; k++) many.getItemGroup().add(2, LaneBytes.ITEM_TYPE, bytes(tmapStraight));
+        at[0] = -1;
+        byte[] fm = f.laneFrame(many.getItemGroup(), 10, null, at);
+        is(fm != null && fm[1] == 8 && at[0] == -1, "10 lanes as bytes: 8 in the frame, no index");
+        com.tcc.iap2.Iap2NotiMsg bad = new com.tcc.iap2.Iap2NotiMsg();
+        byte[] broken = bytes("0005000200");
+        bad.getItemGroup().add(1, LaneBytes.ITEM_TYPE, bytes("0006")).add(2, LaneBytes.ITEM_TYPE, bytes(naverLeft)).add(2, LaneBytes.ITEM_TYPE, broken);
+        is(f.laneFrame(bad.getItemGroup(), 3, s, at) == null && f.unreadLane == broken && s.bytesUnread == 1 && s.bytesRead == 2
+                && got.size() == 2 && got.get(1).contains("lane bytes unread"), "a lane whose bytes don't read: no frame, the lane kept for the line, one line");
+        f.laneFrame(bad.getItemGroup(), 3, s, at);
+        is(s.bytesUnread == 2 && got.size() == 2, "second message with a lane that doesn't read: counted, no line");
+        // the decoded lanes (item type 13, as the official mod's tests build them) are read as before
+        com.tcc.iap2.Iap2NotiMsg dec = new com.tcc.iap2.Iap2NotiMsg();
+        com.tcc.iap2.Iap2NotiMsg.Iap2ObjGroup lane = dec.new Iap2ObjGroup();
+        lane.add(1, 5, new int[] { 2 }).add(2, 8, new int[] { -90 }).add(3, 8, new int[] { -90 });
+        dec.getItemGroup().add(1, 5, new int[] { 4 }).add(2, 13, new com.tcc.iap2.Iap2NotiMsg.Iap2ObjGroup[] { lane });
+        LaneSession s2 = new LaneSession(10, got::add);
+        byte[] fd = f.laneFrame(dec.getItemGroup(), 2, s2, at);
+        is(fd != null && fd[1] == 1 && at[0] == 4 && eq(laneOf(fd, 0), 2, 7, 0, 0) && s2.bytesRead == 0 && s2.bytesUnread == 0,
+                "decoded lanes (type 13): as before, blue left, index 4, not counted as bytes");
+
+        // itemsLine (the kor_tbt_log line of the first such message): every item's head, bytes in hex up to
+        // LINE_ITEM_BYTES each, item 3 (the description) by size only
+        com.tcc.iap2.Iap2NotiMsg one = new com.tcc.iap2.Iap2NotiMsg();
+        one.getItemGroup().add(1, LaneBytes.ITEM_TYPE, bytes("0005")).add(2, LaneBytes.ITEM_TYPE, bytes(naverLeft))
+                .add(3, LaneBytes.ITEM_TYPE, bytes("414243"));
+        is(" items=3 1/11/2=0005 2/11/17=000600000000000500010000060002ffa6 3/11/3".equals(CpTurnsFit.itemsLine(one.getItemGroup(), 3)),
+                "itemsLine: index and lane in hex, the description by size");
+        com.tcc.iap2.Iap2NotiMsg big = new com.tcc.iap2.Iap2NotiMsg();
+        big.getItemGroup().add(1, LaneBytes.ITEM_TYPE, new byte[200]).add(2, LaneBytes.ITEM_TYPE, null)
+                .add(2, LaneBytes.ITEM_TYPE, bytes(naverLeft));
+        String line = CpTurnsFit.itemsLine(big.getItemGroup(), 3);
+        is(line.equals(" items=3 1/11/200=" + new String(new char[2 * CpTurnsFit.LINE_ITEM_BYTES]).replace('\0', '0') + ".. 2/11/- 2/11/17=000600000000000500010000060002ffa6"),
+                "itemsLine: each item cut at LINE_ITEM_BYTES, an item without bytes as -, the next item still whole");
     }
 }

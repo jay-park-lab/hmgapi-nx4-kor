@@ -15,7 +15,7 @@ kernel.org linux-3.18.24 (빌드 뼈대)
   + 모비스 defconfig를 차 설정과 같게 맞춤 → modules_prepare           ← drivers/kernel/prepare.sh
   → 모비스 소스에 든 GCC 4.7로 드라이버 둘을 컴파일                      ← drivers/build-in-container.sh
       cilynx/rtl88x2bu + rtl88x2bu/ 패치 2개  → tcc803x/rtl88x2bu/bcmdhd.ko
-      hyeondg/rtl8831bu + rtl8831bu/ 패치 4개 → tcc803x/rtl8831bu/bcmdhd.ko
+      hyeondg/rtl8831bu + rtl8831bu/ 패치 6개 → tcc803x/rtl8831bu/bcmdhd.ko
   (둘 다 vermagic 3.18.24-tcc SMP preempt mod_unload ARMv7 p2v8, 모듈 이름 bcmdhd)
 ```
 
@@ -62,6 +62,7 @@ kernel.org linux-3.18.24 (빌드 뼈대)
 | 수신 완료 `rtw_usb_read_port_complete` | 완료는 phl에 넘깁니다. phl은 성공(·INVALID_PARAM) 뒤에만 수신 요청을 다시 걸고, 오류로 끝난 버퍼는 돌려놓기만 합니다(`phl_pend_rxbuf_usb`). 그래서 보통은 오류마다 걸린 요청(최대 `NR_RECV_URB`개)이 줄어 **수신이 기록 없이 멈춥니다**(오류가 계속 돌지는 않음). 성공 뒤 다시 걸기에 실패하면 10ms 지연 타이머가 요청을 다시 채워, 그때 오류가 몰릴 수 있습니다 | 그 좁은 경우만 막습니다: 1초 안에 100번을 넘으면 surprise removed·drv stopped로 두어 `rtw_usb_read_port`가 `RTW_CANNOT_RX`로 거절하게 합니다. 수신이 멈추면(`nx4-protect:` 줄 없이 멈춘 경우 포함) 되살리기는 모듈을 다시 올리기(Wi-Fi 끄고 켜기·재부팅·다시 꽂기). PR #81 리뷰 3 |
 
 - RTL88x2BU의 네 번째(풀기 전 `tasklet_kill`)는 넣지 않았습니다. 이 드라이버의 tasklet은 phl 처리기이고, phl 정리가 `tasklet_kill`을 합니다(`phl/pltfm_ops_linux.h` `_os_tasklet_deinit`).
+- 이 드라이버의 `dev_set_surprise_removed`는 PHL에도 제거를 알립니다(`rtw_phl_dev_terminate_ntf`). 그래서 뽑힘 때 먼저 표시하면 PHL 명령 디스패처가 정지 예정이 되어, 뒤이은 역할 정지가 거절되고 경고가 났습니다. 0006이 그 경고를 없앱니다(아래 "RTL8831BU 분리 경고 (#117)").
 
 ## RTL8831BU 빌드 맞춤(`rtl8831bu/0003-nx4-build.diff`)
 
@@ -71,13 +72,35 @@ kernel.org linux-3.18.24 (빌드 뼈대)
 - `Makefile`: 디버그 로그를 끕니다(`CONFIG_RTW_DEBUG = n`, 원본은 켜져 있고 수준 4). 순정 시스템의 dmesg·CPU 부하를 줄입니다. RTL88x2BU도 끈 채로 빌드됩니다.
 - 그 밖의 원본 설정은 그대로입니다: `-O1`(드라이버 Makefile이 붙임), 소프트 플로트(`-msoft-float -mfpu=vfp`, 커널과 같음), 공장 시험 기능(`CONFIG_MP_INCLUDED = y`), 동시 모드 끔.
 
-## RTL8831BU 분리 경고 진단 (#117)
+## RTL8831BU 분리 경고 (#117)
 
-역할 정지 명령이 실패하면 기존 커널 경고 직전에 `rtl8831bu: role-stop` 한 줄을 남깁니다. USB 진단의 `dongle/dmesg-usb-wifi.txt`에서 이 줄을 찾아 같은 시각의 USB 분리·포트 전원 재인가·모듈 등록 해제 기록과 대조합니다. [실차 경고 기록](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/117)
+동글을 뽑을 때(2026-11-30에는 모듈을 내릴 때도) 커널 경고 `rtw_phl_wifi_role_free+0x34`와 `hal_bcn_deinit+0x98`의 `dump_stack`이 났습니다. 부팅은 이어졌고 AP·무선 카플레이는 다시 붙었습니다. [실차 경고 기록](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/117)
+
+### 까닭(2026-12-03 차 기록으로 확정)
+
+- 동글을 뽑으면 커널은 장치를 `USB_STATE_NOTATTACHED`로 둔 뒤 드라이버의 `rtw_dev_remove`를 부릅니다. 보호 패치(0001)는 네트워크 장치를 내리기 전에 `dev_set_surprise_removed`를 하고, 이것이 `rtw_phl_dev_terminate_ntf`로 PHL에 제거를 알려 디스패처를 정지 예정(`DISPR_SHALL_STOP`)으로 둡니다.
+- 이어서 네트워크 장치를 닫으며 `rtw_phl_wifi_role_free`가 역할 정지 명령을 내면, `dispr_send_msg`가 정지 예정을 보고 제출 단계에서 `RTW_PHL_STATUS_UNEXPECTED_ERROR`(12)로 거절하고, 원본은 그 자리에서 `rtw_warn_on`을 부릅니다.
+  - 차 기록 `role=0 stage=submit phl=12 usb=0 removing=1 surprise=1 unloading=0 disp=2239`가 이 길과 맞습니다. `disp` 2239(0x8BF)는 0x01·0x02·0x04(초기화), 0x08(시작됨), 0x10(제어 모듈 있음), 0x20(정지 예정), 0x80(idle 알림), 0x800(단독 사용)이고 0x40(I/O 불가)은 꺼져 있습니다. 시작된 디스패처에서 제출이 12로 끝나는 곳은 이 정지 예정 검사뿐입니다.
+- 거절 뒤에도 station·MLD·역할의 소프트웨어 정리는 이어집니다. 비콘 항목을 지우는 AP 멈춤(토큰 요청 `dispr_add_token_req`)도 같은 상태에서 거절되어 항목이 남고, 장치를 풀 때 `hal_bcn_deinit`가 남은 항목을 잠금(`spin_lock_bh`) 안에서 `vfree`해 드라이버의 `in_atomic` 검사가 `dump_stack`을 찍습니다.
+
+### 패치
+
+| 패치 | 하는 일 |
+|---|---|
+| `0004-nx4-role-stop-diag.diff` | 역할 정지가 실패하면 기존 경고 직전에 `rtl8831bu: role-stop` 한 줄을 남깁니다(`nx4_log_role_stop`). 0006이 명령을 내지 않을 때도 같은 함수로 `stage=skipped` 줄을 남깁니다 |
+| `0005-nx4-bcn-deinit.diff` | `hal_bcn_deinit`: 남은 비콘 항목을 잠금 안에서 따로 모으고 수(`bcn_num`)를 0으로 맞춘 뒤 잠금을 풀고 해제합니다. 일반 삭제 `hal_free_bcn_entry`도 목록에서 빼기·수 줄이기를 잠금 안에서 하고 해제만 밖에서 합니다(원본은 찾기만 잠금 안에서 해, 같은 잠금으로 목록을 도는 C2H 비콘 보고 `hal_mac_process_bcn_stats`와 겹칠 수 있었음) |
+| `0006-nx4-role-stop-removed.diff` | PHL이 장치 제거를 이미 알면(`RTW_DEV_SURPRISE_REMOVAL`) 역할 정지 명령을 내지 않고 `stage=skipped` 줄만 남긴 뒤 소프트웨어 정리로 갑니다. 지금도 거절되던 명령이라 하는 일은 같고 경고만 없어집니다. 드라이버의 스캔 중단(`phl_cmd_scan.c`)도 같은 상태에서 소프트웨어 자원만 정리합니다(2026-12-03 결정). 디스패처를 쓰는 빌드(`CONFIG_CMD_DISP`, 지금 Makefile 기본값)에서만 건너뜁니다. 디스패처가 없으면 역할 정지가 바로 돌기 때문입니다 |
+
+- 장치를 꽂은 채 모듈을 내리면(`rmmod`, 순정 HAL의 Wi-Fi 끄기) 0001도 원본도 제거 표시를 네트워크 장치를 내린 뒤에야 합니다(원본은 `rtw_drv_halt`가 `drv_registered`를 먼저 거짓으로 둠). 그래서 명령을 그대로 내고, 실패하면 지금처럼 진단 줄과 경고가 남습니다. 2026-11-30 520.8초의 경고(모듈 내리기)는 진단 줄이 없던 때라 아직 가르지 못했습니다.
+- 제거 표시는 I/O 오류(수신 오류 폭주 `nx4-protect:`, 연속 I/O 오류, 제어 전송의 `-ENODEV`·`-ESHUTDOWN`)로도 켜집니다. 그때도 명령은 같은 검사로 거절되므로 같게 건너뛰고, 줄의 `usb=`(0이면 이미 분리)로 가립니다.
+
+### 진단 줄 읽기
+
+USB 진단의 `dongle/dmesg-usb-wifi.txt`에서 `rtl8831bu: role-stop` 줄을 찾아 같은 시각의 USB 분리·포트 전원 재인가·모듈 등록 해제 기록과 대조합니다.
 
 | 필드 | 읽는 법 |
 |---|---|
-| `role`, `stage`, `phl` | 역할 번호, 실패 단계, 드라이버가 공통 실패값으로 바꾸기 전의 PHL 반환값입니다. `submit`은 제출까지의 실패(메모리 할당 포함), `completion`은 제출 후 완료 대기의 실패입니다. 완료 상태 7·8·9·10은 각각 시간 초과·명령 오류·취소/드롭·I/O 불가입니다. |
+| `role`, `stage`, `phl` | 역할 번호, 단계, 드라이버가 공통 실패값으로 바꾸기 전의 PHL 반환값입니다. `submit`은 제출까지의 실패(메모리 할당 포함. 12는 디스패처가 시작되지 않았거나 정지 예정), `completion`은 제출 후 완료 대기의 실패입니다. 완료 상태 7·8·9·10은 각각 시간 초과·명령 오류·취소/드롭·I/O 불가입니다. `skipped`는 0006이 명령을 내지 않은 것이고 `phl`은 -1입니다. |
 | `usb`, `removing`, `surprise`, `unloading` | 커널 USB 상태(0은 이미 분리, -1은 장치 정보 없음), 장치 제거 처리 중, 드라이버의 예기치 않은 분리 표시, 커널 모듈 언로드 진행 여부입니다. |
 | `disp` | 로그 시점의 디스패처 상태 비트 합계(십진수)입니다. `0x08`은 시작됨, `0x20`은 정지 예정, `0x40`은 I/O 불가이며 -1은 상태를 읽을 디스패처가 없다는 뜻입니다. |
 
@@ -85,7 +108,7 @@ kernel.org linux-3.18.24 (빌드 뼈대)
 
 두 드라이버 모두 모듈 이름 `bcmdhd`로 빌드해 순정 HAL 자리(`/system/wifi/bcmdhd.ko`)에 맞춥니다. 그런데 그 자리는 하나입니다. 그래서 이렇게 합니다([#80](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/80) 결정, 2026-11-27. 모드에 넣는 것은 #48 4단계).
 - 두 드라이버를 모드 폴더에 함께 싣습니다. 시스템 파일은 바꾸지 않습니다(`patches.json`·순정 md5 확인 없음).
-- 부팅 서비스(`start: boot`)와 관리 앱 [동글 켜기]([#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60))가 꽂힌 동글의 USB ID를 sysfs에서 읽어, 맞는 `.ko`를 `/system/wifi/bcmdhd.ko` 위에 bind mount합니다.
+- 부팅 서비스(`start: boot`)와 관리 앱 [무선 다시 붙이기]의 동글 켜기([#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60), 2026-12-05 [동글 켜기]를 합침)가 꽂힌 동글의 USB ID를 sysfs에서 읽어, 맞는 `.ko`를 `/system/wifi/bcmdhd.ko` 위에 bind mount합니다.
 - 시동마다 다시 겁니다(시동을 끄고 켜면 새로 부팅함). 다만 차의 데이터 포트 장치는 부팅 뒤 11.5~12초에야 보여, 순정 HAL이 먼저(약 9.8초) 순정 `bcmdhd`를 올립니다(11-26·27 진단 기록). 그래서 부팅 서비스는 동글을 보고 건 뒤, 칩 없이 남은 순정 `bcmdhd`를 칩 찾기가 끝나면(약 18초) 한 번 내려 HAL이 다음 요청에 우리 것을 올리게 합니다(PR #99 리뷰 1).
 - 순정이 포트 전원을 껐다 켠 뒤(꽂은 채 부팅 약 40초, 부팅 뒤 꽂으면 약 8초 뒤) `wlan0`·AP를 보고, 없으면 AP를 다시 켜게 합니다. 상주 루프는 두지 않습니다.
 - 부팅 서비스는 `svc/dongle.sh`(2.2.0)입니다. 모드에는 두 `.ko`와 빌드 정보, 받는 USB ID 목록 `drivers/usb-ids.txt`(빌드 정보의 alias에서), 이 폴더의 `COPYING`과 대응 소스 안내 `SOURCE.txt`가 들어갑니다. 관리 앱의 동글 켜기 버튼([#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60))은 다음 PR입니다.
@@ -140,7 +163,7 @@ kernel.org linux-3.18.24 (빌드 뼈대)
 | 파일 | `mobis-avnt5w-r9-kernel.tar.xz`(102,365,660바이트, sha256 `f72306a8…`) |
 | 안의 것 | `AVNT5W_TCC803XKK_kernel/` 그대로(파일 30,048개, 툴체인 묶음 포함) |
 | 원본과 같은지 | 푼 폴더의 값(`lib.sh` `tree_sum`: 모든 파일의 sha256과 경로)이 원본 묶음에서 푼 것과 같은 `14aa37f7…`. 빌드는 받을 때마다 이 값을 봅니다 |
-| 함께 올린 것 | 모비스 고지 원본 `OSB_202606110414354220.zip`(그대로), 출처를 적은 릴리스 설명 |
+| 함께 올린 것 | 모비스 고지 원본 `OSB_202606110414354220.zip`(그대로), kernel.org 커널 뼈대 사본 `linux-3.18.24.tar.xz`(그대로, sha256 `ed54cf8c…`, 2026-12-04 [#102](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/102)), 출처를 적은 릴리스 설명 |
 | 라이선스 | GPL-2.0(Linux Kernel). 원본 저작권은 Hyundai Mobis·Telechips 등에게 있습니다 |
 
 자산은 원본에서 다시 만들 수 있습니다(누구나 원본과 같은지 확인할 수 있게).
@@ -150,12 +173,13 @@ sh scripts/build-driver.sh --src-asset
 ```
 
 - 모비스 원본 묶음을 받아 sha256(`e7533517…`)을 확인하고, `AVNT5W_TCC803XKK_kernel/`만 꺼내 폴더 값을 확인한 뒤, 이름 차례·시각·소유자를 고정해 묶습니다(`tar --sort=name`, `xz -9` 한 스레드). 결과는 `out/drivers/src/`입니다.
-- 자산을 바꿀 일이 생기면(모비스가 새 판을 냄 등) 새 태그로 올리고 `inputs.sh`의 `MOBIS_*` 값과 이 표를 고칩니다. 올린 자산은 바꾸지 않습니다.
+- 자산을 바꿀 일이 생기면(모비스가 새 판을 냄 등) 새 태그로 올리고 `inputs.sh`의 `MOBIS_*`·`KERNEL_COPY_URL` 값과 이 표를 고칩니다. 커널 뼈대 사본(아래)도 새 태그에 함께 올립니다(`KERNEL_COPY_URL`은 `MOBIS_SRC_TAG`와 같은 릴리스여야 함, `tests/mod-test.sh`). 올린 자산은 바꾸지 않습니다.
 
   ```sh
-  gh release create src-mobis-avnt5w-r9 out/drivers/src/mobis-avnt5w-r9-kernel.tar.xz <고지 zip> --target <커밋> --prerelease --latest=false --title "<제목>" --notes-file <설명>
+  gh release create src-mobis-avnt5w-r9 out/drivers/src/mobis-avnt5w-r9-kernel.tar.xz <고지 zip> linux-3.18.24.tar.xz --target <커밋> --prerelease --latest=false --title "<제목>" --notes-file <설명>
   ```
 
+- 커널 뼈대 사본은 kernel.org의 `linux-3.18.24.tar.xz`를 받아 sha256(`inputs.sh` `KERNEL_SHA256`)을 확인한 뒤 그대로 올렸습니다(`gh release upload src-mobis-avnt5w-r9 linux-3.18.24.tar.xz`). `.ko`에 커널 헤더의 인라인 코드가 들어가므로 대응 소스를 남의 서버에만 기대지 않으려는 것이고, 빌드는 지금처럼 kernel.org에서 받습니다(`inputs.sh` `KERNEL_COPY_URL`은 대응 소스 안내만 씀, #102). 그래서 사본이 빠지거나 지워져도 빌드로는 드러나지 않아, release 워크플로 `check` job과 drivers 워크플로의 "커널 뼈대 사본 확인"이 그 릴리스 자산의 digest가 `sha256:<KERNEL_SHA256>`인지 봅니다(없거나 다르면 실패).
 - `v*`가 아닌 태그라 release 워크플로(모드 배포)는 돌지 않습니다. 다만 모드 릴리스의 `--generate-notes`가 바로 앞 릴리스부터 변경을 세므로, 이 자산 뒤 첫 모드 릴리스의 노트 범위를 확인합니다([`docs/release.md`](../docs/release.md)).
 
 ## 빌드
@@ -210,7 +234,7 @@ docker context use colima
 
 | 자료 | 위치 | 확인 |
 |---|---|---|
-| 커널 뼈대 | kernel.org `linux-3.18.24.tar.xz` | sha256 `ed54cf8c…7f8c1b` |
+| 커널 뼈대 | kernel.org `linux-3.18.24.tar.xz`(고치지 않은 사본: 이 저장소 릴리스 `src-mobis-avnt5w-r9`, 대응 소스 안내가 가리킴) | sha256 `ed54cf8c…7f8c1b` |
 | 내비 커널 소스 | 이 저장소 릴리스 `src-mobis-avnt5w-r9`의 `mobis-avnt5w-r9-kernel.tar.xz`(원본: 현대모비스 AVNT STD G50 WIDE R9 묶음, sha256 `e7533517…`) | 파일 sha256 `f72306a8…`, 푼 폴더 값 `14aa37f7…` |
 | 커널 설정 | 내비 커널 소스의 `tcc803x_wide_pe_common_defconfig`를 조정 | 설정 값 `b2d52267…`(차 설정과 같음) |
 | 툴체인 | 내비 커널 소스의 `toolchain/arm-eabi-4.7.tar.gz` | sha256 `76960066…` |
@@ -222,7 +246,7 @@ docker context use colima
 | 파일 | 출처 | 라이선스 |
 |---|---|---|
 | `rtl88x2bu/0001-nx4-protect.diff`, `rtl88x2bu/0002-nx4-hal.diff` | 이 저장소(드라이버 원본에 대는 패치) | GPL-2.0 |
-| `rtl8831bu/0001-nx4-protect.diff`, `rtl8831bu/0002-nx4-hal.diff`, `rtl8831bu/0003-nx4-build.diff`, `rtl8831bu/0004-nx4-role-stop-diag.diff` | 이 저장소(드라이버 원본에 대는 패치) | GPL-2.0 |
+| `rtl8831bu/0001-nx4-protect.diff`, `rtl8831bu/0002-nx4-hal.diff`, `rtl8831bu/0003-nx4-build.diff`, `rtl8831bu/0004-nx4-role-stop-diag.diff`, `rtl8831bu/0005-nx4-bcn-deinit.diff`, `rtl8831bu/0006-nx4-role-stop-removed.diff` | 이 저장소(드라이버 원본에 대는 패치) | GPL-2.0 |
 | `kernel/prepare.sh`, `build-in-container.sh`, `lib.sh`, `config-sum.sh`, `Dockerfile`, `inputs.sh`, `README.md` | 이 저장소 | GPL-2.0 |
 | `COPYING` | GPL-2.0 전문(드라이버 원본 저장소의 `LICENSE`와 같음) | — |
 
@@ -231,8 +255,8 @@ docker context use colima
 - 드라이버 원본: cilynx/rtl88x2bu(Realtek 드라이버, GPL-2.0)
 - 드라이버 원본: hyeondg/rtl8831bu(Realtek 드라이버 v1.19.10). 저장소에 LICENSE 파일은 없고, 소스 머리말이 Realtek의 GPL-2.0("version 2 of the GNU General Public License")입니다. LICENSE 없는 개인 저장소라 사라질 수 있으므로, 4단계에서 `.ko`를 내보낼 때 이 커밋의 소스 사본을 모비스 커널 소스처럼 이 저장소의 릴리스 자산으로 둡니다(GPL-2.0 대응 소스, PR #81 리뷰 4, #48)
 - 내비 커널 소스: 현대모비스 AVNT STD G50 WIDE(R9) 오픈소스(Linux Kernel, GPL-2.0). 위 "커널 소스 자산"
-- 커널 뼈대: kernel.org Linux 3.18.24(GPL-2.0)
-- 모드에 `.ko`를 넣어 내보낼 때는 대응 소스를 함께 냅니다(GPL-2.0, #48 4단계). 릴리스마다 `scripts/driver-source.sh`가 만든 `hmgapi-nx4-kor-<판>-driver-source.tar.gz`를 릴리스 자산으로 올립니다. 담는 것은 원본 드라이버 둘(고정 커밋 그대로), 이 폴더와 `scripts/build-driver.sh`(그 커밋), `SOURCE.txt`입니다. `SOURCE.txt`에는 넣지 않은 커널 소스 자산·kernel.org·툴체인의 위치와 sha256, 빌드 방법을 적습니다. 모드의 `drivers/SOURCE.txt`가 이 자산을 가리킵니다.
+- 커널 뼈대: kernel.org Linux 3.18.24(GPL-2.0). 고치지 않은 사본을 위 "커널 소스 자산"의 릴리스에도 둡니다([#102](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/102))
+- 모드에 `.ko`를 넣어 내보낼 때는 대응 소스를 함께 냅니다(GPL-2.0, #48 4단계). 릴리스마다 `scripts/driver-source.sh`가 만든 `hmgapi-nx4-kor-<판>-driver-source.tar.gz`를 릴리스 자산으로 올립니다. 담는 것은 원본 드라이버 둘(고정 커밋 그대로), 이 폴더와 `scripts/build-driver.sh`(그 커밋), `SOURCE.txt`입니다. `SOURCE.txt`에는 넣지 않은 커널 소스 자산·커널 뼈대 사본(원래 출처 kernel.org)·툴체인의 위치와 sha256, 빌드 방법을 적습니다. 모드의 `drivers/SOURCE.txt`가 이 자산을 가리킵니다.
 
 ## 차에서 확인할 것
 
@@ -249,3 +273,7 @@ docker context use colima
 - RTL8831BU 동글을 꽂았을 때 USB ID(`0bda:b831`)와 이 드라이버가 붙는지, `wlan0`과 AP(149번 채널 포함). 동글이 실제로 RTL8831BU인지는 `lsusb` ID로 확인합니다(RTL8851BU `0bda:b851`도 이 드라이버가 받음)
 - 보호 패치(두 드라이버): 쓰는 중에 동글을 뽑아도 내비가 멈추지 않는지, Wi-Fi를 끄고 켜도 되는지, 수신 오류로 멈춘(`nx4-protect: … rx stopped`) 뒤 Wi-Fi를 끄고 켜면 AP가 돌아오는지, dmesg의 `nx4-protect:` 줄
 - RTL8831BU: `nx4-protect:` 줄 없이 수신만 멈추는지(AP는 떠 있는데 폰이 통신하지 못함), 그때 Wi-Fi를 끄고 켜면 돌아오는지(PR #81 리뷰 3)
+- RTL8831BU 분리 경고(0005·0006, [#117](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/117)): 아래 셋에서 `rtw_phl_wifi_role_free`의 `WARNING`과 `hal_bcn_deinit`의 `dump_stack`이 다시 나는지, `rtl8831bu: role-stop` 줄의 `stage`·`usb`·`unloading`, 그 뒤 AP와 무선 카플레이가 돌아오는지
+  - 동글 뽑기·다시 꽂기: `stage=skipped phl=-1 usb=0 surprise=1`이 한 줄 남고 경고·스택은 없어야 합니다
+  - 순정의 포트 전원 끄고 켜기(꽂은 채 부팅 약 40초, 동글 다시 꽂은 뒤 약 8초): 분리로 보이면 위와 같아야 합니다
+  - 꽂은 채 모듈 내리기(Wi-Fi 끄기 등): 제거 표시가 없어 명령을 냅니다. 성공하면 줄이 없고, 실패하면 `stage=submit`이나 `completion` 줄과 경고가 남습니다(그 값으로 원인을 가림)

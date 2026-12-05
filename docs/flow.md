@@ -11,7 +11,7 @@
 | USB 설치기(`usb/troubleShooter`, root) | HMG-API 확인·업데이트 넘기기, 옛 2.0.x 되돌리기, 공식 무선 모드 설치(`--any-car`), nx4-kor 설치, NX4 map 만들기·확인, 적용, 진행 기록, 지우기 |
 | HMG-API(`hmgapid`, 엔진, zygote 훅) | 모드 설치·계획·적용, map, 부팅 때 훅 올리기, 프로젝션 AP 지기(Wi-Fi), 앱·서비스·타일 |
 | 공식 무선 모드(`wireless-carplay-aa`, 고치지 않음) | 무선 카플레이·안드로이드 오토 훅, 계기판·HUD 길안내, 프로젝션 AP 요청(`"wifi": {"projection": true}`) |
-| nx4-kor 모드(이 저장소) | 관리 앱과 앱 메뉴 타일, 앱이 부르는 `launch` 서비스(`bin/status.sh`)와 USB 진단 수집 서비스(`svc/diag.sh`), Wi-Fi 칩이 없는 차에서 HMG-API 지기의 다시 시도를 멈추는 `nochip` 서비스(부팅 때, `svc/nochip.sh`), 한국 카플레이 길안내(DiPO 안 `hooks.jar`: 자기 iAP2 길안내 리스너로 받아 KP 보정으로 계기판·HUD에 보내고, 공식 모드가 보내는 값을 `change` 훅으로 그것으로 바꿈, [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67). 순정 내비 안에서는 단속 정보 프레임의 곧 회전 게이지 막대 칸만 폰 막대로 바꿈, [#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96)). 시스템 파일·Wi-Fi 설정은 건드리지 않음 |
+| nx4-kor 모드(이 저장소) | 관리 앱과 앱 메뉴 타일, 앱이 부르는 `launch` 서비스(`bin/status.sh`)와 USB 진단 수집 서비스(`svc/diag.sh`), Wi-Fi 칩이 없는 차에서 HMG-API 지기의 다시 시도를 멈추는 `nochip` 서비스(부팅 때, `svc/nochip.sh`), 한국 카플레이 길안내(DiPO 안 `hooks.jar`: 자기 iAP2 길안내 리스너로 받아 KP 보정으로 계기판·HUD에 보내고, 공식 모드가 보내는 값을 `change` 훅으로 그것으로 바꿈, [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67). 순정 내비 안에서는 단속 정보 프레임의 곧 회전 게이지 막대 칸만 폰 막대로 바꿈, [#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96)), 순정 iAP2 서버 안에서 공식 모드의 카플레이 채널 넘기기가 예외로 끝나면 그 연결을 다시 부름([#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131)), 같은 서버 안에서 순정 iAP2 라이브러리의 여섯 곳을 메모리에서만 바꿔 카플레이 차선 안내를 DiPO까지 들임([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)), DiPO 안에서 카플레이 디코더 실패·화면 시간 초과가 오면 폰에 키 프레임을 요청함(그림 멈춤 복구, 2초에 한 번까지, [#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122)). 시스템 파일·Wi-Fi 설정은 건드리지 않음 |
 
 ```mermaid
 flowchart LR
@@ -180,15 +180,17 @@ sequenceDiagram
   participant F as 상태 파일
 
   U->>App: 앱 메뉴 타일(또는 USB 설치기가 엶)
+  App->>App: 앱 개인 폴더에 순정 기능 목록 features.txt<br/>(부팅마다 한 번, #82)
   App->>H: service-start launch
   H->>S: svc/launch.sh → bin/status.sh
   S->>F: /data/local/tmp/nx4-kor-status.txt<br/>(판정 verdict, 자세히 표)
-  S->>S: --watch 감시자 10분 띄움
+  Note over S: 한 번 돌고 끝남(감시자 없음, #82)
   F-->>App: 새로 쓰이면 다시 그림
   opt [지금 재부팅]
     U->>App: 누름 → 확인
     App->>App: 앱 개인 폴더에 reboot.req
-    S->>S: 감시자가 받음
+    App->>H: service-start req
+    H->>S: svc/req.sh → bin/status.sh --take(받고 끝남)
     alt 설치 중·/system 쓰는 중·부팅 보호에 걸림
       S-->>App: 거절(이유 코드) → 버튼 위에 안내
     else 받음
@@ -198,15 +200,24 @@ sequenceDiagram
   opt [USB 진단 기록 모으기]
     U->>App: USB를 꽂고 누름
     App->>H: 요청 번호 저장 후 service-start diag
-    H->>F: diag 서비스가 수집 진행 상태와 저장 결과를 기록
-    F-->>App: 완료 시 USB 폴더 경로, 실패 시 사유
+    H->>F: diag 서비스가 단계마다 단계(N/8)·%·걸린 초를 기록
+    F-->>App: 1초마다 읽어 진행 화면(막대·%·경과 시간)
+    F-->>App: 마지막 sync 뒤 USB 폴더 경로("이제 USB를 빼도 됩니다"), 실패 시 멈춘 단계와 사유
   end
-  opt [동글 켜기](칩 없는 내비, 동글 드라이버가 든 묶음, #60)
-    U->>App: 동글을 꽂고 누름 → 확인
-    App->>App: 앱 개인 폴더에 dongle.req(기다림은 dongle.wait)
-    S->>S: 감시자가 받아 svc/dongle.sh --now를 뒤에서 띄움
-    Note over S: 드라이버를 순정 자리에 걺 → 순정 bcmdhd 내림 →<br/>(막 꽂았으면) 포트 끄고 켜기 기다림 → AP 껐다 켬
-    S-->>App: 결과 파일(code) → 버튼 위에 안내
+  opt [무선 다시 붙이기](공식 모드가 프로젝션 AP를 요청했거나 동글로 무선을 쓰는 내비, 다른 Wi-Fi 패키지가 쓰는 판정 등은 빼고, #122. 2026-12-05 [동글 켜기](#60)를 합침)
+    U->>App: 무선 카플레이가 멈췄거나 동글을 꽂았을 때 누름 → 확인
+    App->>App: 앱 개인 폴더에 reconnect.req(기다림은 reconnect.wait)
+    App->>H: service-start req
+    H->>S: svc/req.sh → bin/status.sh --take
+    S->>S: svc/reconnect.sh --now를 따로(setsid) 띄우고 끝남
+    Note over S: 지금 연결의 폰 쪽 주소를 적어 둠 → 누른 때 고름
+    alt 칩 없는 동글 차이고 동글 쪽이 서지 않음(우리 드라이버·wlan0·hostapd), 차의 Wi-Fi 클라이언트(wpa_supplicant)는 돌지 않음
+      Note over S: svc/dongle.sh --now(결과는 reconnect.dg, 블루투스는 둠):<br/>드라이버를 순정 자리에 걺 → 순정 bcmdhd 내림 →<br/>(막 꽂았으면) 포트 끄고 켜기 기다림 → AP 껐다 켬
+    else 그 밖
+      Note over S: ReconnectTool: 블루투스 끄기 → AP 끄기 → AP 켜기 → 블루투스 켜기(35초 안)
+    end
+    Note over S: AP가 섰으면 잠금을 reconnect.cpwait로 옮기고(동글 작업을 막지 않음) 새 연결을 60초까지 기다림
+    S-->>App: 결과 파일(code, way, 걸린 초, 동글이면 drv) → 버튼 위에 안내
   end
 ```
 
@@ -223,8 +234,8 @@ flowchart TD
   G --> H["8 wmhooksoff<br/>공식 모드 훅 꺼짐"]
   H --> I["9 bridgeoff · 10 nofeat ·<br/>11 noproj"]
   I --> J["12 connected<br/>무선 연결됨"]
-  J --> K["13 otherwifi · 14 aphotspot ·<br/>15 ready · 16 wificlient · 17 dongleoff"]
-  K --> L["18 nowifipart · 19 apoff · 20 apwait ·<br/>21 nowifipart · 22 apfail"]
+  J --> K["13 otherwifi · 14 aphotspot ·<br/>15 ready · 16 wificlient ·<br/>17 dongleoff · 18 donglegone"]
+  K --> L["19 nowifipart · 20 apoff · 21 apwait ·<br/>22 nowifipart · 23 apfail"]
 ```
 
 ## 5. 지우기
@@ -238,7 +249,7 @@ flowchart TD
   WHAT -->|"옛 2.0.x nx4-kor,<br/>또는 2.0.x 기록(backup)만"| OLDR["old_revert: (모드가 있으면) engine remove →<br/>되돌리기만 적용 →<br/>옛 판 uninstall.sh 사본(또는 스틱의 legacy-2.0)"]
   WHAT -->|"nx4-kor 없음 +<br/>UNINSTALL-ALL이고 공식 무선 모드만 있음"| WR["공식 무선 모드 engine remove<br/>→ 계획이 되돌리기뿐이면 apply"]
   WHAT -->|"아무것도 없음"| NONE["멈춤: 설치되어 있지 않습니다<br/>(아무것도 바꾸지 않음)"]
-  U1 --> PR["preun.sh: 감시자 멈춤, 관리 앱 작업 파일 지움<br/>→ engine remove nx4-kor(적용할 것 없음)"]
+  U1 --> PR["preun.sh: 설치 대기(옛 판은 감시자도) 멈춤, 관리 앱 작업 파일 지움<br/>→ engine remove nx4-kor(적용할 것 없음)"]
   PR --> RM["기록 폴더 /data/nx4-kor 지움<br/>(2.0.x backup이 있으면 스틱의 legacy-2.0으로 마저 되돌림)"]
   RM --> ALL{"UNINSTALL-ALL이고<br/>공식 무선 모드가 있나?"}
   OLDR --> ALL

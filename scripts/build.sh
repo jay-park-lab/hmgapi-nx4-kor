@@ -27,6 +27,7 @@
 #                   공식 릴리스에서 받는다(scripts/fetch-wireless.sh: 고정한 판, NOTICE.md의 SHA-256과 같을 때만. <OUT>/wireless에 둠.
 #                   미러는 NX4_WIRELESS_URL). 준 파일은 SHA-256을 보지 않고 쓴다(인터넷 없이 만들 때 받아 둔 파일을 가리킨다)
 #   NX4_LEGACY_REF  옛 2.0.x 되돌리기 스크립트를 꺼낼 git 태그(기본 v2.0.4-beta.1, 2.0.x의 마지막 묶음). 테스트·관리용
+#   NX4_HMGAPI_LOCK_WAIT  같은 HMGAPI_SRC를 쓰는 다른 빌드가 끝나기를 기다릴 최대 초(기본 300). 아래 "HMGAPI_SRC 잠금"
 #   OUT             결과 폴더(기본 out)
 # 옛 2.0.x 되돌리기: 2.1.0의 nx4-kor는 2.0.x가 직접 바꾼 것(Wi-Fi 잠금, 순정 AP 저장값, 무선 권한 파일)을 되돌리지 못한다. 그래서
 # 2.0.x를 HMG-API 앱에서 지운 차를 위해 그 판의 되돌리기 스크립트(bin/uninstall.sh, scripts/preun.sh, svc/env.sh, svc/hotspot.sh,
@@ -54,7 +55,43 @@ V=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$PKG/mod.json" | head -1)
 [ -n "$V" ] || { echo "mod.json에서 판을 읽지 못했습니다" >&2; exit 1; }
 
 W=$(mktemp -d)
-trap 'rm -rf "$W"' EXIT
+# HMGAPI_SRC 잠금(#124, PR #140 리뷰 3). HMG-API tools/mkmodpkg.sh는 $HMGAPI_SRC/out의 고정 경로(engine-host의 클래스,
+# packages/nx4-kor-<판>.zip)에 쓴다. 같은 HMGAPI_SRC로 함께 도는 다른 빌드(손 빌드, 테스트·리뷰어의 tests/mod-test.sh)가 그사이
+# 그 zip을 지우고 다시 쓰면, 이 빌드가 복사하는 zip이 남의 것(다른 키로 서명한 테스트 모드 등)이 될 수 있다. 그래서 mkmodpkg.sh를
+# 부르고 그 zip을 복사할 때까지 잠근다. 잠금은 $HMGAPI_SRC/out/.nx4-kor-build.lock 폴더(mkdir은 원자적)이고, 쥔 빌드의 명령줄(args)을
+# 먼저, pid를 나중에 적는다. 기다리는 쪽은 pid가 비면 막 잡은 참으로 보고 기다린다. 그 pid의 지금 명령줄이 적힌 것과 다르면(끝났거나
+# 그 pid를 다른 프로세스가 받음) 남은 잠금으로 보고 치운다. ps -p는 다른 사용자의 프로세스도 보므로 kill -0과 달리 살아 있는 남의
+# 빌드를 죽은 것으로 보지 않는다(리뷰 4). NX4_HMGAPI_LOCK_WAIT초(기본 300. 빌드 한 번은 몇 초) 안에 못 얻으면 멈춘다.
+# 남은 틈: 죽은 잠금 하나를 둘이 함께 기다릴 때, 한쪽이 pid를 다시 읽은 직후 다른 쪽이 치우고 새로 잡으면 그 새 잠금을 지울 수 있다
+# (죽은 잠금·기다리는 빌드 둘·좁은 틈이 겹쳐야 함, 리뷰 4)
+LK=$HMGAPI_SRC/out/.nx4-kor-build.lock; LKHELD=
+hs_lock() {
+  mkdir -p "$HMGAPI_SRC/out"
+  _lw=0; _lmax=${NX4_HMGAPI_LOCK_WAIT:-300}
+  until mkdir "$LK" 2>/dev/null; do
+    _lp=$(cat "$LK/pid" 2>/dev/null) || _lp=
+    _la=$(cat "$LK/args" 2>/dev/null) || _la=
+    if [ -n "$_lp" ]; then
+      if [ -n "$_la" ]; then
+        _ln=$(ps -ww -p "$_lp" -o args= 2>/dev/null) || _ln=
+        [ "$_ln" = "$_la" ] && _lalive=1 || _lalive=
+      else
+        kill -0 "$_lp" 2>/dev/null && _lalive=1 || _lalive=
+      fi
+      if [ -z "$_lalive" ] && [ "$(cat "$LK/pid" 2>/dev/null)" = "$_lp" ]; then
+        echo "HMGAPI_SRC 잠금: 끝난 빌드(pid $_lp)가 남긴 잠금을 치움" >&2
+        rm -rf "$LK"; continue
+      fi
+    fi
+    [ $_lw != 0 ] || echo "HMGAPI_SRC 잠금: 같은 HMGAPI_SRC를 쓰는 다른 빌드(pid ${_lp:-?}: ${_la:-?})가 끝나기를 기다립니다(최대 ${_lmax}초)" >&2
+    [ $_lw -lt "$_lmax" ] || { echo "HMGAPI_SRC 잠금: 다른 빌드(pid ${_lp:-?}: ${_la:-?})가 ${_lmax}초 넘게 끝나지 않아 멈춥니다. 그 빌드가 끝난 뒤 다시 돌리고, 그런 빌드가 없으면 $LK 를 지우세요" >&2; exit 1; }
+    _lw=$((_lw + 1)); sleep 1
+  done
+  ps -ww -p $$ -o args= > "$LK/args" 2>/dev/null || :
+  echo $$ > "$LK/pid"; LKHELD=1
+}
+hs_unlock() { [ -z "$LKHELD" ] || rm -rf "$LK"; LKHELD=; }
+trap 'hs_unlock; rm -rf "$W"' EXIT
 M=$W/nx4-kor
 mkdir -p "$M"
 cp -R "$PKG/." "$M/"
@@ -162,7 +199,7 @@ if [ -n "$NX4_DRIVERS" ]; then
       esac
     done < "$W/drv-builds.txt"
     echo "- 우리 패치·빌드 스크립트·커널 준비: https://github.com/jay-park-lab/hmgapi-nx4-kor/tree/${DREV:-main}/drivers"
-    echo "- 커널: kernel.org linux-3.18.24와 현대모비스 GPL 공개 내비 커널 소스(https://github.com/jay-park-lab/hmgapi-nx4-kor/releases/tag/src-mobis-avnt5w-r9)"
+    echo "- 커널: 현대모비스 GPL 공개 내비 커널 소스와 kernel.org linux-3.18.24 뼈대의 사본(https://github.com/jay-park-lab/hmgapi-nx4-kor/releases/tag/src-mobis-avnt5w-r9)"
     echo "- 각 .ko의 빌드 정보(원본 커밋, 패치·커널·툴체인 sha256, md5)는 <드라이버>/bcmdhd.ko.txt에 있습니다."
     echo "- 대응 소스 묶음(원본 드라이버 고정 커밋, 우리 패치·빌드 스크립트, 커널 소스 위치): 이 판의 GitHub 릴리스 자산"
     echo "  hmgapi-nx4-kor-$V-driver-source.tar.gz (https://github.com/jay-park-lab/hmgapi-nx4-kor/releases/tag/v$V, scripts/driver-source.sh)"
@@ -182,10 +219,13 @@ find "$M" -name '*.sh' -exec chmod 755 {} +
 # 이 모드는 그 파일을 쓰지 않으므로, 있으면 만들지 않는다(docs/release.md "위험")
 [ ! -e "$M/build.sh" ] || { echo "mod/build.sh는 쓰지 않습니다(HMG-API mkmodpkg.sh가 서명 키를 받은 채로 실행합니다). 지우고 다시 만드세요" >&2; exit 1; }
 mkdir -p "$OUT"
+# mkmodpkg.sh가 고정 경로에 쓰는 zip을 복사할 때까지 HMGAPI_SRC를 잠근다(위 "HMGAPI_SRC 잠금")
+hs_lock
 Z=$(sh "$HMGAPI_SRC/tools/mkmodpkg.sh" "$M" "$NX4_MOD_KEY" | tail -1)
 [ -f "$Z" ] || { echo "모드 zip을 만들지 못했습니다" >&2; exit 1; }
 MZ=$OUT/hmgapi-nx4-kor-$V.zip
 cp "$Z" "$MZ"
+hs_unlock
 echo "만듦: $MZ"
 
 # 공식 무선 모드(wireless-carplay-aa): USB 설치기가 NX4에 --any-car로 설치한다. 공식 릴리스 파일을 고치지 않고 넣는다

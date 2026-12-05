@@ -31,7 +31,8 @@ public class ReportTest {
     }
 
     /** 이 화면에 보이면 안 되는 낱말(이 파일도 grep 검사를 받으므로 이어 붙여 만든다) */
-    static final String[] BANNED = { "NEM" + "ESIS", "Lau" + "nch", "Korea " + "Projection", "Q" + "R", "제" + "보" };
+    // [동글 켜기]는 2026-12-05 [무선 다시 붙이기]에 합쳐 없어진 버튼(#60·#122). 보이는 문구가 그 버튼을 누르라고 하지 않게
+    static final String[] BANNED = { "NEM" + "ESIS", "Lau" + "nch", "Korea " + "Projection", "Q" + "R", "제" + "보", "[동글 " + "켜기]" };
 
     static String banned(String s) {
         if (s == null) return null;
@@ -49,6 +50,42 @@ public class ReportTest {
         check("진단은 같은 부팅의 경과 시간으로 이어 받음", Report.diagPending("boot1", "boot1", 250, 999, 750));
         check("진단 시작·수집 시간 제한 경계", !Report.diagPending("boot1", "boot1", 250, 1000, 750));
         check("이전 부팅의 진단 요청은 이어 받지 않음", !Report.diagPending("old", "new", 250, 999, 750));
+
+        // --- USB 진단 기록 결과(mod/svc/diag.sh publish, 2026-12-03 진행 화면) ---
+        Report dg = Report.diagParse("123 running 동글 준비 정보를 모으고 있습니다.\npct=25\nstep=3/8\ntook=7\n", 123);
+        check("진단 결과: 첫 줄의 상태·글, 아래 줄의 %·단계·걸린 시간", dg.diagRunning() && !dg.diagFinal() && dg.progPct() == 25
+            && "동글 준비 정보를 모으고 있습니다.".equals(dg.get("msg")) && dg.diagTook() == 7);
+        check("진단 진행 화면의 단계 줄은 설치 진행 화면처럼 \"단계 N/M · 문구\"", "단계 3/8 · 동글 준비 정보를 모으고 있습니다.".equals(dg.diagStage()));
+        check("진단 띠(결과 화면): 모으는 중 %와 USB를 빼지 말라는 말", "USB 진단 기록 모으는 중 25%. 끝날 때까지 USB를 빼지 마세요.".equals(dg.diagLine()));
+        check("진단 결과: 다른 요청 id의 파일은 빈 값(앞자리만 같은 id 포함)", Report.diagParse("123 running x\npct=5\n", 12).empty()
+            && Report.diagParse("123 running x\n", 1234).empty() && Report.diagParse(null, 123).empty() && Report.diagParse("123 done x", 0).empty());
+        Report dgOld = Report.diagParse("123 running 진단 기록을 모으고 있습니다. USB를 빼지 마세요.\n", 123);
+        check("진단 결과: 진행 줄이 없는 옛 서비스의 줄은 0%, 단계 없이 문구만, 걸린 시간 모름", dgOld.progPct() == 0 && dgOld.diagTook() == -1
+            && "진단 기록을 모으고 있습니다. USB를 빼지 마세요.".equals(dgOld.diagStage()));
+        Report dgNone = Report.diagParse("", 123);
+        check("진단 결과가 아직 없으면 시작 중 문구와 0%", dgNone.empty() && !dgNone.diagFinal() && Report.DIAG_STARTING.equals(dgNone.diagStage())
+            && "USB 진단 기록 모으는 중 0%. 끝날 때까지 USB를 빼지 마세요.".equals(dgNone.diagLine()));
+        check("진단 결과: 다른 키(state 등)는 둘째 줄부터 받지 않음, 깨진 took은 모름",
+            "running".equals(Report.diagParse("5 running a\nstate=done\ntook=x\n", 5).get("state")) && Report.diagParse("5 running a\ntook=x\n", 5).diagTook() == -1);
+        Report dgDone = Report.diagParse("123 done NX4/diag/20261203-193837\npct=100\nstep=8/8\ntook=41\n", 123);
+        check("진단 끝(저장함): 수준 0, 결과 줄 \"이제 USB를 빼도 됩니다\", 저장한 폴더, 걸린 시간 41초", dgDone.diagFinal() && dgDone.diagLevel() == 0
+            && Report.DIAG_DONE.equals(dgDone.diagResult()) && dgDone.diagResult().contains("이제 USB를 빼도 됩니다")
+            && "저장한 폴더: NX4/diag/20261203-193837".equals(dgDone.diagDetail()) && "41초".equals(Report.mmss(dgDone.diagTook()))
+            && "진단 기록을 모두 모았습니다.".equals(dgDone.diagStage())
+            && "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다.".equals(dgDone.diagLine()));
+        Report dgPart = Report.diagParse("123 partial NX4/diag/20261203-193837\npct=100\nstep=8/8\ntook=75\n", 123);
+        check("진단 끝(일부만): 수준 1, \"이제 USB를 빼도 됩니다\", 폴더와 collection-errors.txt 안내", dgPart.diagLevel() == 1
+            && Report.DIAG_PARTIAL.equals(dgPart.diagResult()) && dgPart.diagDetail().startsWith("저장한 폴더: NX4/diag/20261203-193837\n")
+            && dgPart.diagDetail().contains("collection-errors.txt") && "1분 15초".equals(Report.mmss(dgPart.diagTook()))
+            && dgPart.diagLine().contains("일부만") && dgPart.diagLine().contains("이제 USB를 빼도 됩니다"));
+        Report dgErr = Report.diagParse("123 error 저장하는 도중에 USB가 빠졌습니다. USB를 다시 꽂고, 끝날 때까지 빼지 말고 다시 눌러 주세요.\npct=85\nstep=8/8\ntook=33\n", 123);
+        check("진단 실패: 수준 2, 결과 줄은 diag.sh의 까닭, 폴더 없음, 멈춘 단계와 %(빼도 된다는 말 없음)", dgErr.diagFinal() && dgErr.diagLevel() == 2
+            && dgErr.diagResult().startsWith("저장하는 도중에 USB가 빠졌습니다.") && dgErr.diagDetail().isEmpty() && dgErr.progPct() == 85
+            && "단계 8/8에서 멈췄습니다.".equals(dgErr.diagStage()) && !dgErr.diagLine().contains("빼도 됩니다")
+            && dgErr.diagLine().startsWith("USB 진단 기록: 저장하는 도중에"));
+        check("진단 실패(USB 확인 전, 단계 0/8): 단계 없이 \"모으지 못했습니다\"",
+            "진단 기록을 모으지 못했습니다.".equals(Report.diagParse("9 error USB 저장장치를 찾지 못했습니다.\npct=0\nstep=0/8\n", 9).diagStage()));
+        check("진단 안내(회색): USB를 빼지 말 것과 닫아도 계속 모음", Report.DIAG_HINT.contains("USB를 빼지 마세요") && Report.DIAG_HINT.contains("닫아도 계속"));
         Report r = Report.parse(GOOD);
         check("상태 파일 해석", "NX4.KOR.0000.V039.001.260902".equals(r.get("product")) && r.yes("ap"));
 
@@ -70,14 +107,15 @@ public class ReportTest {
         String[][] codes = { { "bootguard", "2" }, { "installing", "1" }, { "nocar", "2" }, { "nohmgapi", "2" }, { "oldhmgapi", "2" },
             { "reboot", "1" }, { "failed", "2" }, { "nowireless", "2" }, { "wirelessoff", "2" }, { "oldwireless", "2" }, { "hooksoff", "1" },
             { "wmhooksoff", "2" }, { "bridgeoff", "2" }, { "nofeat", "2" }, { "noproj", "2" }, { "connected", "0" }, { "otherwifi", "2" },
-            { "aphotspot", "1" }, { "ready", "0" }, { "wificlient", "1" }, { "nowifipart", "1" }, { "apoff", "1" }, { "apfail", "1" }, { "apwait", "1" } };
+            { "aphotspot", "1" }, { "ready", "0" }, { "wificlient", "1" }, { "dongleoff", "1" }, { "donglegone", "1" }, { "nowifipart", "1" },
+            { "apoff", "1" }, { "apfail", "1" }, { "apwait", "1" } };
         boolean allSame = true;
         for (String[] c : codes) {
             Report x = Report.parse(GOOD.replace("verdict=ready", "verdict=" + c[0]).replace("verdict_lv=0", "verdict_lv=" + c[1])
                 .replace("verdict_msg=무선 카플레이·안드로이드 오토 준비됨.", "verdict_msg=문구 " + c[0]));
             if (!x.verdict().equals("문구 " + c[0]) || x.level() != Integer.parseInt(c[1]) || !c[0].equals(row(x, "판정 코드"))) allSame = false;
         }
-        check("  판정 코드(bootguard·installing·nocar·…·nowifipart·apwait)마다 문구·수준·표의 판정 코드가 상태 파일 그대로", allSame);
+        check("  판정 코드(bootguard·installing·nocar·…·dongleoff·donglegone·nowifipart·apwait)마다 문구·수준·표의 판정 코드가 상태 파일 그대로", allSame);
         check("'안 됨'으로 끝나면(verdict_end=yes) 지우는 법 한 줄, 아니면 없음", Report.UNINSTALL_HINT.equals(v3.endHint())
             && Report.UNINSTALL_HINT.equals("지우려면 USB의 NX4 폴더에 UNINSTALL 파일을 넣고 Engineering Mode의 Update OTA를 다시 실행한 뒤 재부팅하세요. 유선 카플레이는 그대로입니다.")
             && "".equals(r.endHint()));
@@ -93,10 +131,13 @@ public class ReportTest {
         check("없어진 키가 남아 있어도 판정·색·표가 같음", sameRows && extra.verdict().equals(r.verdict()) && extra.level() == r.level()
             && row(extra, "무선 모드 고정") == null && row(extra, "wireless.projection") == null && row(extra, "예전 무선 모드") == null
             && row(extra, "NX4 KOR 모드") == null && row(extra, "핫스팟 (hostapd)") == null && row(extra, "IP 나눠 주기 (DHCP)") == null);
-        check("  없어진 기능의 멤버가 없음(링크·요청·USB·먼저 할 일·다른 판 모드·우리 핫스팟)", !hasMember("issueUrl") && !hasMember("fit") && !hasMember("enc")
+        check("  없어진 기능의 멤버가 없음(링크·요청·USB·먼저 할 일·다른 판 모드·우리 핫스팟·[동글 켜기])", !hasMember("issueUrl") && !hasMember("fit") && !hasMember("enc")
             && !hasMember("qrBlocked") && !hasMember("reqLine") && !hasMember("reqParse") && !hasMember("reqBlock") && !hasMember("reqPhase")
             && !hasMember("usbMounted") && !hasMember("rbBusy") && !hasMember("RB_BUSY") && !hasMember("firstTodo") && !hasMember("foreign")
-            && !hasMember("MAX_URL") && !hasMember("ISSUES") && !hasMember("hooksOffAdvice") && !hasMember("stockAp") && !hasMember("modCell"));
+            && !hasMember("MAX_URL") && !hasMember("ISSUES") && !hasMember("hooksOffAdvice") && !hasMember("stockAp") && !hasMember("modCell")
+            // [동글 켜기]의 멤버(2026-12-05 [무선 다시 붙이기]에 합침)
+            && !hasMember("dgAnswer") && !hasMember("dgGood") && !hasMember("dongleButton") && !hasMember("DG_CONFIRM") && !hasMember("DG_SENT")
+            && !hasMember("DG_WRITE_FAILED") && !hasMember("DG_TIMEOUT") && !hasMember("DG_WAIT"));
 
         // --- 상태표 ---
         check("표는 15줄(#71로 \"한국 카플레이 길안내\" 줄을 더함), 예/아니요로 표시, 'NX4 KOR' 줄은 pkgver", r.rows().size() == 15 && "예".equals(row(r, "지원 차종"))
@@ -304,43 +345,71 @@ public class ReportTest {
             && Report.rbAnswer(Report.parse("id=12345\nboot=boot-A\n"), "boot-A", 12345) == null
             && Report.rbAnswer(Report.parse(null), "boot-A", 12345) == null && Report.rbAnswer(rr, null, 12345) == null
             && Report.rbAnswer(rr, "boot-A", 0) == null);
-        // [동글 켜기](#60): 결과 해석, 버튼을 보일 때, 표 칸
-        Report dok = Report.parse("id=900\nboot=boot-A\ncode=ok\nusb=0bda:b831\ndrv=rtl8831bu\n");
-        check("동글 켜기: ok·restarted면 좋은 소식(드라이버 화면 이름 RTL8831BU), noap·nowlan은 '걸었지만 아직', 이번 부팅의 내 요청이 아니거나 코드가 없으면 답 없음",
-            Report.dgAnswer(dok, "boot-A", 900).startsWith("동글(RTL8831BU)을 켰습니다.") && Report.dgGood(dok)
-            && Report.dgGood(Report.parse("id=900\nboot=boot-A\ncode=restarted\n"))
-            && Report.dgAnswer(Report.parse("id=900\nboot=boot-A\ncode=noap\ndrv=rtl88x2bu\n"), "boot-A", 900).startsWith("동글 드라이버(RTL88x2BU)는 걸었지만")
-            && Report.dgAnswer(Report.parse("id=900\nboot=boot-A\ncode=nowlan\ndrv=rtl88x2bu\n"), "boot-A", 900).contains("아직 뜨지 않았습니다")
-            && !Report.dgGood(Report.parse("id=900\nboot=boot-A\ncode=noap\n"))
-            && Report.dgAnswer(dok, "boot-A", 901) == null && Report.dgAnswer(dok, "boot-B", 900) == null
-            && Report.dgAnswer(Report.parse("id=900\nboot=boot-A\n"), "boot-A", 900) == null && Report.dgAnswer(dok, null, 900) == null
-            && Report.dgAnswer(dok, "boot-A", 0) == null);
-        check("  코드마다 안내: nodongle·nodrivers·chip·other·gone·busy·old·bad·noproj, 모르는 코드는 코드와 함께 재부팅 안내",
-            Report.dgAnswer(Report.parse("id=9\nboot=b\ncode=nodongle\n"), "b", 9).startsWith("꽂힌 동글을 찾지 못했습니다.")
-            && Report.dgAnswer(Report.parse("id=9\nboot=b\ncode=nodrivers\n"), "b", 9).contains("동글 드라이버가 없습니다")
-            && Report.dgAnswer(Report.parse("id=9\nboot=b\ncode=chip\n"), "b", 9).contains("Wi-Fi 칩이 있어")
-            && Report.dgAnswer(Report.parse("id=9\nboot=b\ncode=other\n"), "b", 9).contains("다른 모드가")
-            && Report.dgAnswer(Report.parse("id=9\nboot=b\ncode=gone\n"), "b", 9).startsWith("동글이 빠졌습니다.")
-            && Report.dgAnswer(Report.parse("id=9\nboot=b\ncode=busy\n"), "b", 9).contains("이미 도는 중")
-            && Report.dgAnswer(Report.parse("id=9\nboot=b\ncode=old\n"), "b", 9).equals(Report.dgAnswer(Report.parse("id=9\nboot=b\ncode=bad\n"), "b", 9))
-            && Report.dgAnswer(Report.parse("id=9\nboot=b\ncode=noproj\ndrv=rtl8831bu\n"), "b", 9).contains("요청하지 않아")
-            && Report.dgAnswer(Report.parse("id=9\nboot=b\ncode=zzz\n"), "b", 9).equals("동글을 켜지 못했습니다(zzz). 재부팅한 뒤 다시 눌러 주세요."));
+        // USB Wi-Fi 동글 표 칸(#60)
         Report dgs = Report.parse("support=ok\ndongle_drivers=yes\ndongle=0bda:b831 rtl8831bu\ndongle_on=rtl8831bu\ndongle_btn=yes\n");
         boolean dgRow = false;
         for (String[] row : dgs.rows()) if ("USB Wi-Fi 동글".equals(row[0]) && "RTL8831BU (0bda:b831), 드라이버 걸림".equals(row[1])) dgRow = true;
         boolean noRow = true;
         for (String[] row : Report.parse("support=ok\ndongle_drivers=no\n").rows()) if ("USB Wi-Fi 동글".equals(row[0])) noRow = false;
-        check("  표: 묶음에 드라이버가 있으면 'USB Wi-Fi 동글' 줄(걸림·안 걸림·안 꽂힘), 없으면 줄 없음. 버튼은 dongle_btn=yes·busybox 있을 때만",
-            dgRow && noRow && dgs.dongleButton()
+        check("동글 표: 묶음에 드라이버가 있으면 'USB Wi-Fi 동글' 줄(걸림·안 걸림·안 꽂힘), 없으면 줄 없음",
+            dgRow && noRow
             && "RTL88x2BU (2357:012d), 드라이버 안 걸림".equals(Report.parse("dongle=2357:012d rtl88x2bu\ndongle_on=none\n").dongleCell())
             && "안 꽂힘".equals(Report.parse("dongle=none\n").dongleCell()) && "안 꽂힘".equals(Report.parse("").dongleCell())
-            && !Report.parse("dongle_btn=no\n").dongleButton() && !Report.parse("support=nobb\ndongle_btn=yes\n").dongleButton());
-        String wf = "boot=boot-A\nuntil=700\n";
-        check("감시자 끝 시각 전이면 보냄, 끝났거나(3초 여유) 다른 부팅·파일 없음·깨진 값이면 '끝남'",
-            !Report.watchGone(wf, "boot-A", 600) && Report.watchGone(wf, "boot-A", 697) && Report.watchGone(wf, "boot-A", 800)
-            && Report.watchGone(wf, "boot-B", 600) && Report.watchGone(null, "boot-A", 600) && Report.watchGone("boot=boot-A\nuntil=x\n", "boot-A", 600)
-            && Report.watchGone(wf, null, 600));
-        check("  감시자가 끝났을 때 안내: 화면을 다시 열면 감시자가 다시 뜸", Report.RB_NOWATCH.equals("관리 앱을 닫았다가 다시 연 뒤 눌러 주세요."));
+            // 동글을 뺐어도(donglegone) 순정 자리의 드라이버는 재부팅 전까지 남는다. 표는 꽂힌 동글만 보고 "안 꽂힘"
+            && "안 꽂힘".equals(Report.parse("dongle=none\ndongle_on=rtl8831bu\ndongle_used=yes\n").dongleCell()));
+        // [무선 다시 붙이기](#122, 2026-12-05 [동글 켜기]를 합침): 결과 해석, 버튼을 보일 때
+        Report rok = Report.parse("id=950\nboot=boot-A\ncode=ok\nway=bt\ntool=down in 1250 ms, projection AP on in 2500 ms\ncp=23\n");
+        check("무선 다시 붙이기: ok면 좋은 소식과 걸린 초(cp), cp가 숫자가 아니면 초 없이, 동글 켜기(way=dongle)로 붙어도 같은 소식, 이번 부팅의 내 요청이 아니거나 코드가 없으면 답 없음",
+            "무선 카플레이가 다시 붙었습니다(23초).".equals(Report.rcAnswer(rok, "boot-A", 950)) && Report.rcGood(rok)
+            && "무선 카플레이가 다시 붙었습니다.".equals(Report.rcAnswer(Report.parse("id=950\nboot=boot-A\ncode=ok\ncp=?\n"), "boot-A", 950))
+            && "무선 카플레이가 다시 붙었습니다.".equals(Report.rcAnswer(Report.parse("id=950\nboot=boot-A\ncode=ok\n"), "boot-A", 950))
+            && "무선 카플레이가 다시 붙었습니다(41초).".equals(Report.rcAnswer(Report.parse("id=950\nboot=boot-A\ncode=ok\nway=dongle\nusb=0bda:b831\ndrv=rtl8831bu\ncp=41\n"), "boot-A", 950))
+            && Report.rcAnswer(rok, "boot-A", 951) == null && Report.rcAnswer(rok, "boot-B", 950) == null
+            && Report.rcAnswer(Report.parse("id=950\nboot=boot-A\n"), "boot-A", 950) == null && Report.rcAnswer(rok, null, 950) == null
+            && Report.rcAnswer(rok, "boot-A", 0) == null);
+        check("  블루투스·AP 껐다 켜기(way=bt 또는 way 없음)의 코드마다 안내: nocp(아이폰 블루투스 껐다 켜기)·noap·nobt·client·noproj·busy·old·bad, 모르는 코드는 코드와 함께 재부팅 안내, ok가 아니면 좋은 소식 아님",
+            Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=nocp\n"), "b", 9).equals("블루투스와 무선 연결용 Wi-Fi를 다시 켰습니다. 아이폰이 아직 붙지 않았으면 아이폰의 블루투스를 껐다 켜 보세요.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=nocp\nway=bt\n"), "b", 9).startsWith("블루투스와 무선 연결용 Wi-Fi를 다시 켰습니다.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=noap\n"), "b", 9).startsWith("무선 연결용 Wi-Fi가 다시 켜지지 않았습니다.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=nobt\n"), "b", 9).startsWith("블루투스가 다시 켜지지 않았습니다.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=client\n"), "b", 9).contains("다른 Wi-Fi에 연결돼 있어")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=noproj\n"), "b", 9).equals("공식 무선 모드가 무선 연결용 Wi-Fi를 요청하지 않아 하지 않았습니다.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=busy\n"), "b", 9).contains("이미 도는 중")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=old\n"), "b", 9).equals(Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=bad\n"), "b", 9))
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=fail\n"), "b", 9).equals("다시 붙이지 못했습니다(fail). 재부팅해 주세요.")
+            && !Report.rcGood(Report.parse("id=9\nboot=b\ncode=nocp\n")));
+        check("  동글 켜기(way=dongle)의 코드마다 안내(드라이버 화면 이름): nocp·noap·nowlan·noproj·nodongle·nodrivers·other·gone, busy·old·bad는 블루투스 쪽과 같음, 모르는 코드는 코드와 함께 재부팅 안내",
+            Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=nocp\nway=dongle\ndrv=rtl8831bu\n"), "b", 9).startsWith("동글(RTL8831BU)을 켜 무선 연결용 Wi-Fi가 떴습니다.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=noap\nway=dongle\ndrv=rtl88x2bu\n"), "b", 9).startsWith("동글 드라이버(RTL88x2BU)는 걸었지만")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=nowlan\nway=dongle\ndrv=rtl88x2bu\n"), "b", 9).contains("아직 뜨지 않았습니다")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=noproj\nway=dongle\ndrv=rtl8831bu\n"), "b", 9).startsWith("동글 드라이버(RTL8831BU)를 걸었습니다.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=nodongle\nway=dongle\n"), "b", 9).startsWith("꽂힌 동글을 찾지 못했습니다.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=nodrivers\nway=dongle\n"), "b", 9).contains("동글 드라이버가 없습니다")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=other\nway=dongle\n"), "b", 9).contains("다른 모드가")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=gone\nway=dongle\n"), "b", 9).startsWith("동글이 빠졌습니다.")
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=busy\nway=dongle\n"), "b", 9).equals(Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=busy\n"), "b", 9))
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=bad\nway=dongle\n"), "b", 9).equals(Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=bad\n"), "b", 9))
+            && Report.rcAnswer(Report.parse("id=9\nboot=b\ncode=fail\nway=dongle\n"), "b", 9).equals("동글을 켜지 못했습니다(fail). 재부팅한 뒤 다시 눌러 주세요.")
+            && !Report.rcGood(Report.parse("id=9\nboot=b\ncode=nocp\nway=dongle\n")));
+        check("  버튼은 하나: rc_btn=yes·busybox 있을 때만(dongle_btn은 버튼을 더하지 않음), 동글로 무선을 쓰는 내비(dongle_btn=yes)는 확인 창·보냄 안내가 동글 켜기까지 말함, 확인 창은 통화가 끊긴다고 알림, 결과 기다림 240초(동글 켜기 2분 남짓 + 폰 기다림 60보다 김)",
+            Report.parse("support=ok\nrc_btn=yes\n").reconnectButton() && !Report.parse("rc_btn=no\n").reconnectButton()
+            && !Report.parse("").reconnectButton() && !Report.parse("support=nobb\nrc_btn=yes\n").reconnectButton()
+            && !Report.parse("support=ok\ndongle_btn=yes\nrc_btn=no\n").reconnectButton()
+            && Report.parse("dongle_btn=yes\n").dongleCar() && !Report.parse("dongle_btn=no\n").dongleCar() && !Report.parse("").dongleCar()
+            && Report.RC_CONFIRM.contains("통화 중이면 통화가 끊깁니다") && Report.RC_CONFIRM_DG.contains("통화 중이면 통화가 끊깁니다")
+            && Report.RC_CONFIRM_DG.contains("동글을 켜고") && Report.RC_SENT_DG.contains("1~3분")
+            && Report.RC_WAIT == 240 && Report.RC_WAIT > 15 + 30 + 20 + 45 + 60);
+        // --- 관리 앱이 root에 넘기는 순정 기능 목록(features.txt, #82) ---
+        String ft = Report.featText(" boot-A\n", new String[] { "com.hkmc.software.wifihotspot", null, "", "bad\nname", "android.hardware.wifi" });
+        check("기능 목록: 첫 줄 boot=<이번 부팅>, 이름마다 feature:<이름>(pm list features 꼴), 이름 없음·빈 이름·줄바꿈 든 이름은 뺌",
+            "boot=boot-A\nfeature:com.hkmc.software.wifihotspot\nfeature:android.hardware.wifi\n".equals(ft));
+        check("  부팅 id가 없거나 남길 이름이 없으면 null(쓰지 않음)",
+            Report.featText(null, new String[] { "a" }) == null && Report.featText(" ", new String[] { "a" }) == null
+            && Report.featText("boot-A", new String[] { null, "" }) == null && Report.featText("boot-A", null) == null);
+        check("  이번 부팅 것이면 다시 쓰지 않음(첫 줄만 봄), 다른 부팅·없음·깨진 꼴이면 다시 씀",
+            Report.featFresh(ft, "boot-A") && Report.featFresh("boot=boot-A", "boot-A\n") && !Report.featFresh(ft, "boot-B")
+            && !Report.featFresh(null, "boot-A") && !Report.featFresh(ft, null) && !Report.featFresh("feature:x\nboot=boot-A\n", "boot-A")
+            && !Report.featFresh("boot=boot-AB\n", "boot-A"));
 
         // --- 보이는 문구에 없어진 이름·기능이 남지 않음 ---
         String bad = null;

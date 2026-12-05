@@ -1,6 +1,8 @@
 package hmgapi.hook;
 // From StopDragon/HMG-API korea-build ebca56f3824a2234e48b336abda927d7a635e243, mods/wireless-carplay-aa/tools/trapbar/stubs/hmgapi/hook/Hooks.java
 // (Korea Projection, AGPL-3.0): a PC test stub for TrapBarTest (#96).
+// Modified by NX4 KOR, 2026-12-03 (#126, RearBeltTest): call() keeps the original method's result in Param, as HMG-API
+//   does, so an after hook sees it (TrapBar's hooked methods return void: no change for TrapBarTest).
 
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
@@ -44,7 +46,7 @@ public final class Hooks {
         MethodHook h = HOOKED.get(m);
         MethodHook.Param p = new MethodHook.Param(m, target, args);
         if (h != null) h.before(p);
-        if (!p.returnEarly()) m.invoke(target, p.args);
+        if (!p.returnEarly()) p.setResult(m.invoke(target, p.args));
         if (h != null) h.after(p);
         return p.getResult();
     }
