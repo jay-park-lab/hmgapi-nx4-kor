@@ -66,7 +66,7 @@ area_end
 
 | 영역 | 코드 경로 | 걸리는 시간(혼자 돌 때: `sh tests/mod-test.sh <영역>`)·필요한 것 |
 |---|---|---|
-| `static` | `mod/mod.json`, `hooks/src/`(소스 검사), `tests/tools/`의 작은 JVM 테스트(`TbtGate`·`TrapBar`·`BeltLog`·`RearBelt`·`Iap2Handover`·`CpKeyFrame`), `app/`의 `Report`(`ReportTest`), 저장소의 셸 파일 전체(구문, 맨 `printf`, 고정 `/tmp`, `$VAR` 뒤 한글), 이 테스트 규칙(`tests/`) | 몇 초, `javac` 없으면 JVM 테스트는 skip |
+| `static` | `mod/mod.json`, `hooks/src/`(소스 검사), `tests/tools/`의 작은 JVM 테스트(`TbtGate`·`TrapBar`·`BeltLog`·`RearBelt`·`Iap2Handover`·`Iap2Lanes`·`CpKeyFrame`), `app/`의 `Report`(`ReportTest`), 저장소의 셸 파일 전체(구문, 맨 `printf`, 고정 `/tmp`, `$VAR` 뒤 한글), 이 테스트 규칙(`tests/`) | 몇 초, `javac` 없으면 JVM 테스트는 skip |
 | `install` | `usb/troubleShooter`, `mod/svc/launch.sh`, `mod/svc/env.sh`, `mod/bin/uninstall.sh` | 1분 안 |
 | `diag` | `mod/svc/diag.sh` | 1분 안 |
 | `status` | `mod/scripts/preun.sh`, `mod/bin/status.sh`의 판정, `mod/svc/lib.sh`, `app/`의 `StatusActivity`가 읽는 판정 | 30초 남짓 |
@@ -80,7 +80,7 @@ area_end
 | `fetch` | `scripts/fetch-busybox.sh`, `scripts/fetch-wireless.sh` | 몇 초 |
 | `drivers` | `drivers/`, `scripts/driver-source.sh`, `scripts/build-driver.sh`, `scripts/qemu-dongle-test.sh`, `tests/qemu/`, `.github/workflows/drivers.yml`, `release.yml`의 커널 뼈대 사본 확인 | 1분 안 |
 | `engine` | HMG-API 엔진의 훅 계획(`tests/tools/HookPlanCheck.java`, `tests/fixtures/`), HMG-API 판 차례 | `HMGAPI_SRC`, 없으면 skip |
-| `fit` | `scripts/build-hooks.sh`, `hooks/src/…/dipo/CpTurnsFit.java`, `tests/tools/NearFitTest.java` | `HMGAPI_SRC`·`ANDROID_HOME`, 없으면 skip |
+| `fit` | `scripts/build-hooks.sh`, `hooks/src/…/dipo/CpTurnsFit.java`과 그 클래스(`TurnArrow`·`LaneArrows`·`HudList`·`TbtResend`), `tests/tools/NearFitTest.java`, `tests/tools/fitsame/`(`FitSameTest`) | `HMGAPI_SRC`·`ANDROID_HOME`, 없으면 skip |
 | `build` | `scripts/build.sh`(묶음, 라이선스, `HMGAPI_SRC` 잠금), 만든 묶음의 HMG-API 엔진 설치·계획·적용·지우기 | `HMGAPI_SRC`, 없으면 skip |
 
 ### 규칙

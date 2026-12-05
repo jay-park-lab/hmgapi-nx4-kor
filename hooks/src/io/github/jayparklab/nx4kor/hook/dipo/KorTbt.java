@@ -39,8 +39,8 @@ import hmgapi.hook.ModContext;
  * runs Android Auto's turn-by-turn).
  *
  * 1. Its own iAP2 listener for route guidance (type 4096, name NX4KOR_RG) gets the phone's
- *    120/121/122 next to the official mod's, and Korea Projection's CpTurnsFit (with
- *    HMG-Seogaemo's lane glyphs) works out what the cluster and HUD show, on a thread of its own,
+ *    120/121/122 next to the official mod's, and Korea Projection's CpTurnsFit (its icons, lane
+ *    glyphs and resend this mod's own since #146) works out what the cluster and HUD show, on a thread of its own,
  *    resending every second while guidance is on. The official mod stops at a maneuver its
  *    table has no icon for, or whose 121 it missed (#67); CpTurnsFit doesn't.
  * 2. The cluster calls in DiPO (framework.navigation_cluster.*, hooked "change": HMG-API keeps

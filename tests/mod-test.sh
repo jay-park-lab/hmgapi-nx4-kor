@@ -11,7 +11,7 @@
 #   HMGAPI_SRC=<HMG-API 저장소>         engine·build·fit 영역: 임시 키로 scripts/build.sh를 끝까지 돌리고, 만든 모드를 HMG-API 엔진
 #                                        (PC JVM)에 설치해 서비스·앱 등록과 차종 제한(NX4.KOR 260902만)을 본다(.env.local에 적어도 됨).
 #                                        없으면 그 영역은 skip
-#   ANDROID_HOME                         fit 영역: hooks.jar를 진짜로 만들고 곧 회전 그림 테스트(NearFitTest)를 돌린다(#67). 없으면 skip
+#   ANDROID_HOME                         fit 영역: hooks.jar를 진짜로 만들고 곧 회전 그림 테스트(NearFitTest, #67)와 길안내 출력 지문(FitSameTest, #146)을 돌린다. 없으면 skip
 # 화면에는 영역이 끝날 때마다 한 줄(통과·실패, 수, 걸린 초)을 내고, 실패한 영역은 그 영역의 출력 전체를 낸다(영역의 출력을 줄마다 보려면
 # 영역 파일을 직접 돌린다: sh tests/mod/<영역>.sh). 끝에 구간별 걸린 시간과 ok 수, 영역별 합, 끝 줄 "모두 통과(ok N개)" 또는 "실패 N개
 # (ok M개)". 같은 HMGAPI_SRC로 함께 도는 다른 테스트·손 빌드와는 scripts/build.sh가 빌드 한 번씩 잠근다(build.sh "HMGAPI_SRC 잠금").
