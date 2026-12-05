@@ -7,7 +7,7 @@ package io.github.jayparklab.nx4kor.hook.dipo;
  * (iAP2LaneInformationGroupList in the 260902 library): sub-params 0 to 3. On the wire they follow one another to the
  * last byte, each a 4-byte head (the sub-param's whole size, head included, then its id, both big-endian) and its value.
  *
- * Kept: 1, the lane's state (one byte; two are taken too), as laneValues reads it; 2, an angle of one of the lane's
+ * Kept: 1, the lane's state (one byte; two are taken too), as LaneArrows.lane reads it; 2, an angle of one of the lane's
  * arrows; 3, the route's angle through the lane. Angles are signed 16-bit degrees and may repeat. Passed over: 0 (the
  * lane's own number) and any other id. A lane may also still carry the lane param's own head (one sub-param of id 2
  * around all of it); then the lane is read inside that head.

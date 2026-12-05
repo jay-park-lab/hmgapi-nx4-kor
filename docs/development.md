@@ -74,7 +74,7 @@ area_end
 | `fetch` | `scripts/fetch-busybox.sh`, `scripts/fetch-wireless.sh` | 몇 초 |
 | `drivers` | `drivers/`, `scripts/driver-source.sh`, `scripts/build-driver.sh`, `scripts/qemu-dongle-test.sh`, `tests/qemu/`, `.github/workflows/drivers.yml`, `release.yml`의 커널 뼈대 사본 확인 | 1분 안 |
 | `engine` | HMG-API 엔진의 훅 계획(`tests/tools/HookPlanCheck.java`, `tests/fixtures/`), HMG-API 판 차례 | `HMGAPI_SRC`, 없으면 skip |
-| `fit` | `scripts/build-hooks.sh`, `hooks/src/…/dipo/CpTurnsFit.java`, `tests/tools/NearFitTest.java` | `HMGAPI_SRC`·`ANDROID_HOME`, 없으면 skip |
+| `fit` | `scripts/build-hooks.sh`, `hooks/src/…/dipo/CpTurnsFit.java`과 그 클래스(`TurnArrow`·`LaneArrows`·`HudList`·`TbtResend`), `tests/tools/NearFitTest.java`, `tests/tools/fitsame/`(`FitSameTest`) | `HMGAPI_SRC`·`ANDROID_HOME`, 없으면 skip |
 | `build` | `scripts/build.sh`(묶음, 라이선스, `HMGAPI_SRC` 잠금), 만든 묶음의 HMG-API 엔진 설치·계획·적용·지우기 | `HMGAPI_SRC`, 없으면 skip |
 
 ### 규칙

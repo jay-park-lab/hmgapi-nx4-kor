@@ -78,7 +78,7 @@ public class NearFitTest {
         is(eq(CpTurnsFit.nearDisplay(6, 0, 1, 90, 105), 105, 4, 12), "entering a roundabout (type 6): the exit icon stays");
         is(eq(CpTurnsFit.nearDisplay(33, 0, 1, 0, 105), 105, 0, 0), "roundabout without an exit angle: the exit icon stays");
         is(eq(CpTurnsFit.nearDisplay(33, 1, 1, 90, 105), 105, 4, 12), "left-hand traffic (side 1): the exit icon stays");
-        is(CpTurnsFit.nearDisplay(33, 0, 1, 90, CpTurnsFit.NO_ICON) == null, "roundabout with no icon: no near-turn picture");
+        is(CpTurnsFit.nearDisplay(33, 0, 1, 90, TurnArrow.NONE) == null, "roundabout with no icon: no near-turn picture");
 
         // on-ramp without an angle (2.4.10 L-2): the stock right on-ramp shape, its mirror for left-hand traffic
         is(eq(CpTurnsFit.nearDisplay(9, 0, 0, 0, 160), 13, 1, 3), "on-ramp, no angle, side 0: 13, bit 1, slot 3 (22.5 degrees)");
@@ -106,19 +106,19 @@ public class NearFitTest {
         // 회전 없음(0)에 나가는 길 각도가 오면 그 각도의 회전(#136, 2026-12-03 TMAP: 종류 0, exit -120). 각도가 없으면 그대로 아이콘
         is(eq(CpTurnsFit.nearDisplay(0, 0, 0, -120, 69), 13, 10, 33), "no turn (0) with exit -120 (TMAP, #136): 13, bit 10, slot 33");
         is(eq(CpTurnsFit.nearDisplay(0, 0, 0, 90, 67), 13, 4, 12), "no turn (0) with exit 90: 13 at slot 12, like a right turn");
-        is(CpTurnsFit.nearDisplay(0, 0, 0, 0, CpTurnsFit.NO_ICON) == null, "no turn (0) without an angle: no near-turn picture (the icon)");
+        is(CpTurnsFit.nearDisplay(0, 0, 0, 0, TurnArrow.NONE) == null, "no turn (0) without an angle: no near-turn picture (the icon)");
         is(eq(CpTurnsFit.nearDisplay(0, 0, 1, 90, 105), 32, 4, 12), "no turn (0) at a roundabout (junction 1): the roundabout picture as before");
         // PR #138 리뷰 1: 출발은 각도가 와도 아이콘이어야 한다(각도 0만 넣으면 case 0을 11·18까지 넓혀도 통과함)
         is(CpTurnsFit.nearDisplay(11, 0, 0, 30, 1) == null && CpTurnsFit.nearDisplay(18, 0, 0, -90, 1) == null
                 && CpTurnsFit.nearDisplay(11, 0, 0, 0, 1) == null && CpTurnsFit.nearDisplay(18, 0, 0, 0, 1) == null,
                 "start (11, 18) even with an exit angle (30, -90) or none: no near-turn picture (the icon), unchanged by #136");
-        // PR #138 리뷰 2: fallbackIcon이 유턴(72/73)을 고르는 157도부터는 유턴 그림(유턴 4와 같음), 156도까지는 그 각도의 회전
-        is(eq(CpTurnsFit.nearDisplay(0, 0, 0, -157, 72), 31, -1, 36) && CpTurnsFit.fallbackIcon(0, 0, 0, -157) == 72
+        // PR #138 리뷰 2: TurnArrow.pick이 유턴(72/73)을 고르는 157도부터는 유턴 그림(유턴 4와 같음), 156도까지는 그 각도의 회전
+        is(eq(CpTurnsFit.nearDisplay(0, 0, 0, -157, 72), 31, -1, 36) && TurnArrow.pick(0, 0, 0, -157) == 72
                 && eq(CpTurnsFit.nearDisplay(0, 0, 0, 170, 72), 31, -1, 36) && eq(CpTurnsFit.nearDisplay(0, 0, 0, 200, 72), 31, -1, 36)
-                && eq(CpTurnsFit.nearDisplay(0, 1, 0, 180, 73), 31, -1, 12) && CpTurnsFit.fallbackIcon(0, 1, 0, 180) == 73,
+                && eq(CpTurnsFit.nearDisplay(0, 1, 0, 180, 73), 31, -1, 12) && TurnArrow.pick(0, 1, 0, 180) == 73,
                 "no turn (0) from 157 degrees (-157, 170, 200 = 160, 180 left-hand): the U-turn picture 31 as type 4, where the icon is the U-turn");
         int[] n156 = CpTurnsFit.nearDisplay(0, 0, 0, -156, 69);
-        is(n156 != null && n156[0] == 13 && CpTurnsFit.fallbackIcon(0, 0, 0, -156) == 69,
+        is(n156 != null && n156[0] == 13 && TurnArrow.pick(0, 0, 0, -156) == 69,
                 "no turn (0) at -156: still the turn picture 13, where the icon is the sharp left 69");
         is(CpTurnsFit.facilityNear(0, null, "OO지하차도", CpTurnsFit.nearDisplay(0, 0, 0, -90, 70)) == null,
                 "no turn (0) with an angle: no underpass / overpass picture (not a left / right kind)");
@@ -436,7 +436,7 @@ public class NearFitTest {
 
     /**
      * #90 (2026-12-04): lanes that come as bytes (item type 11) once Iap2Lanes lets 0x5204 through the iAP2 server:
-     * LaneBytes, laneFrame, itemsLine and laneValues' route-angle rule. The lane bytes follow the library's lane table;
+     * LaneBytes, laneFrame, itemsLine and LaneArrows.lane's route-angle rule. The lane bytes follow the library's lane table;
      * the per-app shapes (Naver's straight among the arrows, TMAP's and Kakao's only as the route angle) are from other
      * 260902 cars' logs (2026-11-30) and are still to be seen on this car.
      */
@@ -465,7 +465,7 @@ public class NearFitTest {
         l = LaneBytes.of(bytes("0006000900ff 0005000101"));
         is(l != null && l.state == 1 && l.arrows == null && l.routes == null, "lane bytes, unknown id 9: passed over");
         l = LaneBytes.of(bytes("00060002005a"));
-        is(l != null && l.state == -1 && Arrays.equals(l.arrows, new int[] { 90 }), "lane bytes without a state: -1 (laneValues takes it as 1)");
+        is(l != null && l.state == -1 && Arrays.equals(l.arrows, new int[] { 90 }), "lane bytes without a state: -1 (LaneArrows.lane takes it as 1)");
         is(LaneBytes.of(bytes("0003000100")) == null && LaneBytes.of(bytes("0008000100")) == null,
                 "lane bytes, size under 4 or past the end: not a lane");
         is(LaneBytes.of(bytes("0005000200")) == null && LaneBytes.of(bytes("00070001000000")) == null,
@@ -478,19 +478,19 @@ public class NearFitTest {
         is("ab01".equals(LaneBytes.toHex(bytes("ab01"), 8)) && "abcd..".equals(LaneBytes.toHex(bytes("abcdef"), 2))
                 && "-".equals(LaneBytes.toHex(null, 8)), "toHex: cut with .., null as -");
 
-        // laneValues: a route direction none of the lane's arrows has is an arrow of the lane too, on the route, in front
-        is(eq(CpTurnsFit.laneValues(2, null, new int[] { 0 }), 2, 1, 0, 0), "straight only as the route (state 2, no arrow, route 0): blue straight");
-        is(eq(CpTurnsFit.laneValues(1, new int[] { 90 }, new int[] { 0 }), 13, 16, 18, 0),
+        // LaneArrows.lane: a route direction none of the lane's arrows has is an arrow of the lane too, on the route, in front
+        is(eq(LaneArrows.lane(2, null, new int[] { 0 }), 2, 1, 0, 0), "straight only as the route (state 2, no arrow, route 0): blue straight");
+        is(eq(LaneArrows.lane(1, new int[] { 90 }, new int[] { 0 }), 13, 16, 18, 0),
                 "arrow 90, route 0: straight white, right grey (16, 18)");
-        is(eq(CpTurnsFit.laneValues(1, new int[] { 0 }, new int[] { -90 }), 7, 9, 12, 0),
+        is(eq(LaneArrows.lane(1, new int[] { 0 }, new int[] { -90 }), 7, 9, 12, 0),
                 "arrow 0, route -90: left on the route (white), straight grey (9, 12)");
-        is(eq(CpTurnsFit.laneValues(1, new int[] { 90 }, new int[] { 90 }), 1, 3, 0, 0), "route among the arrows: as before (right, white)");
-        is(eq(CpTurnsFit.laneValues(1, new int[] { 0, 90 }, new int[] { 0 }), 13, 16, 18, 0),
+        is(eq(LaneArrows.lane(1, new int[] { 90 }, new int[] { 90 }), 1, 3, 0, 0), "route among the arrows: as before (right, white)");
+        is(eq(LaneArrows.lane(1, new int[] { 0, 90 }, new int[] { 0 }), 13, 16, 18, 0),
                 "arrows 0, 90, route 0: as before, the same as arrow 90 with route 0");
-        is(eq(CpTurnsFit.laneValues(1, new int[] { 90 }, new int[] { 0, 0, -90 }), 53, 28, 22, 24),
+        is(eq(LaneArrows.lane(1, new int[] { 90 }, new int[] { 0, 0, -90 }), 53, 28, 22, 24),
                 "two new route directions (0 twice, -90): each once, on the route (left, straight white; right grey)");
-        is(eq(CpTurnsFit.laneValues(0, new int[] { -90 }, null), 3, 7, 0, 0), "no route: as before (state 0 grey left)");
-        is(eq(CpTurnsFit.laneValues(1, null, new int[] { 1000 }), 1, 0, 0, 0), "route 1000 (none): as before, the lane's value on slot 0");
+        is(eq(LaneArrows.lane(0, new int[] { -90 }, null), 3, 7, 0, 0), "no route: as before (state 0 grey left)");
+        is(eq(LaneArrows.lane(1, null, new int[] { 1000 }), 1, 0, 0, 0), "route 1000 (none): as before, the lane's value on slot 0");
 
         // laneFrame with lanes as bytes: index from item 1 (2 bytes), lanes from item 2, item 3 (description) not read
         java.util.List<String> got = new java.util.ArrayList<String>();
