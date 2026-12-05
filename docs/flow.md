@@ -211,7 +211,7 @@ sequenceDiagram
     H->>S: svc/req.sh → bin/status.sh --take
     S->>S: svc/reconnect.sh --now를 따로(setsid) 띄우고 끝남
     Note over S: 지금 연결의 폰 쪽 주소를 적어 둠 → 누른 때 고름
-    alt 칩 없는 동글 차이고 동글 쪽이 서지 않음(우리 드라이버·wlan0·hostapd)
+    alt 칩 없는 동글 차이고 동글 쪽이 서지 않음(우리 드라이버·wlan0·hostapd), 차의 Wi-Fi 클라이언트(wpa_supplicant)는 돌지 않음
       Note over S: svc/dongle.sh --now(결과는 reconnect.dg, 블루투스는 둠):<br/>드라이버를 순정 자리에 걺 → 순정 bcmdhd 내림 →<br/>(막 꽂았으면) 포트 끄고 켜기 기다림 → AP 껐다 켬
     else 그 밖
       Note over S: ReconnectTool: 블루투스 끄기 → AP 끄기 → AP 켜기 → 블루투스 켜기(35초 안)

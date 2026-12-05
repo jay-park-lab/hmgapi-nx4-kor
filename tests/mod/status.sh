@@ -682,5 +682,11 @@ rcreset; mkdir -p $RA/h/public; : > $RA/h/public/wifi-chip; rdg 8112 RC_NEWCP=1
 check "  칩을 본 적이 있는 내비(WIFI_SEEN)는 동글 드라이버 목록이 있어도 블루투스·AP 껐다 켜기(way=bt)" '[ "$(cat $RA/calls)" = "rctool reconnect" ] && [ "$(rcv way)" = bt ]' || { cat $RA/calls $RA/out; }
 rcreset; mkdir -p $RA/proc/4242; echo "4242 test-boot-id" > $RA/w/dongle.pid; rdg 8113
 check "  동글 작업(dongle.pid)이 돌면 동글 켜기도 하지 않고 code=busy(way=bt: 고르기 전)" '[ "$(rcv code)" = busy ] && [ ! -s $RA/calls ]' || cat $RA/out
+# PR #145 리뷰 14: 동글 차가 차의 Wi-Fi 클라이언트로 붙어 있으면(wificlient: 우리 드라이버·wlan0은 있고 hostapd 없이 wpa_supplicant만 돎)
+# 동글 켜기로 가지 않는다(가면 AP를 기다린 뒤 noap, ap.boot를 지움). 블루투스·AP 도구가 클라이언트를 보고 아무것도 하지 않음(종료 4)
+rcreset; dgup; echo "555 wifi 0:00 /system/bin/wpa_supplicant -iwlan0 -Dnl80211" > $T/ps.out; cat $T/bootid > $RA/h/wifi/ap.boot
+rdg 8114 RC_EXIT=4 RC_LINE="the car's own Wi-Fi client is on or set to restore: nothing done"
+check "  동글 차가 차의 Wi-Fi 클라이언트로 붙어 있으면(wpa_supplicant만 돎) 동글 켜기 없이 블루투스·AP 도구로 감, code=client·way=bt, ap.boot는 그대로" \
+  '[ "$(cat $RA/calls)" = "rctool reconnect" ] && [ "$(rcv code)" = client ] && [ "$(rcv way)" = bt ] && [ -z "$(rcv drv)" ] && [ -s $RA/h/wifi/ap.boot ] && grep -q "차의 Wi-Fi 클라이언트(wpa_supplicant)가 돎: 동글 켜기 없이" $RA/out' || { cat $RA/calls $RA/out $RA/rcres; }
 rm -f $T/ps.out
 area_end
