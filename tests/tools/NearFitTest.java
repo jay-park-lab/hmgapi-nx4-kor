@@ -56,10 +56,10 @@ public class NearFitTest {
             lanes.output(i, 3);
         }
         lanes.summary("end");
-        is(lines.get(lines.size() - 1).endsWith("session=2 end received=703 noBody=1 noGroup=1 emptyList=1 requested=700 lastIndex=699 lastCount=3"), "lane 122 totals at session end");
+        is(lines.get(lines.size() - 1).endsWith("session=2 end received=703 noBody=1 noGroup=1 emptyList=1 requested=700 lastIndex=699 lastCount=3 bytesRead=0 bytesUnread=0"), "lane 122 totals at session end");
         LaneSession fresh = new LaneSession(3, lines::add);
         fresh.callback(false, false);
-        is(lines.get(lines.size() - 1).endsWith("session=3 guidance received=0 noBody=0 noGroup=0 emptyList=0 requested=0 lastIndex=-1 lastCount=0"), "new session resets counters");
+        is(lines.get(lines.size() - 1).endsWith("session=3 guidance received=0 noBody=0 noGroup=0 emptyList=0 requested=0 lastIndex=-1 lastCount=0 bytesRead=0 bytesUnread=0"), "new session resets counters");
         for (int type : new int[] { 1, 5 }) {
             com.tcc.iap2.Iap2NotiMsg msg = new com.tcc.iap2.Iap2NotiMsg();
             msg.getItemGroup().add(12, type, new int[] { 0 });
@@ -416,7 +416,135 @@ public class NearFitTest {
         int[] y9 = nearAt(t9e, u9e, turn, 690);
         is(y9 != null && y9[3] == 90 && y9[4] == 600 && !"in-d+same".equals(t9e.nearWhy), "new number of another kind (left 1) at 690 m: a new turn, its own D 600, bar 90");
 
+        laneBytes();
+
         System.out.println(n + " cases");
         System.out.println("ok");
+    }
+
+    /** "00 06 ..." (spaces allowed) as bytes */
+    static byte[] bytes(String hex) {
+        String h = hex.replace(" ", "");
+        byte[] b = new byte[h.length() / 2];
+        for (int i = 0; i < b.length; i++) b[i] = (byte) Integer.parseInt(h.substring(2 * i, 2 * i + 2), 16);
+        return b;
+    }
+
+    static int[] laneOf(byte[] f, int k) {
+        return new int[] { f[k + 3] & 0xff, f[k * 3 + 19], f[k * 3 + 20], f[k * 3 + 21] };
+    }
+
+    /**
+     * #90 (2026-12-04): lanes that come as bytes (item type 11) once Iap2Lanes lets 0x5204 through the iAP2 server:
+     * LaneBytes, laneFrame, itemsLine and laneValues' route-angle rule. The lane bytes follow the library's lane table;
+     * the per-app shapes (Naver's straight among the arrows, TMAP's and Kakao's only as the route angle) are from other
+     * 260902 cars' logs (2026-11-30) and are still to be seen on this car.
+     */
+    static void laneBytes() {
+        // LaneBytes.of: sub-params "size BE16 (head included) | id BE16 | value"; id 0 number, 1 state, 2 arrow, 3 route
+        String naverLeft = "000600000000 0005000100 00060002ffa6";
+        String tmapStraight = "000600000001 0005000102 000600030000";
+        String straightRight = "000600000002 0005000101 00060002005a 000600030000";
+        LaneBytes l = LaneBytes.of(bytes(naverLeft));
+        is(l != null && l.state == 0 && Arrays.equals(l.arrows, new int[] { -90 }) && l.routes == null,
+                "lane bytes, Naver left (number 0, state 0, arrow -90): state 0, arrows [-90], no route");
+        l = LaneBytes.of(bytes(tmapStraight));
+        is(l != null && l.state == 2 && l.arrows == null && Arrays.equals(l.routes, new int[] { 0 }),
+                "lane bytes, TMAP straight (state 2, route 0, no arrow): state 2, routes [0]");
+        l = LaneBytes.of(bytes(straightRight));
+        is(l != null && l.state == 1 && Arrays.equals(l.arrows, new int[] { 90 }) && Arrays.equals(l.routes, new int[] { 0 }),
+                "lane bytes, straight + right (arrow 90, route 0): state 1, arrows [90], routes [0]");
+        l = LaneBytes.of(bytes("00060002ffa6 000600020000 0005000101 000600030000"));
+        is(l != null && Arrays.equals(l.arrows, new int[] { -90, 0 }) && Arrays.equals(l.routes, new int[] { 0 }),
+                "lane bytes, two arrows: [-90, 0] in the phone's order");
+        l = LaneBytes.of(bytes("000f0002 0005000101 00060002005a"));
+        is(l != null && l.state == 1 && Arrays.equals(l.arrows, new int[] { 90 }),
+                "lane bytes inside the lane param's own head (size 15 = all, id 2): read inside it");
+        l = LaneBytes.of(bytes("000600010002 00060002005a"));
+        is(l != null && l.state == 2, "lane bytes, state in 2 bytes: 2");
+        l = LaneBytes.of(bytes("0006000900ff 0005000101"));
+        is(l != null && l.state == 1 && l.arrows == null && l.routes == null, "lane bytes, unknown id 9: passed over");
+        l = LaneBytes.of(bytes("00060002005a"));
+        is(l != null && l.state == -1 && Arrays.equals(l.arrows, new int[] { 90 }), "lane bytes without a state: -1 (laneValues takes it as 1)");
+        is(LaneBytes.of(bytes("0003000100")) == null && LaneBytes.of(bytes("0008000100")) == null,
+                "lane bytes, size under 4 or past the end: not a lane");
+        is(LaneBytes.of(bytes("0005000200")) == null && LaneBytes.of(bytes("00070001000000")) == null,
+                "lane bytes, arrow of 1 byte, state of 3 bytes: not a lane");
+        is(LaneBytes.of(bytes("000500010100")) == null && LaneBytes.of(bytes("0001")) == null && LaneBytes.of(null) == null
+                && LaneBytes.of(new byte[0]) == null, "lane bytes, one byte left over, 2 bytes, null, empty: not a lane");
+        is(LaneBytes.guidanceIndex(bytes("0007")) == 7 && LaneBytes.guidanceIndex(bytes("0102")) == 258
+                && LaneBytes.guidanceIndex(bytes("000007")) == -1 && LaneBytes.guidanceIndex(null) == -1,
+                "guidance index: 2 bytes big-endian, else -1");
+        is("ab01".equals(LaneBytes.toHex(bytes("ab01"), 8)) && "abcd..".equals(LaneBytes.toHex(bytes("abcdef"), 2))
+                && "-".equals(LaneBytes.toHex(null, 8)), "toHex: cut with .., null as -");
+
+        // laneValues: a route direction none of the lane's arrows has is an arrow of the lane too, on the route, in front
+        is(eq(CpTurnsFit.laneValues(2, null, new int[] { 0 }), 2, 1, 0, 0), "straight only as the route (state 2, no arrow, route 0): blue straight");
+        is(eq(CpTurnsFit.laneValues(1, new int[] { 90 }, new int[] { 0 }), 13, 16, 18, 0),
+                "arrow 90, route 0: straight white, right grey (16, 18)");
+        is(eq(CpTurnsFit.laneValues(1, new int[] { 0 }, new int[] { -90 }), 7, 9, 12, 0),
+                "arrow 0, route -90: left on the route (white), straight grey (9, 12)");
+        is(eq(CpTurnsFit.laneValues(1, new int[] { 90 }, new int[] { 90 }), 1, 3, 0, 0), "route among the arrows: as before (right, white)");
+        is(eq(CpTurnsFit.laneValues(1, new int[] { 0, 90 }, new int[] { 0 }), 13, 16, 18, 0),
+                "arrows 0, 90, route 0: as before, the same as arrow 90 with route 0");
+        is(eq(CpTurnsFit.laneValues(1, new int[] { 90 }, new int[] { 0, 0, -90 }), 53, 28, 22, 24),
+                "two new route directions (0 twice, -90): each once, on the route (left, straight white; right grey)");
+        is(eq(CpTurnsFit.laneValues(0, new int[] { -90 }, null), 3, 7, 0, 0), "no route: as before (state 0 grey left)");
+        is(eq(CpTurnsFit.laneValues(1, null, new int[] { 1000 }), 1, 0, 0, 0), "route 1000 (none): as before, the lane's value on slot 0");
+
+        // laneFrame with lanes as bytes: index from item 1 (2 bytes), lanes from item 2, item 3 (description) not read
+        java.util.List<String> got = new java.util.ArrayList<String>();
+        LaneSession s = new LaneSession(9, got::add);
+        CpTurnsFit f = new CpTurnsFit(null, null, null);
+        com.tcc.iap2.Iap2NotiMsg msg = new com.tcc.iap2.Iap2NotiMsg();
+        msg.getItemGroup().add(1, LaneBytes.ITEM_TYPE, bytes("0005")).add(2, LaneBytes.ITEM_TYPE, bytes(naverLeft))
+                .add(2, LaneBytes.ITEM_TYPE, bytes(tmapStraight)).add(2, LaneBytes.ITEM_TYPE, bytes(straightRight))
+                .add(3, LaneBytes.ITEM_TYPE, bytes("414243"));
+        int[] at = { -1 };
+        byte[] fr = f.laneFrame(msg.getItemGroup(), msg.getItemGroup().getItemCnt(), s, at);
+        is(fr != null && (fr[0] & 0xff) == 0xF1 && fr.length == 81 && fr[1] == 3 && at[0] == 5,
+                "lane bytes message: frame 0xF1, 3 lanes, index 5");
+        is(eq(laneOf(fr, 0), 3, 7, 0, 0) && eq(laneOf(fr, 1), 2, 1, 0, 0) && eq(laneOf(fr, 2), 13, 16, 18, 0),
+                "lane bytes in the frame: grey left, blue straight, straight white + right grey");
+        is(s.bytesRead == 1 && s.bytesUnread == 0 && got.size() == 1 && got.get(0).contains("session=9 lane bytes read")
+                && got.get(0).endsWith("bytesRead=1 bytesUnread=0"), "lane bytes message: counted, one line on the first");
+        f.laneFrame(msg.getItemGroup(), msg.getItemGroup().getItemCnt(), s, at);
+        is(s.bytesRead == 2 && got.size() == 1, "second lane bytes message: counted, no line");
+        is(f.laneFrame(msg.getItemGroup(), msg.getItemGroup().getItemCnt(), null, at) != null, "lane bytes message without a session: the frame");
+        com.tcc.iap2.Iap2NotiMsg many = new com.tcc.iap2.Iap2NotiMsg();
+        for (int k = 0; k < 10; k++) many.getItemGroup().add(2, LaneBytes.ITEM_TYPE, bytes(tmapStraight));
+        at[0] = -1;
+        byte[] fm = f.laneFrame(many.getItemGroup(), 10, null, at);
+        is(fm != null && fm[1] == 8 && at[0] == -1, "10 lanes as bytes: 8 in the frame, no index");
+        com.tcc.iap2.Iap2NotiMsg bad = new com.tcc.iap2.Iap2NotiMsg();
+        byte[] broken = bytes("0005000200");
+        bad.getItemGroup().add(1, LaneBytes.ITEM_TYPE, bytes("0006")).add(2, LaneBytes.ITEM_TYPE, bytes(naverLeft)).add(2, LaneBytes.ITEM_TYPE, broken);
+        is(f.laneFrame(bad.getItemGroup(), 3, s, at) == null && f.unreadLane == broken && s.bytesUnread == 1 && s.bytesRead == 2
+                && got.size() == 2 && got.get(1).contains("lane bytes unread"), "a lane whose bytes don't read: no frame, the lane kept for the line, one line");
+        f.laneFrame(bad.getItemGroup(), 3, s, at);
+        is(s.bytesUnread == 2 && got.size() == 2, "second message with a lane that doesn't read: counted, no line");
+        // the decoded lanes (item type 13, as the official mod's tests build them) are read as before
+        com.tcc.iap2.Iap2NotiMsg dec = new com.tcc.iap2.Iap2NotiMsg();
+        com.tcc.iap2.Iap2NotiMsg.Iap2ObjGroup lane = dec.new Iap2ObjGroup();
+        lane.add(1, 5, new int[] { 2 }).add(2, 8, new int[] { -90 }).add(3, 8, new int[] { -90 });
+        dec.getItemGroup().add(1, 5, new int[] { 4 }).add(2, 13, new com.tcc.iap2.Iap2NotiMsg.Iap2ObjGroup[] { lane });
+        LaneSession s2 = new LaneSession(10, got::add);
+        byte[] fd = f.laneFrame(dec.getItemGroup(), 2, s2, at);
+        is(fd != null && fd[1] == 1 && at[0] == 4 && eq(laneOf(fd, 0), 2, 7, 0, 0) && s2.bytesRead == 0 && s2.bytesUnread == 0,
+                "decoded lanes (type 13): as before, blue left, index 4, not counted as bytes");
+
+        // itemsLine (the kor_tbt_log line of the first such message): every item's head, bytes in hex up to
+        // LINE_ITEM_BYTES each, item 3 (the description) by size only
+        com.tcc.iap2.Iap2NotiMsg one = new com.tcc.iap2.Iap2NotiMsg();
+        one.getItemGroup().add(1, LaneBytes.ITEM_TYPE, bytes("0005")).add(2, LaneBytes.ITEM_TYPE, bytes(naverLeft))
+                .add(3, LaneBytes.ITEM_TYPE, bytes("414243"));
+        is(" items=3 1/11/2=0005 2/11/17=000600000000000500010000060002ffa6 3/11/3".equals(CpTurnsFit.itemsLine(one.getItemGroup(), 3)),
+                "itemsLine: index and lane in hex, the description by size");
+        com.tcc.iap2.Iap2NotiMsg big = new com.tcc.iap2.Iap2NotiMsg();
+        big.getItemGroup().add(1, LaneBytes.ITEM_TYPE, new byte[200]).add(2, LaneBytes.ITEM_TYPE, null)
+                .add(2, LaneBytes.ITEM_TYPE, bytes(naverLeft));
+        String line = CpTurnsFit.itemsLine(big.getItemGroup(), 3);
+        is(line.equals(" items=3 1/11/200=" + new String(new char[2 * CpTurnsFit.LINE_ITEM_BYTES]).replace('\0', '0') + ".. 2/11/- 2/11/17=000600000000000500010000060002ffa6"),
+                "itemsLine: each item cut at LINE_ITEM_BYTES, an item without bytes as -, the next item still whole");
     }
 }
