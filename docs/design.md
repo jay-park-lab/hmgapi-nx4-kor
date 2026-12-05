@@ -649,7 +649,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   - `logs/service/dongle.log`에 "…드라이버를 /system/wifi/bcmdhd.ko에 걺(부팅 뒤 N초)"가 동글이 보인 뒤(약 12초) 남는지, `nx4-kor-dongle.txt`가 그 부팅 id인지
   - `system_server`가 그 파일을 보는지: dmesg에 우리 드라이버의 줄(`rtl88x2bu`·`rtl8851bu`·`nx4-hal`)과 `wlan0`이 생기고, `bcmdhd: unknown parameter 'clm_path' ignored` 말고 `Unknown symbol`이 없는지
   - HAL이 우리 `.ko`를 받는지(`mac_address_read`가 없어도), HMG-API `wifi.log`에 `projection AP: up in mode 2`가 남는지, 5GHz 149번 채널인지
-  - 순정이 포트 전원을 껐다 켠 뒤(꽂은 채 부팅 약 40초): `dongle.log`의 "동글이 다시 붙음(… 장치 번호 a → b)"과 그 뒤 줄. AP가 스스로 다시 서면 "AP 떠 있음", 아니면 "AP를 껐다 켬"과 그 결과(지기가 아직 띄우지 못했어도 껐다 켬, #107). 폰의 무선 카플레이가 다시 붙는지와 걸린 시간
+  - 순정이 포트 전원을 껐다 켠 뒤(꽂은 채 부팅 약 40초): `dongle.log`의 "동글이 다시 붙음(… 장치 번호 a → b)"과 그 뒤 줄. b가 빈 값이 아닌지, 그 사이 "동글이 빠짐: 끝냄"이 없는지([#149](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/149)). AP가 스스로 다시 서면 "AP 떠 있음", 아니면 "AP를 껐다 켬"과 그 결과(지기가 아직 띄우지 못했어도 껐다 켬, #107). 폰의 무선 카플레이가 다시 붙는지와 걸린 시간
     - 그 사이의 갈래 줄: "우리 드라이버가 아직 올라오지 않음: wlan0을 기다리지 않음"이면 "AP를 껐다 켬"이 기다림 없이 곧바로 이어지고 AP가 선 때(부팅 뒤 초)가 12-03 기록(약 68초)보다 약 20초 앞서는지. "우리 드라이버가 올라 있음: wlan0을 기다림"이면 그 뒤 `wlan0`이 생겼는지(생겼다면 기다림이 쓸모 있는 경우, 안 생겼다면 "wlan0이 생기지 않음"과 껐다 켬)
   - 동글을 꽂은 채 시동을 켰을 때 [동글 켜기] 없이 무선 카플레이가 붙는지(#107 증상 1). 새 부팅인지 QuickBoot에서 깨어난 것인지(`dongle/kernel.txt`의 `boot_id`, `dongle.log`에 그 부팅의 줄이 있는지, HMG-API `wifi.log`의 `back from a suspend`)
   - 부팅 뒤 동글을 뺐다 다시 꽂았을 때 버튼 없이 다시 붙는지(#107 증상 2): `dongle.log`의 "동글 …가 새로 붙음(…): 켬", "[다시 붙음] 켜기 시작"과 그 뒤 줄. 유선 카플레이로 폰을 꽂았다 뺀 뒤 동글을 다시 꽂아도 같은지

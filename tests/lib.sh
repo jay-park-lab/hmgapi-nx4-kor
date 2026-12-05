@@ -381,12 +381,13 @@ streset() {
 noap() { : > $T/ps.out; rm -rf $T/sysnet/wlan0; }
 # usbdev <폴더> <이름> <vendor> <product> [devnum]: 가짜 /sys/bus/usb/devices의 장치 하나. 옆 숨은 폴더(.new-<이름>, 서비스의
 # $USBDEV/* 글롭에 걸리지 않음)에 다 만든 뒤 mv로 한 번에 놓는다(sysfs처럼 장치와 그 파일이 함께 보임). 서비스가 도는 중에 뒤에서
-# 꽂을 때 반쯤 만든 장치(devnum 없음)를 읽지 않게(규칙 7). 이미 있으면 바꿔 놓는다. devnum 없이 부르면 번호 없는 장치를 놓는다
+# 꽂을 때 반쯤 만든 장치(devnum 없음)를 읽지 않게(규칙 7). 이미 있으면 옛 것도 한 번에 뺀 뒤(usbgone) 바꿔 놓는다(PR #147 리뷰 14:
+# rm -rf는 반쯤 지운 장치를 남김). devnum 없이 부르면 번호 없는 장치를 놓는다
 # (빠지는 순간의 장치를 일부러 만들 때, dgnonum)
 usbdev() {
   rm -rf $1/.new-$2; mkdir -p $1/.new-$2; echo $3 > $1/.new-$2/idVendor; echo $4 > $1/.new-$2/idProduct
   [ -z "$5" ] || echo $5 > $1/.new-$2/devnum
-  rm -rf $1/$2; mv $1/.new-$2 $1/$2
+  usbgone $1 $2; mv $1/.new-$2 $1/$2
 }
 # usbgone <폴더> <이름>: 그 장치를 한 번에 뺀다(mv로 숨긴 뒤 지움). rm -rf는 파일을 하나씩 지워 devnum만 없는 장치가 한동안
 # 남는다. 한 번에 빼도 서비스가 장치의 파일을 하나씩 읽는 사이에 빠지면 devnum만 못 읽는 일은 남는다(차의 sysfs도 같음). 그것은
