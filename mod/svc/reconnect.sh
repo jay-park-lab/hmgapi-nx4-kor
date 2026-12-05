@@ -15,7 +15,7 @@
 #        않음). dongle.sh의 결과가 ok가 아니면 그 code로 끝낸다(nodongle·gone·other·noproj·noap·fail·busy). dongle.sh가 칩을 보면
 #        (chip) 아래 블루투스·AP 껐다 켜기로 간다. 차의 Wi-Fi 클라이언트(wpa_supplicant, 주차 중 집 Wi-Fi)가 돌면 동글이 이미
 #        라디오를 쥐고 있어 동글 켜기는 할 일이 없으므로 하지 않는다: 아래 도구가 client로 답한다(PR #145 리뷰 14. 동글 켜기로 가면
-#        ApTool이 클라이언트를 두어 AP를 1분쯤 기다린 뒤 noap로 끝나고 지기의 ap.boot를 지움).
+#        ApTool이 클라이언트를 두어 AP를 30초(NX4_DONGLE_AP) 기다린 뒤 noap로 끝나고 지기의 ap.boot를 지움).
 #      - 블루투스·AP 껐다 켜기: 그 밖이면, 공식 무선 모드가 프로젝션 AP를 요청하지 않았을 때(lib.sh proj_asked) 하지 않고(noproj),
 #        요청했으면 hooks.jar의 ReconnectTool(Android의 블루투스·Wi-Fi 서비스로): 블루투스 끄기(설정은 켠 채), 프로젝션 AP 끄기,
 #        둘 다 꺼지길 기다림(10초까지), AP 켜기(15초까지), 블루투스 켜기(10초까지). 블루투스는 AP가 어떻든 다시 켠다. 처음부터 꺼져
