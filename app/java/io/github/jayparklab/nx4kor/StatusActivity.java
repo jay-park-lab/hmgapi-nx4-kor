@@ -596,15 +596,15 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     }
 
     /**
-     * 버튼을 누르면 진단 화면이 새로 모으지 않고 이번 부팅의 요청을 이어 보이는가(DiagActivity.onCreate와 같은 판단): 결과를 본
-     * 요청이 아니고, 끝난 결과가 있거나(지도로 나간 사이 끝난 것) 아직 도는 중(diagTick과 같은 기다릴 시간 안)이면 true
+     * 버튼을 누르면 진단 화면이 새로 모으지 않고 요청을 이어 보이는가. DiagActivity.onCreate와 같은 함수(Report.diagResumeId)로
+     * 정한다: 결과를 본 요청이 아니고, 끝난 결과가 있거나(지도로 나간 사이 끝남, 그대로 시동을 끈 지난 부팅 것 포함) 이번 부팅에 아직
+     * 도는 중이면 true(PR #151 리뷰 1)
      */
     boolean diagResumes() {
-        long[] q = DiagActivity.request(getFilesDir(), boot);
-        if (q == null || q[0] == DiagActivity.shownId(this)) return false;
-        Report d = Report.diagParse(read(DiagActivity.RESULT), q[0]);
-        return d.diagFinal() || Report.diagPending(boot, boot, q[1], android.os.SystemClock.elapsedRealtime(),
-            d.empty() ? DiagActivity.START_TIMEOUT : DiagActivity.COLLECT_TIMEOUT);
+        String req = read(new File(getFilesDir(), DiagActivity.REQ_NAME).getPath());
+        return Report.diagResumeId(req, boot == null ? "unknown" : boot, DiagActivity.shownId(this),
+            read(DiagActivity.RESULT), android.os.SystemClock.elapsedRealtime(),
+            DiagActivity.START_TIMEOUT, DiagActivity.COLLECT_TIMEOUT) > 0;
     }
 
     /** [무선 다시 붙이기]: 결과를 기다리는 동안 버튼을 막는다(무선 연결용 Wi-Fi를 껐다 켜거나 동글을 켬) */

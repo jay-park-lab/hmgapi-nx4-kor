@@ -16,6 +16,31 @@ final class Report {
         return requestBoot.equals(currentBoot) && start >= 0 && now >= start && now - start < timeout;
     }
 
+    /**
+     * 진단 화면이 새로 모으지 않고 이어 보일 요청 id, 없으면 0. 진단 화면(DiagActivity.onCreate)과 결과 화면의 확인 창 판단
+     * (StatusActivity.diagResumes)이 함께 쓴다(PR #151 리뷰 1: 두 곳이 따로 판단하면 지난 부팅의 끝난 결과에서 어긋남).
+     * 결과를 본 요청(shown)이 아닐 때만 이어 보인다. 끝난 결과가 있으면 어느 부팅의 요청이든 그 끝 화면을, 아니면 이번 부팅에
+     * 기다릴 시간(결과가 아직 없으면 startTimeout, 있으면 collectTimeout) 안의 요청을, 앞 판이 쓴 요청(id 한 줄)이면 아직 도는 것을 보인다.
+     * request는 diag.req("<id>\n<boot_id> <요청한 때>"), result는 결과 파일 그대로
+     */
+    static long diagResumeId(String request, String boot, long shown, String result, long now,
+                             long startTimeout, long collectTimeout) {
+        if (request == null) return 0;
+        String[] p = request.trim().split("\\s+");
+        long id, start = -1;
+        try {
+            id = Long.parseLong(p[0]);
+            if (p.length == 3) start = Long.parseLong(p[2]);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+        if (id <= 0 || id == shown) return 0;
+        Report d = diagParse(result, id);
+        if (d.diagFinal()) return id;
+        if (p.length == 3) return diagPending(p[1], boot, start, now, d.empty() ? startTimeout : collectTimeout) ? id : 0;
+        return p.length == 1 && d.diagRunning() ? id : 0;
+    }
+
     // --- USB 진단 기록 결과(/data/hmgapi/public/nx4-kor-diag.txt, mod/svc/diag.sh publish) ---
     // 첫 줄 "<요청 id> <running|done|partial|error> <글>"(done·partial의 글은 저장한 폴더). 2026-12-03부터 그 아래에 pct=, step=N/M,
     // took=<초>가 붙는다. 진단 화면을 설치 진행 화면처럼 그리고(DiagActivity), 결과 화면 버튼 위 안내 칸에 보인다(StatusActivity).

@@ -51,6 +51,21 @@ public class ReportTest {
         check("진단 시작·수집 시간 제한 경계", !Report.diagPending("boot1", "boot1", 250, 1000, 750));
         check("이전 부팅의 진단 요청은 이어 받지 않음", !Report.diagPending("old", "new", 250, 999, 750));
 
+        // 진단 화면이 이어 보일 요청(DiagActivity.onCreate와 결과 화면 확인 창이 함께 씀, PR #151 리뷰 1)
+        String dq = "77\nb1 1000\n";
+        check("이어 보임: 요청이 없으면 새로", Report.diagResumeId(null, "b1", 0, null, 2000, 15000, 600000) == 0);
+        check("이어 보임: 이번 부팅의 끝난 결과", Report.diagResumeId(dq, "b1", 0, "77 done NX4/diag/x\n", 2000, 15000, 600000) == 77);
+        check("이어 보임: 지난 부팅의 끝난 결과도(보지 않고 시동을 끈 경우)",
+            Report.diagResumeId(dq, "b2", 0, "77 partial NX4/diag/x\n", 2000, 15000, 600000) == 77);
+        check("이어 보임: 결과를 본 요청이면 새로",
+            Report.diagResumeId(dq, "b1", 77, "77 done NX4/diag/x\n", 2000, 15000, 600000) == 0);
+        check("이어 보임: 이번 부팅에 도는 중", Report.diagResumeId(dq, "b1", 0, "77 running 모으는 중\n", 9000, 15000, 600000) == 77);
+        check("이어 보임: 지난 부팅에 돌던 것은 새로", Report.diagResumeId(dq, "b2", 0, "77 running 모으는 중\n", 9000, 15000, 600000) == 0);
+        check("이어 보임: 결과 없이 시작 시간(15초)이 지나면 새로", Report.diagResumeId(dq, "b1", 0, null, 16000, 15000, 600000) == 0);
+        check("이어 보임: 다른 요청의 결과는 보지 않음", Report.diagResumeId(dq, "b1", 0, "66 done NX4/diag/x\n", 16000, 15000, 600000) == 0);
+        check("이어 보임: 앞 판의 요청(id 한 줄)이 도는 중", Report.diagResumeId("77\n", "b1", 0, "77 running 모으는 중\n", 9000, 15000, 600000) == 77);
+        check("이어 보임: 깨진 요청은 새로", Report.diagResumeId("x\nb1 1000\n", "b1", 0, "77 done NX4/diag/x\n", 2000, 15000, 600000) == 0);
+
         // --- USB 진단 기록 결과(mod/svc/diag.sh publish, 2026-12-03 진행 화면) ---
         Report dg = Report.diagParse("123 running 동글 준비 정보를 모으고 있습니다.\npct=25\nstep=3/8\ntook=7\n", 123);
         check("진단 결과: 첫 줄의 상태·글, 아래 줄의 %·단계·걸린 시간", dg.diagRunning() && !dg.diagFinal() && dg.progPct() == 25

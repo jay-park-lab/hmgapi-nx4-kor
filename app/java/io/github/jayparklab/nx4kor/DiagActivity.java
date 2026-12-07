@@ -54,24 +54,21 @@ public class DiagActivity extends Activity implements Runnable, View.OnClickList
         String pending = StatusActivity.read(request.getPath());
         String boot = StatusActivity.read(StatusActivity.BOOT_ID);
         boot = boot == null ? "unknown" : boot.trim();
-        String[] parts = pending == null ? new String[0] : pending.trim().split("\\s+");
         long now = SystemClock.elapsedRealtime();
-        if (pending != null) {
-            try {
-                id = Long.parseLong(parts[0]);
-                if (parts.length == 3) started = Long.parseLong(parts[2]);
-            } catch (NumberFormatException ignored) { id = 0; }
-        }
-        String previous = result();
-        if (id > 0 && id != shownId(this)) {
-            if (previous.startsWith("done ") || previous.startsWith("error ") || previous.startsWith("partial ")) return;
-            if (parts.length == 3 && Report.diagPending(parts[1], boot, started, now,
-                    previous.isEmpty() ? START_TIMEOUT : COLLECT_TIMEOUT)) return;
-            // Preserve an in-flight request written by the previous app version.
-            if (parts.length == 1 && previous.startsWith("running ")) {
-                started = now;
-                if (StatusActivity.writeText(request, id + "\n" + boot + " " + started + "\n")) return;
+        String text = StatusActivity.read(RESULT);
+        // 결과 화면의 확인 창(StatusActivity.diagResumes)과 같은 판단
+        long resume = Report.diagResumeId(pending, boot, shownId(this), text, now, START_TIMEOUT, COLLECT_TIMEOUT);
+        if (resume > 0) {
+            id = resume;
+            String[] parts = pending.trim().split("\\s+");
+            if (parts.length == 3) {
+                started = Long.parseLong(parts[2]);
+                return;
             }
+            if (Report.diagParse(text, id).diagFinal()) return;
+            // Preserve an in-flight request written by the previous app version.
+            started = now;
+            if (StatusActivity.writeText(request, id + "\n" + boot + " " + started + "\n")) return;
         }
         id = (UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE) | 1L;
         started = now;
@@ -128,16 +125,6 @@ public class DiagActivity extends Activity implements Runnable, View.OnClickList
 
     static void markShown(Context c, long id) {
         c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong("shown", id).apply();
-    }
-
-    /** 이 요청의 결과 파일 첫 줄에서 id를 뗀 것("running …", "done …"). 다른 요청의 것이면 "" */
-    private String result() {
-        String text = StatusActivity.read(RESULT);
-        if (text == null) return "";
-        int nl = text.indexOf('\n');
-        String first = nl < 0 ? text : text.substring(0, nl);
-        String prefix = id + " ";
-        return first.startsWith(prefix) ? first.substring(prefix.length()).trim() : "";
     }
 
     /** 모으는 중(결과가 아직 없을 때 포함): 단계, 막대, %, 요청한 때부터 경과 시간 */
