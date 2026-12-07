@@ -209,18 +209,24 @@ sh tests/emu/watch.sh answer cmd; sleep 2
 
 [USB 진단 기록 모으기]를 누르면 설치 진행 화면과 같은 진행 화면(`DiagActivity`)이 열립니다(2026-12-03 사용자 결정, [`design.md`](design.md) "관리 앱"). 에뮬레이터에는 HMG-API가 없으므로, 그냥 누르면 진단 서비스를 띄우지 못해 바로 멈춤 화면이 나옵니다. 진행·끝·멈춤 화면은 `tests/emu/diag.sh`가 진단 서비스(`svc/diag.sh`) 대신 앱의 요청(`files/diag.req`)과 결과 파일(`/data/hmgapi/public/nx4-kor-diag.txt`)을 넣어 봅니다. 앱은 이번 부팅의 요청이 아직 돌면 새로 시작하지 않고 그 요청을 이어 보입니다.
 
+버튼을 누르면 먼저 확인 창(제목 "USB 진단 기록 모으기", "USB에 진단 기록을 모읍니다. 1분 30초쯤 걸리고, 끝날 때까지 USB를 빼면 안 됩니다.", [취소] (707, 476)·[모으기] (1212, 476))이 뜹니다(2026-12-07 사용자 결정). [취소]면 아무것도 하지 않고(`files/diag.req`가 생기지 않음), [모으기]면 진행 화면이 열립니다. 이번 부팅의 요청이 아직 돌거나, 보지 않은 결과가 있으면(지난 부팅의 것 포함) 확인 창 없이 바로 그 화면이 열립니다.
+
 ```sh
 sh tests/emu/shot.sh ready
 sh tests/emu/diag.sh off
-$ADB shell input tap 1600 575; sleep 2; shot diag-nohmgapi   # [USB 진단 기록 모으기]: 서비스를 띄우지 못함
+$ADB shell input tap 1600 575; sleep 1; shot diag-confirm    # 확인 창
+$ADB shell input tap 707 476; sleep 1; shot diag-cancel      # [취소]: 결과 화면 그대로, diag.req 없음
+$ADB shell input tap 1600 575; sleep 1
+$ADB shell input tap 1212 476; sleep 2; shot diag-nohmgapi   # [모으기]: 서비스를 띄우지 못함
 $ADB shell input tap 960 670                                 # [닫기]: 결과 화면에 진단 띠가 없어야 함
 sh tests/emu/diag.sh start
-$ADB shell input tap 1600 575; sleep 2; shot diag-start      # 이어 보임: 단계 1/8, 0%
+$ADB shell input tap 1600 575; sleep 2; shot diag-start      # 확인 창 없이 이어 보임: 단계 1/8, 0%
 sh tests/emu/diag.sh step 4 35 "순정 iAP2 파일과 로그를 모으고 있습니다."; sleep 2; shot diag-run
 $ADB shell input tap 960 670                                 # [닫기]: 결과 화면의 진단 띠
 sh tests/emu/diag.sh step 8 85; sleep 2; shot diag-band-run
 sh tests/emu/diag.sh done 42; sleep 2; shot diag-band-done
-$ADB shell input tap 1600 575; sleep 2; shot diag-band-seen  # 띠로 결과를 본 요청: 지난 끝 화면이 아니라 새로 모음(여기서는 서비스를 띄우지 못함)
+$ADB shell input tap 1600 575; sleep 1                      # 띠로 결과를 본 요청: 확인 창
+$ADB shell input tap 1212 476; sleep 2; shot diag-band-seen  # [모으기]: 지난 끝 화면이 아니라 새로 모음(여기서는 서비스를 띄우지 못함)
 $ADB shell input tap 960 670
 sh tests/emu/diag.sh start
 $ADB shell input tap 1600 575; sleep 2
@@ -231,7 +237,7 @@ $ADB shell input tap 1600 575; sleep 2
 $ADB shell input keyevent 3                                  # 진단 화면에서 홈으로 나감
 sh tests/emu/diag.sh done 42; sleep 2                        # 가려진 동안 끝남: 본 요청으로 남지 않음(shared_prefs/DiagActivity.xml의 shown 그대로)
 $ADB shell am start -n io.github.jayparklab.nx4kor/.StatusActivity; sleep 2; shot diag-reopen   # 다시 엶: 띠 없음
-$ADB shell input tap 1600 575; sleep 2; shot diag-hidden-end  # 보지 않은 결과라 그 끝 화면(PR #134 리뷰 6)
+$ADB shell input tap 1600 575; sleep 2; shot diag-hidden-end  # 보지 않은 결과라 확인 창 없이 그 끝 화면(PR #134 리뷰 6)
 ```
 
 `partial`·`error`는 끝 화면을 본 요청에 다시 넣지 않고 `start`로 새 요청을 만든 뒤 넣고 [USB 진단 기록 모으기]를 누릅니다(앱은 끝 화면이나 결과 화면의 띠로 결과를 본 요청이면 새로 시작함, PR #134 리뷰 2). `shot`은 위 "[지금 재부팅]"의 것과 같습니다. 버튼 자리는 `ready` 화면(1920x720) 기준입니다: [USB 진단 기록 모으기] (1600, 575), 진단 화면 [닫기] (960, 670).
@@ -239,7 +245,7 @@ $ADB shell input tap 1600 575; sleep 2; shot diag-hidden-end  # 보지 않은 �
 | 넣는 것 | 볼 것 |
 |---|---|
 | 없음(HMG-API 없음) | 제목 "USB 진단 기록", 단계 "진단 기록을 모으지 못했습니다.", 빨간 띠 "진단 서비스를 시작하지 못했습니다. HMG-API 상태를 확인한 뒤 다시 눌러 주세요.", 빈 막대, % 칸 비어 있음, 회색 안내 없음, [닫기]. 닫으면 결과 화면에 진단 띠가 없음(앱이 요청을 거둠) |
-| `start` | 제목 "USB 진단 기록 모으는 중", "단계 1/8 · USB를 확인하고 있습니다.", 막대 0%, 시안 "0%"와 회색 "경과 N초", 회색 안내 "끝날 때까지 USB를 빼지 마세요. 보통 1분 안에 끝나고, 화면을 닫아도 계속 모읍니다.", 맨 아래 [닫기] |
+| `start` | 제목 "USB 진단 기록 모으는 중", "단계 1/8 · USB를 확인하고 있습니다.", 막대 0%, 시안 "0%"와 회색 "경과 N초", 회색 안내 "끝날 때까지 USB를 빼지 마세요. 보통 1분 30초쯤 걸리고, 화면을 닫아도 계속 모읍니다.", 맨 아래 [닫기] |
 | `step 4 35 …` | "단계 4/8 · 순정 iAP2 파일과 로그를 모으고 있습니다.", 막대·글자 35%, 경과 시간이 1초마다 늚 |
 | `done 42` | 제목 "USB 진단 기록", "진단 기록을 모두 모았습니다.", 막대 100%, "걸린 시간 42초", 시안 표시 줄 "USB에 저장했습니다. 이제 USB를 빼도 됩니다."와 회색 "저장한 폴더: NX4/diag/20261203-120000", 회색 안내 없음 |
 | `partial` | "모으지 못한 기록이 있습니다.", 막대 100%, 노란 띠 "일부 기록만 USB에 저장했습니다. 이제 USB를 빼도 됩니다.", 저장한 폴더와 `collection-errors.txt` 안내 |
