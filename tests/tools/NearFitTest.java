@@ -282,7 +282,19 @@ public class NearFitTest {
         CpTurnsFit.Update ud40 = new CpTurnsFit.Update(0, null);
         int[] a40 = nearAt(g, ud40, start, 40), a20 = nearAt(g, ud40, start, 20), a0 = nearAt(g, ud40, start, 0);
         is(a40[3] == 90 && a20[3] == 50 && a0[3] == 10 && a0[4] == 40, "farBig, start 40, 20, 0 m: bar 90, 50, 10 (D 40 kept)");
+        // PR #153 리뷰 4: 같은 번호에서 종류만 11 → 18로 바뀐 0도 같은 출발이다(#108과 같은 회전 번호 기준). 막대가 다시 차지 않음
+        CpTurnsFit.Update uk18 = new CpTurnsFit.Update(0, null);
+        uk18.list = new int[] { 0 };
+        nearAt(g, uk18, start, 3);
+        int[] k18 = nearAt(g, uk18, startU, 0);
+        is(eq(k18, 13, 1, 0, 10, CpTurnsFit.D_MIN) && "in-d".equals(g.nearWhy),
+                "farBig, start (11) at 3 m, then the same number as 18 at 0: still bar 10, D 30 (in-d), not no-dist (PR #153 review 4)");
         g.farBig = false;
+        CpTurnsFit.Update ukOff = new CpTurnsFit.Update(0, null);
+        ukOff.list = new int[] { 0 };
+        nearAt(g, ukOff, start, 3);
+        is(eq(nearAt(g, ukOff, startU, 0), 13, 1, 0, 10, CpTurnsFit.D_MIN),
+                "farBig off, start (11) at 3 m, then the same number as 18 at 0: the picture with bar 10, not the icon card");
         CpTurnsFit.Update udOff = new CpTurnsFit.Update(0, null);
         nearAt(g, udOff, start, 3);
         int[] off0 = nearAt(g, udOff, start, 0);

@@ -1065,15 +1065,16 @@ final class CpTurnsFit implements CpTbt {
         String turn = id + " " + (u.list == null || u.list.length == 0 ? -1 : u.list[0]);
         String key = turn + " " + x.type;
         boolean newKey = !key.equals(u.nearKey);
-        // NX4 KOR (#150, PR #153 review 1, 3): a start's (11, 18) distance 0 before any distance was taken for it (a new key) is
-        // "no distance yet", as turn() takes a start's shown 0. Taken as 0 m it was D 30 with the bar at 10, then held once
-        // (jump-hold) when the real distance came. A start already drawn with a distance (the same key) takes 0 as 0 m, so a bar
-        // counting down to the start point doesn't refill at 0 (review 3). Nothing changed yet: the state stays as it was
-        if (remain == 0 && newKey && (x.type == 11 || x.type == 18)) return farBig ? farPicture(x, icon) : null;
         // NX4 KOR (#108, 2026-11-28): the turn number changed (not only the kind). A kind change on the same turn (a highway exit
         // 23 that becomes keep-right 14 around 600 m) is the same turn: its first distance, D and hysteresis go on, so the gauge
         // doesn't refill. Before, the kind was in the key and a kind change started the turn over at that distance
         boolean turnChanged = u.nearKey == null || !u.nearKey.startsWith(turn + " ");
+        // NX4 KOR (#150, PR #153 review 1, 3, 4): a start's (11, 18) distance 0 before any distance was taken for this turn number
+        // is "no distance yet", as turn() takes a start's shown 0. Taken as 0 m it was D 30 with the bar at 10, then held once
+        // (jump-hold) when the real distance came. A start already drawn with a distance on this turn number takes 0 as 0 m, so
+        // a bar counting down to the start point doesn't refill at 0 (review 3), also when only the kind changes 11 <-> 18
+        // (review 4, the same turn as #108). Nothing changed yet: the state stays as it was
+        if (remain == 0 && turnChanged && (x.type == 11 || x.type == 18)) return farBig ? farPicture(x, icon) : null;
         // 2.4.4 후보 재설계: 앞 판단이 "뛴 거리 붙잡기"였는지. 붙잡기는 한 번뿐이라 여기서 바로 푼다(영원히 멈추지 않음)
         boolean jumpPending = u.nearJump >= 0;
         u.nearJump = -1;
