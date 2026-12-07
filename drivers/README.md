@@ -1,6 +1,6 @@
 # USB Wi-Fi 동글 드라이버
 
-투싼 NX4 한국 내비(tcc803x, 커널 `3.18.24-tcc`)에서 쓸 USB Wi-Fi 동글 드라이버를 만드는 곳입니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48) 2·3단계). 2.2.0부터 릴리스 워크플로가 이 커밋에서 빌드해 모드에 싣고(`scripts/build.sh` `NX4_DRIVERS`), 부팅 서비스 `svc/dongle.sh`가 꽂힌 동글에 맞는 것을 순정 자리에 겁니다(아래 "두 드라이버와 자리 하나", `docs/design.md`). 차에서는 아직 확인하지 않았습니다.
+투싼 NX4 한국 내비(tcc803x, 커널 `3.18.24-tcc`)에서 쓸 USB Wi-Fi 동글 드라이버를 만드는 곳입니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48) 2·3단계). 2.2.0부터 릴리스 워크플로가 이 커밋에서 빌드해 모드에 싣고(`scripts/build.sh` `NX4_DRIVERS`), 부팅 서비스 `svc/dongle.sh`가 꽂힌 동글에 맞는 것을 순정 자리에 겁니다(아래 "두 드라이버와 자리 하나", `docs/design.md`). 차에서는 RTL8831BU 동글로 무선 카플레이가 동작했습니다(2026-11-30 2.2.0-beta.4부터, 12-07 2.2.0-beta.7에서는 동글을 뺐다 꽂아도 AP와 카플레이가 돌아옴). RTL88x2BU 동글은 차에서 아직 확인하지 않았습니다.
 
 - 드라이버는 둘입니다. 같은 커널 트리(아래 "커널 준비")와 같은 툴체인으로 빌드합니다.
   - **RTL88x2BU**(ipTIME A3000MINI `0bda:b812`, TP-Link Archer T3U `2357:012d` 등): [cilynx/rtl88x2bu](https://github.com/cilynx/rtl88x2bu), 패치 `rtl88x2bu/`
@@ -40,7 +40,7 @@ kernel.org linux-3.18.24 (빌드 뼈대)
 
 ### RTL88x2BU(`rtl88x2bu/0001-nx4-protect.diff`)
 
-동글을 쓰다 뽑거나 동글이 망가졌을 때 내비 커널이 멈추지 않게 하는 패치입니다. 이 저장소가 드라이버 원본(`fc158d1f`)을 읽고 새로 썼습니다. **차에서 아직 확인하지 않았습니다**(#48 차 확인: 꽂은 채 뽑기, Wi-Fi 끄고 켜기, 수신이 멈춘 뒤 Wi-Fi 끄고 켜기, 오래 쓰기). 기록은 dmesg의 `nx4-protect:` 줄입니다(드라이버의 `RTW_PRINT`는 디버그 빌드에서만 찍혀 `printk`를 씁니다).
+동글을 쓰다 뽑거나 동글이 망가졌을 때 내비 커널이 멈추지 않게 하는 패치입니다. 이 저장소가 드라이버 원본(`fc158d1f`)을 읽고 새로 썼습니다. 차에서는 2.2.0-beta.7(2026-12-07)에서 RTL8831BU 동글을 뺐다 꽂아도 AP와 카플레이가 돌아왔습니다. Wi-Fi 끄고 켜기, 수신이 멈춘 뒤 Wi-Fi 끄고 켜기, 오래 쓰기와 RTL88x2BU 동글은 **차에서 아직 확인하지 않았습니다**(아래 "차에서 확인할 것"). 기록은 dmesg의 `nx4-protect:` 줄입니다(드라이버의 `RTW_PRINT`는 디버그 빌드에서만 찍혀 `printk`를 씁니다).
 
 | 곳 | 원본의 문제 | 패치 |
 |---|---|---|
@@ -260,7 +260,7 @@ docker context use colima
 
 ## 차에서 확인할 것
 
-[#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48) 체크리스트에 있습니다. 이 빌드에 걸린 것:
+[#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)(2026-12-07 닫음) 체크리스트에서 왔습니다. 결과는 그 항목을 맡은 열린 이슈에 적고, 없으면 `차 확인` 라벨로 새 이슈를 엽니다. 차에서 난 문제는 `bug` 라벨로 새 이슈를 엽니다([`docs/design.md`](../docs/design.md) "차에서 확인할 것"). 이 빌드에 걸린 것:
 - 우리 차 커널 설정이 빌드의 설정과 같은지(`sh drivers/config-sum.sh dongle/config.txt`)
 - 빌드한 `.ko`의 vermagic이 순정 모듈의 것과 같은지(`dongle/ko-vermagic.txt`)
 - HAL이 올릴 때 dmesg에 `Unknown symbol`이 없는지(두 드라이버, 빌드의 커널 심볼 확인이 못 잡는 설정 차이)

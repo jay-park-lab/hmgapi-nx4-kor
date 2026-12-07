@@ -11,7 +11,7 @@
 
 | 일 | 맡는 곳 | 2.0.x에서 |
 |---|---|---|
-| 무선 카플레이·AA 훅, 계기판·HUD 길안내 | 공식 무선 모드. 카플레이 계기판·HUD 길안내는 이 저장소의 모드가 한국 차에 맞춰 덮어씁니다(아래 "[한국 카플레이 길안내](#한국-카플레이-길안내-hooks-67)", [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)). 그 밖의 한국 맞춤(`aa_name_hold`, `star_popup_skip` 등)도 이 저장소의 모드에 넣습니다([#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)). 다른 프로젝트에 기여하는 길은 쓰지 않습니다(2026-11-25 사용자 결정) | 한국 포크 2.4.5를 이 모드에 합쳐 씀(2.1.0에서 뺌, 아래 "2.1.0 모드 구성") |
+| 무선 카플레이·AA 훅, 계기판·HUD 길안내 | 공식 무선 모드. 카플레이 계기판·HUD 길안내는 이 저장소의 모드가 한국 차에 맞춰 덮어씁니다(아래 "[한국 카플레이 길안내](#한국-카플레이-길안내-hooks-67)", [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)). 그 밖의 한국 맞춤도 넣는다면 이 저장소의 모드에 넣습니다. 2.0.x 한국 포크의 `aa_ready_resend`·`aa_name_hold`·`star_popup_skip`은 넣지 않기로 했습니다([#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64), 2026-11-30). 다른 프로젝트에 기여하는 길은 쓰지 않습니다(2026-11-25 사용자 결정) | 한국 포크 2.4.5를 이 모드에 합쳐 씀(2.1.0에서 뺌, 아래 "2.1.0 모드 구성") |
 | 프로젝션 AP, 순정 핫스팟 기능 | HMG-API(`"wifi": {"projection": true}`) | `svc/hotspot.sh`가 순정 `hostapd`·`dnsmasq`로 직접 띄움 |
 | HMG-API 설치·업데이트, 공식 모드 설치, NX4 map, 되돌리기(옛 NX4 KOR 2.0.x 정리 포함, 2.0.x는 `conflicts: ["wireless-carplay-aa"]`라 공식 모드와 함께 설 수 없음) | 이 저장소의 USB 설치기 | 설치기와 `setup_hmgapi` |
 | 설치 진행·판정 화면 | 이 저장소의 관리 앱(지금 UI 유지, 지우기 버튼은 두지 않음 [#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)). 판정은 새 구조에 맞춤 | 같은 앱 |
@@ -26,7 +26,7 @@
 
 `nx4-kor`는 관리 앱과 그 앱이 부르는 서비스, 한국 카플레이 길안내 훅(아래 "[한국 카플레이 길안내](#한국-카플레이-길안내-hooks-67)", [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67))을 담은 HMG-API 모드입니다(2.1.0 할 일 #45 "지금 `nx4-kor` 모드에서 빼기"로 줄인 뒤 #67에서 길안내 훅을 더함). 무선 카플레이·안드로이드 오토는 HMG-API와 공식 무선 모드가 맡습니다. 이 모드의 훅은 DiPO(카플레이 앱) 안과, 곧 회전 게이지 막대 칸을 바꾸려고 순정 내비(`com.mnsoft.navi`) 안의 단속 정보 프레임 두 메서드에만 겁니다([#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96), 아래 "곧 회전 게이지"). 그 밖에 순정 HSCAN 서비스를 쓰는 앱 프로세스마다 그 서비스의 뒷좌석 벨트 버클·SBR 매트 조회에 읽기만 하는 훅을 겁니다([#126](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/126), 아래 "[뒷좌석 벨트 조회 기록](#뒷좌석-벨트-조회-기록-hooks-126)"). 순정 iAP2 서버(`com.tcc.iap2server`) 안에서는 공식 모드의 카플레이 채널 넘기기가 예외로 끝나면 같은 연결 호출을 다시 부릅니다([#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131), 아래 "[카플레이 채널 넘기기 다시 부르기](#카플레이-채널-넘기기-다시-부르기-hooks-131)"). 같은 프로세스에서 순정 iAP2 라이브러리(`libiap2session.so`)를 메모리에서만 여섯 곳 바꿔 카플레이 차선 안내가 계기판까지 오게 합니다([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90), 아래 "[카플레이 차선](#카플레이-차선-hooks-90)"). DiPO 안에서는 카플레이 그림이 멈출 때(디코더 실패·화면 시간 초과) 폰에 키 프레임을 요청합니다([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122), 아래 "[카플레이 그림 멈춤 복구](#카플레이-그림-멈춤-복구-hooks-122)"). 시스템 파일(라이브러리 파일 포함)·Wi-Fi 설정은 바꾸지 않습니다.
 
-> 2.1.0 구성은 2026-11-25 차(NX4HEV 260902, 2.1.0-beta.3)에서 무선을 빼고 확인했습니다: USB 설치, map 확인, 적용, 관리 앱과 [지금 재부팅], 재부팅 뒤 훅 켜짐([#23 기록](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23#issuecomment-7157758896)). 이 차는 Wi-Fi 부품이 없어 무선은 동글로 확인합니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). PC 테스트의 HMG-API 엔진은 2.1.1부터 1.1.0-rc.10입니다.
+> 2.1.0 구성은 2026-11-25 차(NX4HEV 260902, 2.1.0-beta.3)에서 무선을 빼고 확인했습니다: USB 설치, map 확인, 적용, 관리 앱과 [지금 재부팅], 재부팅 뒤 훅 켜짐([#23 기록](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23#issuecomment-7157758896)). 이 차는 Wi-Fi 부품이 없어 무선은 동글로 확인했습니다(2026-11-30 2.2.0-beta.4부터 RTL8831BU로 무선 카플레이 동작, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). PC 테스트의 HMG-API 엔진은 2.1.1부터 1.1.0-rc.10입니다.
 
 | `mod.json` 항목 | 하는 일 |
 |---|---|
@@ -373,7 +373,7 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
   | 19 | `nowifipart` | **이번 부팅에 칩이 없음**(`nochip`): `nochip` 서비스의 기록이 이번 부팅 것이거나 지금 커널 기록으로 그렇게 보이고(위 "Wi-Fi 칩이 없는 차"), 순정 핫스팟 기능이 켜짐. 그 부팅에는 칩이 올라오지 않으므로 부팅 뒤 5분(`apwait`)을 기다리지 않습니다(2.1.2-beta.4). 동글을 쓰는 차는 18에서 끝나므로, 여기는 동글을 건 적이 없는 차입니다 |
   | 20 | `apoff` | 이번 부팅에 떴다가 지금 꺼짐(`wifi/ap.boot`). `nochip` 서비스가 쓴 `ap.boot`(`nochip_mark`)는 뜬 것이 아니므로 빼고 봅니다 |
   | 21 | `apwait` | 부팅 뒤 5분 전이고 AP가 아직 없음(`wifi/ap.fail`이 있어도). HMG-API 지기는 첫 시도가 실패하면 바로 `ap.fail`을 쓰고 다시 시도하며, 칩이 SDIO에 늦게 올라오는 첫 부팅도 있어 이 사이에는 "부품 없음"·"못 켬"으로 굳히지 않습니다. 문구는 켜는 것이 HMG-API임을 밝힙니다 |
-  | 22 | `nowifipart` | **Wi-Fi 부품이 없는 차**(19를 못 본 경우: 커널 줄이 밀려남 등): 부팅 뒤 5분이 지났고, 순정 핫스팟 기능(칩 전원)은 켜졌는데 칩이 SDIO에 한 번도 안 보였고(HMG-API `public/wifi-chip`도 없음), `wlan0`이 없고, HMG-API가 이번 부팅에 AP를 띄우지 못함(`wifi/ap.fail`만). 2026-11-23 NX4HEV 260902가 이랬습니다. 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로라 "안 됨"으로 끝내지 않고(노랑), 무선은 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48))을 기다립니다 |
+  | 22 | `nowifipart` | **Wi-Fi 부품이 없는 차**(19를 못 본 경우: 커널 줄이 밀려남 등): 부팅 뒤 5분이 지났고, 순정 핫스팟 기능(칩 전원)은 켜졌는데 칩이 SDIO에 한 번도 안 보였고(HMG-API `public/wifi-chip`도 없음), `wlan0`이 없고, HMG-API가 이번 부팅에 AP를 띄우지 못함(`wifi/ap.fail`만). 2026-11-23 NX4HEV 260902가 이랬습니다. 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로라 "안 됨"으로 끝내지 않고(노랑), 무선은 USB Wi-Fi 동글로 씁니다(2.2.0, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)) |
   | 23 | `apfail` | 부팅 뒤 5분이 지나도 AP를 띄우지 못함(`wifi/ap.fail`, 또는 기록 없음). USB 동글처럼 `wlan0`이 있는 차도 여기로 옵니다 |
 
   - 부팅 보호의 근거는 HMG-API rc.6 이후 `core/zygote/zygote.c`입니다([#18](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/18)). 2.1.0은 HMG-API 1.1.0-rc.8 이상만 받으므로 rc.4의 규칙(`starts` 3에서 끔)은 두지 않습니다.
@@ -615,6 +615,8 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
 
 ## 차에서 확인할 것
 
+확인한 결과는 그 항목을 맡은 열린 이슈에 적고, 없으면 `차 확인` 라벨로 새 이슈를 엽니다. 차에서 난 문제는 `bug` 라벨로 새 이슈를 엽니다(이 절 끝).
+
 - **HMG-API가 NX4에서 map을 만들고(`map-car --write`) 확인(`verify-map`)을 통과하는지.** 실패하면 무선 기능을 적용하지 않습니다(`/data/local/tmp/nx4-kor/map-car.txt`, `verify-map.txt`). 2026-11-23 만들기, 11-25 확인 393/393으로 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **공식 무선 모드(2.2.0)의 훅 41개 지점이 NX4 map으로 켜지는지.** 하나라도 없으면 HMG-API가 그 모드의 훅을 끕니다(HMG-API 로그 `mods: wireless-carplay-aa not loaded: …`, 관리 앱 판정 `wmhooksoff`). 켜지면 `mods: loaded wireless-carplay-aa …`가 남고 관리 앱 상태표의 "공식 무선 모드"가 "…, 켜짐"입니다. 2026-11-25 2.1.0-beta.3에서 켜짐을 확인했습니다(`wm_hooks=on`, [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **공식 모드의 네이티브 레시피가 NX4 라이브러리에 맞는지**(`libCarPlayCore.so` 등). 맞지 않는 레시피는 아무것도 쓰지 않습니다. USB 진단 기록의 `system-lib-md5.txt`(순정 상태일 때)나 `hmgapi-status.txt`의 순정 md5로 레시피의 기대 md5와 견줍니다. 2026-11-25 진단 기록으로 견줘 5개 중 4개 라이브러리가 맞거나 고칠 것이 없었고, `libCarPlayAudio.so`만 판이 달라 무선 소리로 확인합니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)).
@@ -624,7 +626,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   - [모으기] 뒤 `NX4/diag/<시각>/`가 생기고 `system-lib-md5.txt`에 md5가 있는지(`info.txt`의 `md5_busybox`가 무엇인지).
   - `car-report.txt`가 HMG-API의 "usage:"가 아니라 보고서인지(`engine report`가 없는 HMG-API 판이면 빠짐).
   - 모으는 데 얼마나 걸리는지. Car Report는 map 만들기와 같은 분석이라 1~2분을 어림합니다.
-  - `dongle/`에 차 커널 설정(`config.gz`·`config.txt`)이 있는지, `config.txt`가 드라이버 빌드의 커널 설정과 같은지(`sh drivers/config-sum.sh config.txt`가 "같음"), `wifi-strings.txt`에 HAL이 올리는 모듈 이름·insmod 인자가 보이는지. `mount.txt`에서 `system_server`의 mount 이름공간이 HMG-API 데몬과 같은지(다르면 mountinfo의 `shared`·`master`로 bind mount가 전해지는지), init과 이름공간이 다른 프로세스가 있는지, SELinux 모드와 데몬·`system_server`의 도메인, `avc:` 줄, HMG-API 데몬이 순정 bcmdhd(약 9.7초)보다 늦게 뜨는지([#80](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/80)). DSP OTA 프로세스에서 `/proc/config.gz`·`/sys`를 읽을 수 있는지도 여기서 드러납니다. 결과는 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)에 적습니다.
+  - `dongle/`에 차 커널 설정(`config.gz`·`config.txt`)이 있는지, `config.txt`가 드라이버 빌드의 커널 설정과 같은지(`sh drivers/config-sum.sh config.txt`가 "같음"), `wifi-strings.txt`에 HAL이 올리는 모듈 이름·insmod 인자가 보이는지. `mount.txt`에서 `system_server`의 mount 이름공간이 HMG-API 데몬과 같은지(다르면 mountinfo의 `shared`·`master`로 bind mount가 전해지는지), init과 이름공간이 다른 프로세스가 있는지, SELinux 모드와 데몬·`system_server`의 도메인, `avc:` 줄, HMG-API 데몬이 순정 bcmdhd(약 9.7초)보다 늦게 뜨는지([#80](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/80)). DSP OTA 프로세스에서 `/proc/config.gz`·`/sys`를 읽을 수 있는지도 여기서 드러납니다.
   - `iap2/`에 순정 `libiap2session.so`와 `Iap2ServerApp.odex`(또는 apk)가 있는지, 라이브러리의 md5가 `system-lib-md5.txt`의 값과 같은지, `files.txt`에 다른 iAP2·CarPlay 파일이 보이는지. PC에서 CarPlay 연결 정보에 차선 안내 항목이 있는지 읽고, 결과는 [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)에 적습니다.
   - `iap2/logcat-iap2.txt`에 순정 iAP2·길안내 줄이 있는지, 머리의 버퍼 크기와 첫·끝 줄 시각으로 버퍼가 몇 초분인지, 카플레이를 연결한 때가 버퍼 안에 드는지. 몇 초분뿐일 수 있으니 길안내 중 차선 안내가 나오는 곳에서 바로 [USB 진단 기록 모으기]를 누릅니다. 내용을 뺀 줄(`일련번호·MAC 꼴이 있어 내용을 뺌`)과 `5204가 듦`도 셉니다. 연결 때의 줄이 꼭 필요하면 HMG-API `LogKeeper`처럼 태그를 걸러 계속 받는 길이 있으나 상주 프로세스라 #90에서 따로 정합니다. 결과는 #90에 적습니다.
 - **카플레이 차선 안내가 계기판에 나오는지**([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90), 위 "[카플레이 차선](#카플레이-차선-hooks-90)"). `kor_tbt_log`를 켜고 차선 안내가 있는 경로(TMAP, 네이버 지도, 카카오내비 각각)에서 USB 진단을 모읍니다. `CarPlay lane 122:`의 세션 요약은 수신 횟수, 빈 본문·그룹·목록, 하나 이상의 차선으로 출력을 요청한 횟수와 마지막 인덱스·차선 수, 바이트로 온 차선을 읽은 수(`bytesRead`)와 못 읽은 수(`bytesUnread`)를 남깁니다. 이 요약은 회전 상세 로그 300줄 한도와 독립적입니다. 회전 링크(item 12)는 타입 1·5를 모두 읽습니다.
@@ -652,7 +654,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   - #122의 "카플레이 버튼을 누르면 검은 화면 뒤 메뉴로 돌아옴"이 다시 나면, 그 시각에 이 줄이 있는지(있으면 그림 쪽, 없고 세션이 끊긴 줄만 있으면 무선 다시 붙이기 쪽).
   - `decode_failure(0, reset)` 줄이 10줄을 금방 채우는지(종류 0이 얼마나 자주 오는지). 자주 오면 훅 디스패치 비용을 다시 봅니다.
 - **DSP OTA 뒤 재부팅하지 않고 끝내도 되는지.** OTA 화면이 이상하게 남으면 관리 앱의 [지금 재부팅]이나 RESET을 쓰세요. 2026-11-25에 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
-- **관리 앱의 버튼을 서비스 `req`가 받는지**([#82](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/82), 위 "관리 앱"의 "열 때의 부하"). [지금 재부팅]을 누르면 몇 초 안에 재부팅되는지(`/data/nx4-kor/logs/ap.log`에 "관리 앱에서 재부팅 요청"), [무선 다시 붙이기]가 결과를 보이는지(동글 켜기면 1~2분 뒤), `hmgapid service-log nx4-kor req`에 오류가 없는지 봅니다. 화면을 연 뒤 상태 파일의 `feat_src`가 `app`이고(관리 앱이 넘긴 순정 기능 목록을 씀) 판정·"순정 핫스팟 기능" 칸이 예전과 같은지, 화면을 닫은 뒤 `ps`에 `status.sh`가 남지 않는지(설치 중이면 `--wait` 하나는 남음)도 봅니다. 결과는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)에 적습니다.
+- **관리 앱의 버튼을 서비스 `req`가 받는지**([#82](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/82), 위 "관리 앱"의 "열 때의 부하"). [지금 재부팅]을 누르면 몇 초 안에 재부팅되는지(`/data/nx4-kor/logs/ap.log`에 "관리 앱에서 재부팅 요청"), [무선 다시 붙이기]가 결과를 보이는지(동글 켜기면 1~2분 뒤), `hmgapid service-log nx4-kor req`에 오류가 없는지 봅니다. 화면을 연 뒤 상태 파일의 `feat_src`가 `app`이고(관리 앱이 넘긴 순정 기능 목록을 씀) 판정·"순정 핫스팟 기능" 칸이 예전과 같은지, 화면을 닫은 뒤 `ps`에 `status.sh`가 남지 않는지(설치 중이면 `--wait` 하나는 남음)도 봅니다.
 - **DSP OTA 화면 위로 관리 앱이 열리는지**(`am start`). 안 열리면 재부팅 뒤 같은 USB로 Update OTA를 다시 누릅니다. 2026-11-25에 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **HMG-API 설치기가 NX4의 `app_process`를 아는지.**
   - 하이브리드(NX4HEV) 260902는 확인했습니다. 2026-11-21에 `FORCE` 없이 설치됐고(`stock (Kia EV6 US 260507)`, md5 `33f79811…`, [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)), rc.10 `stock.txt`에도 같은 md5가 있습니다.
@@ -666,14 +668,14 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   - 다시 시도가 멈췄는지는 기록으로 직접 볼 수 없습니다. rc.10 지기는 `projection AP: not up yet, trying again (…)`을 부팅마다 처음 실패할 때 한 줄만 남기고 그 뒤 시도는 남기지 않습니다(고치기 전에도 한 줄, PR #86 리뷰 2). 그래서 `nochip.log`의 줄과 `nochip_mark=yes`, adb가 있으면 `/data/hmgapi/wifi/ap.boot`가 그 부팅 id인지로 봅니다(지기는 그 파일이 이번 부팅 것이면 시도하지 않음). 상태 파일의 `ap_boot`·`ap_fail`은 이때 `no`입니다
   - 차를 1분 넘게 껐다가 QuickBoot로 다시 켰을 때 `hmgapi-wifi.log`에 `back from a suspend`, `nochip.log`에 "HMG-API가 ap.boot를 지움(QuickBoot에서 깨어남): 다시 씀"이 한 줄씩 남는지
   - 유선 카플레이·안드로이드 오토와 계기판 길안내(공식 모드)가 그대로인지
-  - 2026-11-25 2.1.0-beta.3과 11-26 2.1.2-beta.3에서는 부팅 뒤 5분 동안 `apwait`였다가 `nowifipart`로 바뀌었습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23), 11-26 진단 기록 `launch.log`). 결과와 유선 연결·계기판 길안내는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64), 동글로 무선을 보는 일은 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)에 적습니다.
+  - 2026-11-25 2.1.0-beta.3과 11-26 2.1.2-beta.3에서는 부팅 뒤 5분 동안 `apwait`였다가 `nowifipart`로 바뀌었습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23), 11-26 진단 기록 `launch.log`). 동글로 무선을 보는 일은 아래 "USB Wi-Fi 동글"입니다.
 - **함께 넣은 busybox가 NX4에서 도는지.** NX4 내비에 `/system/bin/busybox`가 없으면 관리 앱이 부르는 스크립트는 모드의 `bin/busybox`(`/data/hmgapi/mods/nx4-kor/bin/busybox`)만 쓸 수 있습니다. 관리 앱이 "이 내비에서는 동작하지 않습니다(busybox를 실행하지 못함)"를 보이지 않아야 합니다. 2026-11-25 진단 기록 `info.txt`가 `system_busybox: no`, `md5_busybox: /data/hmgapi/mods/nx4-kor/bin/busybox`였고(내비에 busybox가 없어 모드의 것을 씀), 관리 앱이 이 문구 없이 판정을 보여 확인한 것으로 봅니다.
 - **HMG-API가 없는 차에서 릴리스 USB 하나로 설치되는지.** 첫 Update OTA에서 NX4 KOR 설치기가 스틱의 HMG-API 설치기(`NX4/hmgapi/troubleShooter`)로 넘겨 HMG-API가 설치되고 재부팅되는지, 두 번째 Update OTA에서 NX4 KOR가 설치되는지(USB의 `HMGAPI/install.log`, `NX4/install.log`). 2026-11-21에 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
 - **HMG-API가 이 모드의 최소 판(1.1.0, 2.1.1~2.1.2는 rc.10, 2.1.0은 rc.8)보다 낮은 차에서 HMG-API를 먼저 올리는지.** 첫 Update OTA가 따로 설치한 무선 모드(`wireless-carplay-aa`)를 지우지 않고 HMG-API 설치기의 업데이트 갈래로 HMG-API를 올린 뒤 재부팅하는지, 두 번째에 NX4 KOR가 설치되는지. HMG-API 설치기를 `/storage/upgrade`가 아니라 스틱의 `NX4/hmgapi`에서 `exec`로 돌리는 길은 차에서 처음 돕니다. NEMESIS로 설치한 HMG-API라면 NEMESIS 목록의 판도 함께 봅니다. 2026-11-25 rc.7에서 rc.8로 올리고 재부팅한 뒤 두 번째에 설치되는 것을 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
   - 2.1.1: 2.1.0을 쓰던 차(rc.8)가 rc.10으로 올라가는지. rc.10은 HMG-API도 차에서 아직 확인하지 않은 판입니다(HMG-API 1.1.0-rc.10 릴리스 노트). 올린 뒤 관리 앱의 HMG-API 칸이 `1.1.0-rc.10`이고 훅이 켜지는지 봅니다.
   - NEMESIS 1.17 차라면 올린 뒤 재부팅을 두 번 해도 Android가 뜨는지, `/data/hmgapi/install.log`에 `app_process.real`이 적히는지도 봅니다(HMG-API 1.1.0-rc.10 릴리스 노트 "What to test").
-- **USB 설치기가 HMG-API가 준비될 때까지 기다리는지**(PR #61). HMG-API를 올린 재부팅이 끝나자마자 바로 Update OTA를 누르면 "HMG-API가 준비되기를 기다리는 중" 토스트가 뜨고, 준비되면 이어서 설치하는지(최대 약 5분, USB `NX4/install.log`). 2026-11-25에는 재부팅 약 3분 뒤에 눌러 HMG-API가 이미 준비돼 있었고, 기다리는 갈래는 아직 보지 못했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)). 결과는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)에 적습니다.
-- **USB Wi-Fi 동글(2.2.0, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)·[#80](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/80)).** 동글을 꽂은 채 시동을 켠 뒤 USB 진단 기록으로 봅니다. 결과는 #48에 적습니다.
+- **USB 설치기가 HMG-API가 준비될 때까지 기다리는지**(PR #61). HMG-API를 올린 재부팅이 끝나자마자 바로 Update OTA를 누르면 "HMG-API가 준비되기를 기다리는 중" 토스트가 뜨고, 준비되면 이어서 설치하는지(최대 약 5분, USB `NX4/install.log`). 2026-11-25에는 재부팅 약 3분 뒤에 눌러 HMG-API가 이미 준비돼 있었고, 기다리는 갈래는 아직 보지 못했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
+- **USB Wi-Fi 동글(2.2.0, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)·[#80](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/80)).** 동글을 꽂은 채 시동을 켠 뒤 USB 진단 기록으로 봅니다. 2.2.0-beta.7(2026-12-07)에서 RTL8831BU 동글로 무선 카플레이가 동작하고, 뺐다 꽂으면 AP와 카플레이가 돌아오는 것을 확인해 #48을 닫았습니다. 남은 replug 경합은 [#149](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/149)입니다.
   - `logs/service/dongle.log`에 "…드라이버를 /system/wifi/bcmdhd.ko에 걺(부팅 뒤 N초)"가 동글이 보인 뒤(약 12초) 남는지, `nx4-kor-dongle.txt`가 그 부팅 id인지
   - `system_server`가 그 파일을 보는지: dmesg에 우리 드라이버의 줄(`rtl88x2bu`·`rtl8851bu`·`nx4-hal`)과 `wlan0`이 생기고, `bcmdhd: unknown parameter 'clm_path' ignored` 말고 `Unknown symbol`이 없는지
   - HAL이 우리 `.ko`를 받는지(`mac_address_read`가 없어도), HMG-API `wifi.log`에 `projection AP: up in mode 2`가 남는지, 5GHz 149번 채널인지
@@ -750,13 +752,13 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   6. HUD 목록 2초 다시 보내기(`HudList.RESEND_MS`): 같은 회전이 이어지는 동안 HUD 화살표가 깜빡이지 않는지
   7. HUD 작은 아이콘 66·68·69·71(약간·급 우회전, 급·약간 좌회전): 다가오는 회전 칸에 맞는 방향으로 나오는지
   8. `D_GENERAL`의 근거(다른 차의 순정 창 150~600 m): 이 차의 순정 내비로 길안내할 때 곧 회전 화면이 몇 m부터 열리는지(시내·고속도로)
-- **관리 앱 결과 화면이 차 화면 맨 위 시스템 줄의 `<`(뒤로)로 닫히는지**(2026-11-27 앱 안 `<`를 뺌, PR #88). 앱 안 닫기가 없어 결과 화면을 닫는 길은 이것뿐입니다. 안 닫혀도 홈·지도 키로는 벗어날 수 있습니다. 결과는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)에 적습니다.
+- **관리 앱 결과 화면이 차 화면 맨 위 시스템 줄의 `<`(뒤로)로 닫히는지**(2026-11-27 앱 안 `<`를 뺌, PR #88). 앱 안 닫기가 없어 결과 화면을 닫는 길은 이것뿐입니다. 안 닫혀도 홈·지도 키로는 벗어날 수 있습니다. 2026-11-30 진단에서는 보지 못했습니다.
 - **관리 앱 모양이 차에서 맞게 보이는지**(#28 순정 5W 모양). 2026-11-25에 화면 크기·밀도(1920x720, 1.5)와 상태 줄이 앱 위를 덮지 않는 것을 확인했고, 나머지(순정 화면 비교, 확인 창 색, 주간·야간)는 확인하지 않기로 했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)).
   - 화면 아래 정보 줄의 화면 크기와 밀도. 크기는 화면 폭에 맞춰 늘이고 줄이므로 1920 폭이 아니면 글자가 함께 커지거나 작아집니다.
   - 시스템 상태 줄(시각 등)이 앱 위를 덮는지. 덮으면 제목이 가려지니 제목 줄 높이를 고칩니다(#28 "정할 것" 4).
   - 순정 설정 화면과 나란히 보고 색·글자 크기·줄 높이가 맞는지. 다르면 `Ui.java` 값을 고칩니다.
   - 재부팅 확인 창(Holo)의 모양, 버튼을 누를 때의 색, 주간·야간 밝기에서 띠와 시안 글자가 잘 보이는지.
-- **앱 메뉴 타일과 앱 아이콘이 맞게 보이는지**([#47](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/47)). 2026-11-25 앱 메뉴에 NX4 KOR 타일이 보이는 것은 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)). 아래 나머지를 보면 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)에 적습니다.
+- **앱 메뉴 타일과 앱 아이콘이 맞게 보이는지**([#47](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/47)). 2026-11-25 앱 메뉴에 NX4 KOR 타일이 보이는 것은 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)). 아래 나머지는 아직 보지 못했습니다.
   - 낮·밤 테마에서 NX4 KOR 타일이 순정 타일 사이에 어울리는지(크기, 위치, 그라데이션).
     - 크기가 순정과 다르면 화면 밀도도 함께 적습니다. HMG-API(rc.4 `HmgApi.icon()`)는 모드 그림을 밀도 보정 없이 99 px 그대로 쓰고, 순정 `hom_*_66`은 `drawable-hdpi` 자원이라 화면 밀도에 맞춰 바뀝니다. 그래서 밀도가 240이 아니면 크기가 다를 수 있습니다(코드를 읽고 추론).
   - HMG-API 앱에서 NX4 KOR를 껐을 때 타일이 회색(꺼짐) 그림으로 바뀌는지, 낮·밤 모두.
@@ -764,4 +766,4 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
 
 확인하다 설치가 막히거나 관리 앱이 빨강·노랑이면 [`troubleshooting.md`](troubleshooting.md)를 봅니다.
 
-정하지 않은 것은 [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues?q=is%3Aissue+label%3A%22%EA%B2%B0%EC%A0%95+%ED%95%84%EC%9A%94%22)(라벨 `결정 필요`)에서 관리합니다. 차에서 확인한 결과는 그 항목을 맡은 이슈(무선·동글은 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48), 그 밖은 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64))에 적습니다. 2.1.0의 첫 차 확인 기록은 [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)(닫음)에 있습니다.
+정하지 않은 것은 [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues?q=is%3Aissue+label%3A%22%EA%B2%B0%EC%A0%95+%ED%95%84%EC%9A%94%22)(라벨 `결정 필요`)에서 관리합니다. 차에서 확인한 결과는 그 항목을 맡은 열린 이슈에 적고, 없으면 `차 확인` 라벨로 새 이슈를 엽니다. 차에서 난 문제는 `bug` 라벨로 새 이슈를 엽니다. 결과를 한곳에 모으는 이슈는 두지 않습니다(전에 모으던 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)(무선·동글)과 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)(그 밖)는 닫음). 2.1.0의 첫 차 확인 기록은 [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)(닫음)에 있습니다.
