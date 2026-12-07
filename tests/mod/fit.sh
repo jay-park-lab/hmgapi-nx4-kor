@@ -30,9 +30,10 @@ if [ -n "$HMGAPI_SRC" ]; then
       $J -cp "$AJ" -d $F/stubs $(find "$B/hooks/stubs" -name '*.java')
       $J -cp "$AJ:$F/rt:$F/rtstubs:$F/stubs" -d $F/classes $(find "$B/hooks/src" -name '*.java') $B/tests/tools/NearFitTest.java
       java -cp "$AJ:$F/rt:$F/rtstubs:$F/stubs:$F/classes" io.github.jayparklab.nx4kor.hook.dipo.NearFitTest ) > $T/fit.out 2>&1
-    check "  곧 회전 그림(KP 2.4.10)과 곧 회전 거리 $(grep -c '^ok ' $T/fit.out)개: 회전교차로 32는 오른쪽 통행·출구 각도 있을 때만(들어가기 6은 그대로), 각도 없는 진입 램프는 오른쪽 진입 모양, 지하차도 46(좌·우)·고가 44(왼쪽만)는 시설 낱말이 있고 부정·옆길 낱말이 없을 때만, CpIcons, 곧 회전 거리(near() 직접: 일반 600m, 나갈 때 650m, 고속도로 출구 1050m, 막대 60m마다), 먼 회전도 큰 그림(#89: D 밖 막대 90, 미루기는 계기판 그대로, 묵은 거리는 새 회전 그림, 목적지는 아이콘, 끄면 KP), 거리 없음·첫 미루기도 그림(#109), 종류만 바뀐 같은 회전은 처음 거리·D를 이어 감(#108), 같은 출구를 번호만 바꿔 다시 보내도(54 → 57, 620 → 620) 같은 자리로 이어 감(#108, 허용 거리 경계 포함), 회전 없음(0)에 나가는 길 각도가 오면 그 각도의 그림(157도부터 유턴 그림)이고 각도가 없거나 출발(11·18)이면 각도가 와도 아이콘(#136), 바이트로 온 차선(#90: LaneBytes가 크기·id 하위 항목을 읽고 맞지 않으면 null, laneFrame이 번호·8차로까지·못 읽은 차선이면 메시지를 버리고 한 줄, 묶인 차선(13)은 그대로, 경로 각도의 방향이 차선 화살표에 없으면 경로 위 화살표로 앞에 둠, 경로 각도가 화살표 중에 있으면 그대로, itemsLine은 항목마다 48바이트까지)" \
+    check "  곧 회전 그림(KP 2.4.10)과 곧 회전 거리 $(grep -c '^ok ' $T/fit.out)개: 회전교차로 32는 오른쪽 통행·출구 각도 있을 때만(들어가기 6은 그대로), 각도 없는 진입 램프는 오른쪽 진입 모양, 지하차도 46(좌·우)·고가 44(왼쪽만)는 시설 낱말이 있고 부정·옆길 낱말이 없을 때만, CpIcons, 곧 회전 거리(near() 직접: 일반 600m, 나갈 때 650m, 고속도로 출구 1050m, 막대 60m마다), 먼 회전도 큰 그림(#89: D 밖 막대 90, 미루기는 계기판 그대로, 묵은 거리는 새 회전 그림, 목적지는 아이콘, 끄면 KP), 거리 없음·첫 미루기도 그림(#109), 종류만 바뀐 같은 회전은 처음 거리·D를 이어 감(#108), 같은 출구를 번호만 바꿔 다시 보내도(54 → 57, 620 → 620) 같은 자리로 이어 감(#108, 허용 거리 경계 포함), 회전 없음(0)에 나가는 길 각도가 오면 그 각도의 그림(157도부터 유턴 그림)이고 각도가 없으면 아이콘(#136), 출발(11·18)은 각도·통행 방향·회전교차로와 관계없이 직진 그림이고 출발 뒤 첫 안내는 그 안내의 그림(#150, Apple 지도의 출발 3 m), 바이트로 온 차선(#90: LaneBytes가 크기·id 하위 항목을 읽고 맞지 않으면 null, laneFrame이 번호·8차로까지·못 읽은 차선이면 메시지를 버리고 한 줄, 묶인 차선(13)은 그대로, 경로 각도의 방향이 차선 화살표에 없으면 경로 위 화살표로 앞에 둠, 경로 각도가 화살표 중에 있으면 그대로, itemsLine은 항목마다 48바이트까지)" \
       'tail -n 1 $T/fit.out | grep -qx ok && ! grep -q "^FAIL" $T/fit.out' || cat $T/fit.out
     # #146: CpTurnsFit의 회전 아이콘·차선 그림·HUD 목록·다시 보내기가 #146에서 다시 쓰기 전과 똑같은 출력을 내는지(FitSameTest).
+    # 그 뒤 일부러 바꾼 출력(#150 출발의 직진 그림)은 그 부분의 값을 새로 적었다(FitSameTest.WANT의 주석)
     # 부분마다 정해 둔 입력 전체의 출력을 SHA-256으로 견준다. 계기판·로그·시계는 가짜(tests/tools/fitsame/shadow)를 android.jar·HMG-API
     # 런타임보다 앞에 두어 바꾼다(hooks/src는 위에서 진짜 런타임에 대고 컴파일한 그대로)
     mkdir -p $F/shadow $F/same
@@ -41,7 +42,7 @@ if [ -n "$HMGAPI_SRC" ]; then
       $J -d $F/shadow $(find "$B/tests/tools/fitsame/shadow" -name '*.java')
       $J -cp "$F/shadow:$AJ:$F/rt:$F/rtstubs:$F/stubs:$F/classes" -d $F/same $B/tests/tools/fitsame/FitSameTest.java
       java -cp "$F/shadow:$F/same:$AJ:$F/rt:$F/rtstubs:$F/stubs:$F/classes" io.github.jayparklab.nx4kor.hook.dipo.FitSameTest ) > $T/fitsame.out 2>&1
-    check "  길안내 출력 지문(#146, FitSameTest): 회전 아이콘(종류 -1~60 x 통행 방향 -1~2 x 교차로 -1~2 x 각도 -400~400, 회전교차로 출구), 차선 각도의 방향(-1000~1000), 차선 하나의 색·그림(약 900만 개), 계기판까지 간 회전 1.5만 경우(HUD 목록·다음 회전 목록·0.95초·2.05초 다시 보내기), 무작위 60줄기의 다시 보내기(0.9초·2초·5분 경계, 끝, 출처 바뀜, 연결 끊김), 차선 메시지 3000개, HUD 목록의 장면 7가지(차선·회전·경로 찾기 뒤 출발, 출발 먼저, 길안내 앱이 돌아온 뒤 같은 회전·출발·회전 없음)가 다시 쓰기 전과 같은 SHA-256" \
+    check "  길안내 출력 지문(#146, FitSameTest): 회전 아이콘(종류 -1~60 x 통행 방향 -1~2 x 교차로 -1~2 x 각도 -400~400, 회전교차로 출구), 차선 각도의 방향(-1000~1000), 차선 하나의 색·그림(약 900만 개), 계기판까지 간 회전 1.5만 경우(HUD 목록·다음 회전 목록·0.95초·2.05초 다시 보내기), 무작위 60줄기의 다시 보내기(0.9초·2초·5분 경계, 끝, 출처 바뀜, 연결 끊김), 차선 메시지 3000개, HUD 목록의 장면 7가지(차선·회전·경로 찾기 뒤 출발, 출발 먼저, 길안내 앱이 돌아온 뒤 같은 회전·출발·회전 없음)가 다시 쓰기 전과 같은 SHA-256(출발의 직진 그림(#150)으로 바뀐 부분은 새로 적은 값)" \
       'tail -n 1 $T/fitsame.out | grep -qx ok && ! grep -q "^FAIL" $T/fitsame.out' || cat $T/fitsame.out
   else
     skip "hooks.jar 빌드·곧 회전 그림 테스트(NearFitTest)·길안내 출력 지문(FitSameTest)(ANDROID_HOME 없음): 빌드 시험은 자리만 채운 hooks.jar로 봄"

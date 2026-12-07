@@ -10,7 +10,7 @@ import java.util.Arrays;
  * picture, a jump held whatever its distance, the icon for kinds with no picture; off is KP's way), no distance and the first
  * put-off as the picture until the first distance (#109), a kind change on the same turn keeping the first distance and D
  * (#108, staysNear too), and "no turn" (type 0) with an exit angle drawn as that turn, the U-turn picture from 157 degrees
- * (#136) on the PC.
+ * (#136), and the start of the route (11, 18) as the straight picture, then the first turn's own picture (#150) on the PC.
  * Compiled with hooks/src against the same classpath as scripts/build-hooks.sh (HMG-API runtime, iAP2 stubs, android.jar).
  * Prints one line per case and "ok" at the end; exits 1 on the first failure.
  */
@@ -108,10 +108,19 @@ public class NearFitTest {
         is(eq(CpTurnsFit.nearDisplay(0, 0, 0, 90, 67), 13, 4, 12), "no turn (0) with exit 90: 13 at slot 12, like a right turn");
         is(CpTurnsFit.nearDisplay(0, 0, 0, 0, TurnArrow.NONE) == null, "no turn (0) without an angle: no near-turn picture (the icon)");
         is(eq(CpTurnsFit.nearDisplay(0, 0, 1, 90, 105), 32, 4, 12), "no turn (0) at a roundabout (junction 1): the roundabout picture as before");
-        // PR #138 리뷰 1: 출발은 각도가 와도 아이콘이어야 한다(각도 0만 넣으면 case 0을 11·18까지 넓혀도 통과함)
-        is(CpTurnsFit.nearDisplay(11, 0, 0, 30, 1) == null && CpTurnsFit.nearDisplay(18, 0, 0, -90, 1) == null
-                && CpTurnsFit.nearDisplay(11, 0, 0, 0, 1) == null && CpTurnsFit.nearDisplay(18, 0, 0, 0, 1) == null,
-                "start (11, 18) even with an exit angle (30, -90) or none: no near-turn picture (the icon), unchanged by #136");
+        // #150(2026-12-07 사용자 결정): 출발(11·18)은 직진 큰 그림(13, 비트 0, 칸 0). 각도가 와도(PR #138 리뷰 1의 30·-90), 왼쪽 통행이어도
+        // 직진이다(case 0에 휩쓸려 그 각도의 그림이 되면 실패하게 각도를 넣음). 종류 3(직진)의 각도 없는 그림과 같다
+        is(eq(CpTurnsFit.nearDisplay(11, 0, 0, 0, 1), 13, 0, 0) && eq(CpTurnsFit.nearDisplay(18, 0, 0, 0, 72), 13, 0, 0)
+                && eq(CpTurnsFit.nearDisplay(11, 0, 0, 30, 1), 13, 0, 0) && eq(CpTurnsFit.nearDisplay(18, 0, 0, -90, 72), 13, 0, 0)
+                && eq(CpTurnsFit.nearDisplay(11, 1, 0, 0, 1), 13, 0, 0) && eq(CpTurnsFit.nearDisplay(18, 1, 0, 180, 73), 13, 0, 0),
+                "start (11, 18), with an exit angle (30, -90, 180) or none, either side: the straight picture 13, bit 0, slot 0 (#150)");
+        // 회전교차로(교차로 종류 1)의 출발도 직진: 전에는 회전교차로 갈래가 받아 아이콘 1을 그림 번호로 보냈다(11, 각도 없음 → {1, 0, 0})
+        is(eq(CpTurnsFit.nearDisplay(11, 0, 1, 0, 1), 13, 0, 0) && eq(CpTurnsFit.nearDisplay(18, 0, 1, 90, 99), 13, 0, 0),
+                "start (11, 18) at a roundabout (junction 1): the straight picture, not the roundabout branch (#150)");
+        is(Arrays.equals(CpTurnsFit.nearDisplay(11, 0, 0, 0, 1), CpTurnsFit.nearDisplay(3, 0, 0, 0, 65)),
+                "start (11): the same picture as straight ahead (3) without an angle (#150)");
+        is(CpTurnsFit.facilityNear(11, null, "OO지하차도", CpTurnsFit.nearDisplay(11, 0, 0, 0, 1)) == null,
+                "start (11): no underpass / overpass picture (#150)");
         // PR #138 리뷰 2: TurnArrow.pick이 유턴(72/73)을 고르는 157도부터는 유턴 그림(유턴 4와 같음), 156도까지는 그 각도의 회전
         is(eq(CpTurnsFit.nearDisplay(0, 0, 0, -157, 72), 31, -1, 36) && TurnArrow.pick(0, 0, 0, -157) == 72
                 && eq(CpTurnsFit.nearDisplay(0, 0, 0, 170, 72), 31, -1, 36) && eq(CpTurnsFit.nearDisplay(0, 0, 0, 200, 72), 31, -1, 36)
@@ -193,6 +202,48 @@ public class NearFitTest {
         noTurn.exit = -120;
         g.farBig = false;
         is(nearAt(g, new CpTurnsFit.Update(0, null), noTurn, 338) != null, "farBig off, no turn (0) exit -120 at 338 m: the near picture too");
+        g.farBig = true;
+        // #150: Apple 지도의 첫 회전이 출발(11), 남은 거리 3 m(2026-12-03 09:14:46 차 기록 `maneuver 0 type 11 remain 3m`). 전에는
+        // 아이콘 칸(`-> far (type)`, display 1)이었다. 이제 직진 큰 그림(13, 옆길 비트 0 = side 1, 칸 0). 처음 거리가 3 m라 D는 바닥 30 m, 막대 10
+        CpTurnsFit.Maneuver start = new CpTurnsFit.Maneuver(0, 0, null);
+        start.type = 11;
+        CpTurnsFit.Update ust = new CpTurnsFit.Update(0, null);
+        ust.list = new int[] { 0 };
+        int[] st3 = nearAt(g, ust, start, 3);
+        is(st3 != null && st3[0] == 13 && st3[1] == 1 && st3[2] == 0 && st3[3] == 10 && st3[4] == CpTurnsFit.D_MIN && "in-d".equals(g.nearWhy),
+                "farBig, start (11) first at 3 m (Apple Maps, #150): the straight picture 13, side 1, slot 0, bar 10, D 30 (in-d)");
+        // 출발 뒤 첫 안내(회전 번호가 바뀜): 그 안내의 그림과 그 안내의 D로 넘어간다(출발의 처음 거리·D 30을 이어 가지 않음)
+        ust.list = new int[] { 1 };
+        CpTurnsFit.Maneuver firstRight = new CpTurnsFit.Maneuver(0, 0, null);
+        firstRight.type = 2;
+        int[] fr = nearAt(g, ust, firstRight, 450);
+        is(fr != null && fr[0] == 13 && fr[2] == 12 && fr[3] == 90 && fr[4] == 450 && "in-d".equals(g.nearWhy),
+                "start then the first turn (right, 450 m): the right turn's picture at slot 12, D 450, bar 90 (#150)");
+        int[] frFar = nearAt(g, new CpTurnsFit.Update(0, null), firstRight, 2000);
+        is(frFar != null && frFar[2] == 12 && frFar[3] == 90 && frFar[4] == 600, "a first turn past D: its far-big picture (slot 12, D 600)");
+        // 같은 번호에서 종류만 출발 → 좌회전으로 바뀌어도 그림은 새 종류의 것(번호가 같아 처음 거리는 이어 감, #108)
+        CpTurnsFit.Update usk = new CpTurnsFit.Update(0, null);
+        usk.list = new int[] { 0 };
+        nearAt(g, usk, start, 300);
+        CpTurnsFit.Maneuver sameLeft = new CpTurnsFit.Maneuver(0, 0, null);
+        sameLeft.type = 1;
+        int[] sl = nearAt(g, usk, sameLeft, 290);
+        is(sl != null && sl[0] == 13 && sl[2] == 36 && sl[4] == 300, "start (11) at 300 m, then the same number as a left turn: the left turn's picture (slot 36), D 300 kept");
+        // 출발 18(StartRouteWithUTurn)도 직진 그림. 거리가 없을 때(no-dist)와 farBig을 끈 D 안도 그림
+        CpTurnsFit.Maneuver startU = new CpTurnsFit.Maneuver(0, 0, null);
+        startU.type = 18;
+        int[] s18 = nearAt(g, new CpTurnsFit.Update(0, null), startU, 1200);
+        is(s18 != null && s18[0] == 13 && s18[2] == 0 && s18[3] == 90 && s18[4] == 600 && "far-big".equals(g.nearWhy),
+                "farBig, start (18) at 1200 m: the straight picture, bar 90, D 600 (far-big)");
+        g.clock += 1000L;
+        int[] sNd = g.near(7, new CpTurnsFit.Update(0, null), start, 1);
+        is(sNd != null && sNd[0] == 13 && sNd[2] == 0 && sNd[3] == 90 && "no-dist".equals(g.nearWhy),
+                "farBig, start (11) with no distance yet: the straight picture, bar 90 (no-dist)");
+        g.farBig = false;
+        int[] sOff = nearAt(g, new CpTurnsFit.Update(0, null), start, 3);
+        is(sOff != null && sOff[0] == 13 && sOff[2] == 0, "farBig off, start (11) at 3 m (in D): the straight picture too");
+        is(nearAt(g, new CpTurnsFit.Update(0, null), startU, 1200) == null && "far".equals(g.nearWhy),
+                "farBig off, start (18) at 1200 m (past D): the far card (KP)");
         g.farBig = true;
         CpTurnsFit.Update un = new CpTurnsFit.Update(0, null);
         g.clock += 1000L;
