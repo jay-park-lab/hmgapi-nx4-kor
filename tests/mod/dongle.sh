@@ -67,8 +67,11 @@ dgreset; dgrun MOUNT_FAIL=1 NX4_DONGLE_SETTLE=0
 check "  mount가 실패하면 알리고 끝냄(기록 없음)" '[ "$(cat $T/dg.rc)" = 0 ] && [ ! -e $T/ddongle ] && grep -q "rtl8831bu 드라이버를 $T/dslot/bcmdhd.ko에 걸지 못함" $T/dg.out' || cat $T/dg.out
 dgreset; : > $T/dh/state/wifi.txt; dgrun
 check "  프로젝션 AP를 요청한 모드가 없으면 걸기만 하고 끝냄(포트 끄고 켜기를 기다리지 않음)" '[ -s $T/ddongle ] && grep -q "프로젝션 AP를 요청한 모드가 없음: 걸기만 하고 끝냄" $T/dg.out && ! grep -q "다시 붙" $T/dg.out' || cat $T/dg.out
-dgreset; ( /bin/sleep 0.3; usbgone $T/dusb 4-1 ) & _dc=$!; echo "3.00 1.00" > $T/duptime; ( /bin/sleep 0.8; echo "80.00 1.00" > $T/duptime ) & _du=$!; dgrun; wait $_dc $_du
-check "  기다리는 동안 동글이 빠지면 끝냄(다시 꽂으면 켬)" '! grep -q aptool $T/mcalls && grep -q "동글이 빠짐: 끝냄" $T/dg.out' || cat $T/dg.out
+# 동글은 서비스가 그것에 드라이버를 건 뒤(기록이 생긴 뒤, 최대 10초)에 빼고, 뺀 뒤에 부팅 뒤 초를 80으로 올려 포트 끄고 켜기 기다림을
+# 끝낸다. 정한 시간(0.3초·0.8초)에 하면 바쁜 PC에서 서비스가 동글을 찾기 전에 빠져 "받는 동글이 없음"으로 끝나 거짓으로 실패했다
+# (PR #151 재리뷰). 앞 시험의 기록을 읽지 않게 dgreset이 기록을 지운 뒤에 띄운다
+dgreset; ( _w=0; until [ -s $T/ddongle ] || [ $_w -ge 200 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; usbgone $T/dusb 4-1; echo "80.00 1.00" > $T/duptime ) & _dc=$!; dgrun; wait $_dc
+check "  기다리는 동안 동글이 빠지면 끝냄(다시 꽂으면 켬)" '[ -s $T/ddongle ] && grep -q "rtl8831bu 드라이버를" $T/dg.out && ! grep -q aptool $T/mcalls && grep -q "동글이 빠짐: 끝냄" $T/dg.out' || cat $T/dg.out
 dgreset; cat $T/bootid > $T/dh/wifi/ap.boot; cat $T/bootid > $T/dh/wifi/ap.fail; dgcycle 0x1002; _dc=$!; dgrun APTOOL_FAIL=1; wait $_dc
 check "  AP를 껐다 켜지 못하면 HMG-API 지기의 이번 부팅 기록(ap.boot·ap.fail)을 지워 지기가 다시 시도하게 함(PR #99 리뷰 4)" \
   'grep -q "(종료 코드 1)" $T/dg.out && [ ! -e $T/dh/wifi/ap.boot ] && [ ! -e $T/dh/wifi/ap.fail ] && grep -q "지기가 다시 시도함" $T/dg.out' || cat $T/dg.out
