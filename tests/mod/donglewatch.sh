@@ -27,6 +27,23 @@ dgreset; mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags; echo "1 root
 dgrun NX4_DONGLE_SETTLE=0 NX4_DONGLE_WATCH=0.2 NX4_DONGLE_WATCHN=40; wait $_dc
 check "  부팅 뒤 뺐다 다시 꽂으면(장치 번호 바뀜) 한 번 다시 켬(AP가 떠 있으면 할 일 없음), 빠진 때도 남김, 다시 켠 뒤 같은 동글로 되풀이하지 않음" \
   'grep -q "동글이 빠짐(다시 꽂으면 켬)" $T/dg.out && grep -q "동글 0bda:b831(4-1, 장치 번호 7)가 새로 붙음" $T/dg.out && [ "$(grep -c "켜기 시작" $T/dg.out)" = 1 ] && [ "$(grep -c "할 일 없음" $T/dg.out)" -ge 2 ] && ! grep -q aptool $T/mcalls' || cat $T/dg.out
+# 부팅 일이 끝나 지켜보는 중에 포트 전원이 껐다 켜짐: 떨어질 때 장치 번호(devnum)만 없는 동글이 0.6초 보인 뒤 번호 7로 다시 붙음(dgnonum).
+# 번호 없는 동글은 "새로 붙음"으로 보지 않고, 번호 7이 보일 때 한 번만 켬(#149). 지켜보기는 0.2초마다 보므로 그 0.6초를 보통 읽는다.
+# 못 보고 지나가도 결과는 같다(규칙 7)
+dgreset; mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags; echo "1 root 0:00 hostapd x.conf" > $T/ps.out
+( _w=0; until grep -q "지켜봄" $T/dg.out 2>/dev/null || [ $_w -ge 100 ]; do /bin/sleep 0.1; _w=$((_w+1)); done
+  dgnonum 7; wait ) & _dc=$!
+dgrun NX4_DONGLE_SETTLE=0 NX4_DONGLE_WATCH=0.2 NX4_DONGLE_WATCHN=40; wait $_dc
+check "  지켜보는 중 장치 번호만 없는 동글이 보여도 새로 붙음으로 보지 않고, 새 번호(2 → 7)가 보일 때 한 번만 켬(#149)" \
+  'grep -q "동글 0bda:b831(4-1, 장치 번호 7)가 새로 붙음" $T/dg.out && ! grep -q "장치 번호 )" $T/dg.out && [ "$(grep -c "새로 붙음" $T/dg.out)" = 1 ] && [ "$(grep -c "켜기 시작" $T/dg.out)" = 1 ]' || cat $T/dg.out
+# 지켜보기의 기준을 정하는 순간에 동글의 장치 번호를 못 읽음(붙는 중): 부팅 일은 그 동글로 AP까지 봤으므로, 번호가 읽히면 그것을
+# 기준으로 삼고 켜지 않음(#149). 번호는 지켜보기가 시작된 뒤에 생긴다
+dgreset; rm -f $T/dusb/4-1/devnum; mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags; echo "1 root 0:00 hostapd x.conf" > $T/ps.out
+( _w=0; until grep -q "지켜봄" $T/dg.out 2>/dev/null || [ $_w -ge 100 ]; do /bin/sleep 0.1; _w=$((_w+1)); done
+  /bin/sleep 0.5; echo 2 > $T/dusb/4-1/devnum ) & _dc=$!
+dgrun NX4_DONGLE_SETTLE=0 NX4_DONGLE_WATCH=0.2 NX4_DONGLE_WATCHN=20; wait $_dc
+check "  기준을 정할 때 장치 번호를 못 읽은 동글은, 번호가 읽히면(2) 그것을 기준으로 삼고 새로 붙음으로 보지 않음(#149)" \
+  '[ "$(cat $T/dg.rc)" = 0 ] && grep -q "지켜봄" $T/dg.out && grep -q "동글 0bda:b831(4-1)의 장치 번호를 이제 읽음(2): 켜지 않고 지켜보기의 기준으로 삼음" $T/dg.out && ! grep -q "새로 붙음" $T/dg.out && ! grep -q "켜기 시작" $T/dg.out' || cat $T/dg.out
 dgreset; : > $T/dseen; dgrun NX4_DONGLE_WATCH=0.2 NX4_DONGLE_WATCHN=3
 check "  Wi-Fi 칩이 있는 내비, 동글 드라이버가 없는 묶음, 다른 것이 자리에 걸린 경우에는 지켜보지 않음" \
   '[ "$(cat $T/dg.rc)" = 0 ] && grep -q "Wi-Fi 칩이 있는 내비: 할 일 없음" $T/dg.out && ! grep -q "지켜봄" $T/dg.out && grep -q "chip|nodrivers|other|fail) ;; \*) replug_watch" $DA/svc/dongle.sh' || cat $T/dg.out
