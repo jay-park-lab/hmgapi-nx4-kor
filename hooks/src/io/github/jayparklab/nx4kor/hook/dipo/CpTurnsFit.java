@@ -1058,17 +1058,18 @@ final class CpTurnsFit implements CpTbt {
         // NX4 KOR (#109, 2026-11-28 owner's decision): with farBig, a turn the phone hasn't given a distance for yet (a guidance
         // start: the turn comes before item 10) gets its picture with the bar full, not the icon card. Kinds with no picture: icon.
         // Until the phone's first distance, however long (2026-12-03 owner's decision, #109): Naver Map sent it 21 s and 109 s
-        // after the start, and the 5 s cap of PR #112 review 1 showed the icon card in between.
-        // NX4 KOR (#150, PR #153 review 1): a start's (11, 18) distance 0 is "no distance yet" too, as turn() takes it for the
-        // distance shown; taken as 0 m it was D 30 with the bar at 10, then held once (jump-hold) when the real distance came
-        if (!u.distNextSeen || u.distNext < 0 || (u.distNext == 0 && (x.type == 11 || x.type == 18))) {
-            return farBig ? farPicture(x, icon) : null;
-        }
+        // after the start, and the 5 s cap of PR #112 review 1 showed the icon card in between
+        if (!u.distNextSeen || u.distNext < 0) return farBig ? farPicture(x, icon) : null;
         int remain = u.distNext;
         // 이 회전의 처음 거리: 차로가 오기 전부터 센다(폰이 이 회전에 처음 준 거리). 거리가 늘면 새 회전으로 본다
         String turn = id + " " + (u.list == null || u.list.length == 0 ? -1 : u.list[0]);
         String key = turn + " " + x.type;
         boolean newKey = !key.equals(u.nearKey);
+        // NX4 KOR (#150, PR #153 review 1, 3): a start's (11, 18) distance 0 before any distance was taken for it (a new key) is
+        // "no distance yet", as turn() takes a start's shown 0. Taken as 0 m it was D 30 with the bar at 10, then held once
+        // (jump-hold) when the real distance came. A start already drawn with a distance (the same key) takes 0 as 0 m, so a bar
+        // counting down to the start point doesn't refill at 0 (review 3). Nothing changed yet: the state stays as it was
+        if (remain == 0 && newKey && (x.type == 11 || x.type == 18)) return farBig ? farPicture(x, icon) : null;
         // NX4 KOR (#108, 2026-11-28): the turn number changed (not only the kind). A kind change on the same turn (a highway exit
         // 23 that becomes keep-right 14 around 600 m) is the same turn: its first distance, D and hysteresis go on, so the gauge
         // doesn't refill. Before, the kind was in the key and a kind change started the turn over at that distance

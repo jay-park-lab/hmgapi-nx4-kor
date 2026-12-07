@@ -266,6 +266,28 @@ public class NearFitTest {
         int[] l0 = nearAt(g, new CpTurnsFit.Update(0, null), turn, 0);
         is(l0 != null && l0[3] == 10 && l0[4] == CpTurnsFit.D_MIN && "in-d".equals(g.nearWhy),
                 "a left turn with item 10 = 0: still 0 m (D 30, bar 10); only a start takes 0 as no distance");
+        // PR #153 리뷰 3: 이미 거리를 받아 그리던 출발이 0까지 세어 내려가면 0은 0 m다(막대가 다시 차지 않음). 거리 없음은 처음 받은 0만
+        CpTurnsFit.Update ud = new CpTurnsFit.Update(0, null);
+        ud.list = new int[] { 0 };
+        nearAt(g, ud, start, 3);
+        nearAt(g, ud, start, 2);
+        nearAt(g, ud, start, 1);
+        int[] d0 = nearAt(g, ud, start, 0), d00 = nearAt(g, ud, start, 0);
+        is(eq(d0, 13, 1, 0, 10, CpTurnsFit.D_MIN) && eq(d00, 13, 1, 0, 10, CpTurnsFit.D_MIN) && "in-d".equals(g.nearWhy),
+                "farBig, start counting 3, 2, 1 m down to 0, 0: still bar 10, D 30 (in-d), not refilled to 90 (PR #153 review 3)");
+        ud.list = new int[] { 1 };
+        int[] dNext = nearAt(g, ud, firstRight, 400);
+        is(dNext != null && dNext[2] == 12 && dNext[3] == 90 && dNext[4] == 400 && "in-d".equals(g.nearWhy),
+                "then the first turn (right, 400 m): its picture, D 400, bar 90");
+        CpTurnsFit.Update ud40 = new CpTurnsFit.Update(0, null);
+        int[] a40 = nearAt(g, ud40, start, 40), a20 = nearAt(g, ud40, start, 20), a0 = nearAt(g, ud40, start, 0);
+        is(a40[3] == 90 && a20[3] == 50 && a0[3] == 10 && a0[4] == 40, "farBig, start 40, 20, 0 m: bar 90, 50, 10 (D 40 kept)");
+        g.farBig = false;
+        CpTurnsFit.Update udOff = new CpTurnsFit.Update(0, null);
+        nearAt(g, udOff, start, 3);
+        int[] off0 = nearAt(g, udOff, start, 0);
+        is(eq(off0, 13, 1, 0, 10, CpTurnsFit.D_MIN), "farBig off, start 3 m then 0: the picture with bar 10, not the icon card");
+        g.farBig = true;
         CpTurnsFit.Update un = new CpTurnsFit.Update(0, null);
         g.clock += 1000L;
         int[] nd = g.near(7, un, turn, 70);
