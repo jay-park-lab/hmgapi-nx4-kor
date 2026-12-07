@@ -7,7 +7,7 @@ USB로 설치하다 멈추거나, 설치 뒤 관리 앱이 빨강·노랑일 때
 > - 상태 판정(`mod/bin/status.sh`, 2.1.0: HMG-API + 공식 무선 모드 구조)과 지우기(`mod/bin/uninstall.sh`)
 > - HMG-API 1.1.0-rc.7의 문서(`wiki/Troubleshooting.md`, `wiki/Uninstalling.md`)와 설치기(`install/common/install.sh`). NEMESIS 1.17에서 HMG-API를 지우거나 올리는 일은 HMG-API [1.1.0-rc.10 릴리스 노트](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0-rc.10), [1.1.0-rc.9 릴리스 노트](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.9/.github/release-notes/v1.1.0-rc.9.md)(릴리스는 지워짐, 태그의 파일), [Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)과 rc.10 설치기(`install/common/install.sh`)
 >
-> 차에서 다르게 동작하면 [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues)에 적어 주세요(무선·동글은 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)).
+> 차에서 다르게 동작하면 [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues)에서 같은 증상의 이슈를 찾아(닫힌 이슈도 포함) 거기에 댓글로 적고, 없으면 새 이슈를 열어 주세요(무선·동글도 같습니다). 아래에서 이슈 번호를 가리키면 그 이슈에 적습니다. 무엇을 남길지는 아래 "[도움을 청할 때 남길 것](#도움을-청할-때-남길-것)"에 있습니다.
 
 설치 순서는 [README](../README.md) "설치", 차에서 확인할 일은 [`design.md`](design.md) "차에서 확인할 것"에 있습니다.
 
@@ -96,9 +96,9 @@ HMG-API 설치기가 멈추면 USB의 `HMGAPI/install.log` 맨 아래 `FAIL:` �
 | 다른 Wi-Fi 패키지가 Wi-Fi를 쓰고 있어… (`otherwifi`) | NEMESIS의 Korea Projection이나 다른 무선·핫스팟 패키지를 지우고 재부팅합니다([`design.md`](design.md) "다른 패키지·모드와 함께 쓸 때") |
 | 내비 Wi-Fi가 일반 핫스팟으로 켜져 있어… (`aphotspot`) | 순정 핫스팟을 끄고 재부팅합니다 |
 | 내비가 일반 Wi-Fi에 접속하는 중이라… (`wificlient`) | HMG-API 앱의 Home Wi-Fi를 쓰면 주차를 풀 때 돌아옵니다. 계속 그렇다면 Home Wi-Fi를 끕니다 |
-| USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다(꽂고 1분쯤 뒤 화면을 다시 열어…) (`donglegone`) | 동글을 쓰던 차(이번 부팅에 동글 드라이버를 걸었거나 전에 건 기록이 있음)에 지금 동글이 꽂혀 있지 않습니다. 진단 USB를 꽂으려고 동글을 뺐다면 진단 기록을 모은 뒤 동글을 다시 꽂습니다. 꽂으면 이 모드가 알아서 켭니다([#107](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/107)). 관리 앱은 화면을 열 때 상태를 새로 보므로 꽂고 1분쯤 뒤 관리 앱을 닫았다 다시 엽니다. 그래도 이 문구거나 `dongleoff`가 나오면 관리 앱 [무선 다시 붙이기]를 누릅니다(동글을 켬). 꽂혀 있는데도 이렇게 나오면 끝까지 꽂혔는지, 지원하는 동글(RTL8831BU·RTL88x2BU)인지 보고, USB 진단 기록(`logs/service/dongle.log`, `dongle/usb.txt`)을 남겨 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)에 알려 주세요. 동글을 더 쓰지 않을 거라면 그대로 두어도 됩니다(유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로) |
+| USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다(꽂고 1분쯤 뒤 화면을 다시 열어…) (`donglegone`) | 동글을 쓰던 차(이번 부팅에 동글 드라이버를 걸었거나 전에 건 기록이 있음)에 지금 동글이 꽂혀 있지 않습니다. 진단 USB를 꽂으려고 동글을 뺐다면 진단 기록을 모은 뒤 동글을 다시 꽂습니다. 꽂으면 이 모드가 알아서 켭니다([#107](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/107)). 관리 앱은 화면을 열 때 상태를 새로 보므로 꽂고 1분쯤 뒤 관리 앱을 닫았다 다시 엽니다. 그래도 이 문구거나 `dongleoff`가 나오면 관리 앱 [무선 다시 붙이기]를 누릅니다(동글을 켬). 꽂혀 있는데도 이렇게 나오면 끝까지 꽂혔는지, 지원하는 동글(RTL8831BU·RTL88x2BU)인지 보고, USB 진단 기록(`logs/service/dongle.log`, `dongle/usb.txt`)을 남겨 [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues)로 알려 주세요(동글 이름과 꽂은 때를 함께, 아래 "[도움을 청할 때 남길 것](#도움을-청할-때-남길-것)"). 동글을 더 쓰지 않을 거라면 그대로 두어도 됩니다(유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로) |
 | USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [무선 다시 붙이기]를 눌러 주세요. (`dongleoff`) | 관리 앱 [무선 다시 붙이기]를 누릅니다. 동글을 켜는 데 1~2분 걸리고, 블루투스는 끊지 않습니다(아래 "[무선 다시 붙이기]의 안내"). 동글을 바꿨을 때도 같습니다. 보통은 꽂으면 이 모드가 알아서 켜므로 이 판정이 오래 남지 않습니다([#107](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/107)) |
-| 이 차의 내비에는 Wi-Fi 부품이 없는 것으로 보여… (`nowifipart`) | 이 차에서는 무선을 쓸 수 없습니다. 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로입니다. 2.1.2-beta.4부터는 순정 드라이버가 이번 부팅에 칩 켜기를 포기한 것을 보고 부팅 직후부터 이렇게 나오고, 이 모드의 `nochip` 서비스가 HMG-API의 Wi-Fi 다시 시도(30초마다)를 그 부팅 동안 멈춥니다(USB 진단 기록 `logs/service/nochip.log`). 무선은 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48), 2.2.0)로 합니다. 동글을 꽂은 채 시동을 켜거나, 부팅 뒤 꽂으면 이 모드가 알아서 켭니다(2.2.0-beta.3부터, 뺐다 다시 꽂아도 같음, [#107](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/107)). 꽂은 지 1분이 넘도록 켜지지 않으면 관리 앱 [무선 다시 붙이기]를 누릅니다(동글을 켬. 동글이 켜지면 이 판정이 사라짐). 이 모드가 동글 드라이버를 한 번 건 차는 그 뒤 동글을 빼면 이 판정이 아니라 위 `donglegone`이 나옵니다. 결과를 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)에 적어 주세요 |
+| 이 차의 내비에는 Wi-Fi 부품이 없는 것으로 보여… (`nowifipart`) | 이 차에서는 무선을 쓸 수 없습니다. 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로입니다. 2.1.2-beta.4부터는 순정 드라이버가 이번 부팅에 칩 켜기를 포기한 것을 보고 부팅 직후부터 이렇게 나오고, 이 모드의 `nochip` 서비스가 HMG-API의 Wi-Fi 다시 시도(30초마다)를 그 부팅 동안 멈춥니다(USB 진단 기록 `logs/service/nochip.log`). 무선은 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48), 2.2.0)로 합니다. 동글을 꽂은 채 시동을 켜거나, 부팅 뒤 꽂으면 이 모드가 알아서 켭니다(2.2.0-beta.3부터, 뺐다 다시 꽂아도 같음, [#107](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/107)). 꽂은 지 1분이 넘도록 켜지지 않으면 관리 앱 [무선 다시 붙이기]를 누릅니다(동글을 켬. 동글이 켜지면 이 판정이 사라짐). 이 모드가 동글 드라이버를 한 번 건 차는 그 뒤 동글을 빼면 이 판정이 아니라 위 `donglegone`이 나옵니다. 동글을 꽂아도 켜지지 않으면 USB 진단 기록(`logs/service/dongle.log`, `dongle/usb.txt`)을 남겨 [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues)로 알려 주세요 |
 | HMG-API가 무선 연결용 Wi-Fi를 켜는 중입니다 (`apwait`) | 1~2분 뒤 화면을 다시 엽니다. 켜는 것은 이 모드가 아니라 HMG-API이고, 관리 앱은 부팅 뒤 5분까지 기다립니다. Wi-Fi 부품이 없는 차는 2.1.2-beta.4부터 바로 "부품 없음"이 나오고, 커널 기록이 밀려나 그것을 못 본 때만 5분 동안 이렇게 나옵니다 |
 | 무선 연결용 Wi-Fi가 지금 꺼져 있습니다 (`apoff`) / HMG-API가 무선 연결용 Wi-Fi를 켜지 못했습니다·켜지 않았습니다 (`apfail`) | 폰을 연결해 보고, 안 되면 재부팅합니다. 같으면 adb로 `/data/hmgapi/logs/hmgapi/wifi.log`를 봅니다 |
 | 지원하지 않는 HMG-API 버전입니다 (`oldhmgapi`) / HMG-API가 없습니다 (`nohmgapi`) | HMG-API(1.1.0 이상)가 든 2.2.0 이후 릴리스 USB로 다시 누릅니다. 2.1.0을 쓰던 차(HMG-API rc.8)나 2.1.1~2.1.2를 쓰던 차(rc.10), 따로 rc.9를 넣은 차도 같은 방법으로 올립니다. NEMESIS가 깔린 차는 이 저장소의 USB 대신 HMG-API 릴리스(NEMESIS Manager용 `hmgapi-<판>-nemesis.zip`, USB 묶음, update zip)로 올립니다([#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75): 2.1.2 이후 USB는 멈추고 2.1.1 USB는 NX4 KOR까지 설치함) |
@@ -121,7 +121,7 @@ HMG-API 설치기가 멈추면 USB의 `HMGAPI/install.log` 맨 아래 `FAIL:` �
 | 동글 드라이버(…)는 걸었지만 무선 연결용 Wi-Fi가 아직 뜨지 않았습니다 | 1~2분 뒤 관리 앱을 다시 엽니다. 그대로면 재부팅합니다 |
 | 꽂힌 동글을 찾지 못했습니다 / 동글이 빠졌습니다 | 지원하는 동글(RTL8831BU·RTL88x2BU)을 포트 끝까지 꽂고 다시 누릅니다 |
 | 다른 모드가 순정 Wi-Fi 드라이버 자리를 쓰고 있어… / 이 NX4 KOR 묶음에는 동글 드라이버가 없습니다 | 다른 무선 패키지를 지우거나, 동글 드라이버가 든 2.2.0 이후 USB로 다시 설치합니다 |
-| 동글을 켜지 못했습니다(코드) | 재부팅한 뒤 다시 누릅니다. 그래도 같으면 USB 진단 기록(`logs/ap.log`, `logs/service/dongle.log`)을 남겨 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)에 알려 주세요 |
+| 동글을 켜지 못했습니다(코드) | 재부팅한 뒤 다시 누릅니다. 그래도 같으면 USB 진단 기록(`logs/ap.log`, `logs/service/dongle.log`)과 안내에 나온 코드를 남겨 [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues)로 알려 주세요 |
 | 다시 붙이기나 동글 작업이 이미 도는 중입니다 / 요청을 받지 못했습니다 | 잠시 뒤 다시 누릅니다 |
 | 다시 붙이지 못했습니다(코드) / 결과를 받지 못했습니다 | 재부팅합니다. `/data/nx4-kor/logs/ap.log`(USB 진단 기록 `logs/ap.log`)의 `NX4 KOR 다시 붙이기:` 줄을 남겨 [#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122)에 알려 주세요 |
 
@@ -213,7 +213,7 @@ NEMESIS 1.17(LivePatch)이 깔린 차에서 다음 둘 중 하나가 일어나�
 
 - 관리 앱 화면 사진(판정 줄과 상태표)
 - USB의 `NX4/install.log`, `HMGAPI/install.log`
-- USB의 `NX4/diag/` 폴더. 새 기록이 필요하면 USB를 꽂고 관리 앱에서 [USB 진단 기록 모으기]를 누르세요. 진행 화면에 단계·%·경과 시간이 나오고, 보통 1분 안에 끝납니다. **"이제 USB를 빼도 됩니다"가 나올 때까지 USB를 빼지 마세요.** 화면을 닫아도 계속 모으고, 결과 화면 위 띠에 %와 결과가 나옵니다. 끝나면 나온 폴더와 걸린 시간을 확인하세요.
+- USB의 `NX4/diag/` 폴더. 새 기록이 필요하면 USB를 꽂고 관리 앱에서 [USB 진단 기록 모으기]를 누르고 확인 창에서 [모으기]를 누르세요. 진행 화면에 단계·%·경과 시간이 나오고, 보통 1분 30초쯤 걸립니다. **"이제 USB를 빼도 됩니다"가 나올 때까지 USB를 빼지 마세요.** 화면을 닫아도 계속 모으고, 결과 화면 위 띠에 %와 결과가 나옵니다. 끝나면 나온 폴더와 걸린 시간을 확인하세요.
   - "저장하는 도중에 USB가 빠졌습니다…": USB를 다시 꽂고, 끝날 때까지 빼지 말고 다시 누릅니다. 빠지기 전 쓰던 임시 사본(`NX4/diag/.<시각>-<번호>.partial`)은 다음에 모을 때 지웁니다.
   - "USB 저장장치를 찾지 못했습니다…"·"저장에 실패했습니다…": USB 연결과 여유 공간을 확인한 뒤 다시 누릅니다.
   - "모으지 못한 기록이 있습니다"(노란 띠): 나머지는 저장됐습니다. 빠진 파일과 사유는 그 폴더의 `collection-errors.txt`에 있습니다.
@@ -226,4 +226,4 @@ NEMESIS 1.17(LivePatch)이 깔린 차에서 다음 둘 중 하나가 일어나�
 - 몇 번째 Update OTA에서, 어떤 메시지가 떴는지
 - 내비 소프트웨어 판(`NX4.KOR.….260902`), 설치 전 HMG-API 판, 순정 무선 카플레이 트림인지
 
-[GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues)에 올려 주세요. 2.1.0의 첫 차 확인 기록은 [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)(닫음)에 있고, 무선·동글 결과는 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)에 모읍니다.
+[GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues)에 올려 주세요. 같은 증상의 이슈(닫힌 것 포함)가 있으면 거기에 댓글로 적고, 없으면 새 이슈를 엽니다(무선·동글도 같습니다. 예전에 무선·동글 결과를 모으던 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)은 닫았습니다). 2.1.0의 첫 차 확인 기록은 [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)(닫음)에 있습니다.

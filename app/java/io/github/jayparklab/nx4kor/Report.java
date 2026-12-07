@@ -16,6 +16,31 @@ final class Report {
         return requestBoot.equals(currentBoot) && start >= 0 && now >= start && now - start < timeout;
     }
 
+    /**
+     * 진단 화면이 새로 모으지 않고 이어 보일 요청 id, 없으면 0. 진단 화면(DiagActivity.onCreate)과 결과 화면의 확인 창 판단
+     * (StatusActivity.diagResumes)이 함께 쓴다(PR #151 리뷰 1: 두 곳이 따로 판단하면 지난 부팅의 끝난 결과에서 어긋남).
+     * 결과를 본 요청(shown)이 아닐 때만 이어 보인다. 끝난 결과가 있으면 어느 부팅의 요청이든 그 끝 화면을, 아니면 이번 부팅에
+     * 기다릴 시간(결과가 아직 없으면 startTimeout, 있으면 collectTimeout) 안의 요청을, 앞 판이 쓴 요청(id 한 줄)이면 아직 도는 것을 보인다.
+     * request는 diag.req("<id>\n<boot_id> <요청한 때>"), result는 결과 파일 그대로
+     */
+    static long diagResumeId(String request, String boot, long shown, String result, long now,
+                             long startTimeout, long collectTimeout) {
+        if (request == null) return 0;
+        String[] p = request.trim().split("\\s+");
+        long id, start = -1;
+        try {
+            id = Long.parseLong(p[0]);
+            if (p.length == 3) start = Long.parseLong(p[2]);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+        if (id <= 0 || id == shown) return 0;
+        Report d = diagParse(result, id);
+        if (d.diagFinal()) return id;
+        if (p.length == 3) return diagPending(p[1], boot, start, now, d.empty() ? startTimeout : collectTimeout) ? id : 0;
+        return p.length == 1 && d.diagRunning() ? id : 0;
+    }
+
     // --- USB 진단 기록 결과(/data/hmgapi/public/nx4-kor-diag.txt, mod/svc/diag.sh publish) ---
     // 첫 줄 "<요청 id> <running|done|partial|error> <글>"(done·partial의 글은 저장한 폴더). 2026-12-03부터 그 아래에 pct=, step=N/M,
     // took=<초>가 붙는다. 진단 화면을 설치 진행 화면처럼 그리고(DiagActivity), 결과 화면 버튼 위 안내 칸에 보인다(StatusActivity).
@@ -68,8 +93,16 @@ final class Report {
     static final String DIAG_TITLE_RUN = "USB 진단 기록 모으는 중";
     static final String DIAG_TITLE_END = "USB 진단 기록";
     static final String DIAG_STARTING = "진단 수집을 시작하고 있습니다.";
-    /** 모으는 동안 회색 안내(설치 진행 화면의 안내 자리, 2026-12-03 사용자 결정) */
-    static final String DIAG_HINT = "끝날 때까지 USB를 빼지 마세요. 보통 1분 안에 끝나고, 화면을 닫아도 계속 모읍니다.";
+    /**
+     * 모으는 동안 회색 안내(설치 진행 화면의 안내 자리, 2026-12-03 사용자 결정). 걸리는 시간은 차 기록(2.2.0-beta.7, 2026-12-07)의
+     * 89·97초에 맞춘다(전에는 "보통 1분 안에"였는데 실제로 1분을 넘김, 2026-12-07 사용자 지적)
+     */
+    static final String DIAG_HINT = "끝날 때까지 USB를 빼지 마세요. 보통 1분 30초쯤 걸리고, 화면을 닫아도 계속 모읍니다.";
+    /**
+     * [USB 진단 기록 모으기]를 눌렀을 때 먼저 묻는 확인 창(2026-12-07 사용자 결정: 잘못 누르면 끝날 때까지 1분 30초를 기다려야 해서).
+     * 진단 화면이 새로 모으지 않고 이어 보일 때(도는 중이거나 아직 보지 않은 결과)는 묻지 않고 연다(StatusActivity.diagResumes)
+     */
+    static final String DIAG_CONFIRM = "USB에 진단 기록을 모읍니다. 1분 30초쯤 걸리고, 끝날 때까지 USB를 빼면 안 됩니다.";
     static final String DIAG_DONE = "USB에 저장했습니다. 이제 USB를 빼도 됩니다.";
     static final String DIAG_PARTIAL = "일부 기록만 USB에 저장했습니다. 이제 USB를 빼도 됩니다.";
 

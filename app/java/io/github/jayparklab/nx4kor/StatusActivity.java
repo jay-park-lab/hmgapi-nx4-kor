@@ -97,7 +97,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
      */
     String reShow;
     int reShowBg, reShowFg;
-    /** 띄운 확인 창이 무엇인가(확인 창의 버튼을 이 화면이 받으므로): 1 재부팅, 3 무선 다시 붙이기(2는 예전 [동글 켜기]) */
+    /** 띄운 확인 창이 무엇인가(확인 창의 버튼을 이 화면이 받으므로): 1 재부팅, 3 무선 다시 붙이기, 4 USB 진단 기록 모으기(2는 예전 [동글 켜기]) */
     int dialogFor;
     /** 기다리는 재부팅 요청의 id(요청 파일 첫 칸). 결과 파일과 맞춰 본다 */
     long rbId;
@@ -540,9 +540,19 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     @Override
     public void onClick(View v) {
         if (v == diagBtn) {
-            // 진단 화면을 닫고 돌아오면 진단 띠로 진행·결과를 이어 보인다(onResume → diagTick)
-            diagWatch = true;
-            startActivity(new Intent(this, DiagActivity.class));
+            // 진단 화면이 새로 모으지 않고 이어 보일 요청(도는 중이거나 아직 보지 않은 결과)이면 묻지 않고 연다.
+            // 그 밖은 먼저 묻는다(2026-12-07 사용자 결정)
+            if (diagResumes()) {
+                openDiag();
+                return;
+            }
+            dialogFor = 4;
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("USB 진단 기록 모으기")
+                .setMessage(Report.DIAG_CONFIRM)
+                .setPositiveButton("모으기", this)
+                .setNegativeButton("취소", this)
+                .show();
             return;
         }
         if (v == rebootBtn) {
@@ -574,8 +584,27 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     public void onClick(android.content.DialogInterface d, int which) {
         d.dismiss();
         if (which != android.content.DialogInterface.BUTTON_POSITIVE) return;
-        if (dialogFor == 3) requestReconnect();
+        if (dialogFor == 4) openDiag();
+        else if (dialogFor == 3) requestReconnect();
         else requestReboot();
+    }
+
+    /** 진단 화면을 연다. 닫고 돌아오면 진단 띠로 진행·결과를 이어 보인다(onResume → diagTick) */
+    void openDiag() {
+        diagWatch = true;
+        startActivity(new Intent(this, DiagActivity.class));
+    }
+
+    /**
+     * 버튼을 누르면 진단 화면이 새로 모으지 않고 요청을 이어 보이는가. DiagActivity.onCreate와 같은 함수(Report.diagResumeId)로
+     * 정한다: 결과를 본 요청이 아니고, 끝난 결과가 있거나(지도로 나간 사이 끝남, 그대로 시동을 끈 지난 부팅 것 포함) 이번 부팅에 아직
+     * 도는 중이면 true(PR #151 리뷰 1)
+     */
+    boolean diagResumes() {
+        String req = read(new File(getFilesDir(), DiagActivity.REQ_NAME).getPath());
+        return Report.diagResumeId(req, boot == null ? "unknown" : boot, DiagActivity.shownId(this),
+            read(DiagActivity.RESULT), android.os.SystemClock.elapsedRealtime(),
+            DiagActivity.START_TIMEOUT, DiagActivity.COLLECT_TIMEOUT) > 0;
     }
 
     /** [무선 다시 붙이기]: 결과를 기다리는 동안 버튼을 막는다(무선 연결용 Wi-Fi를 껐다 켜거나 동글을 켬) */

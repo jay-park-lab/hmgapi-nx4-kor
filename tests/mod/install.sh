@@ -292,11 +292,17 @@ gfresh; TSX="NX4_HMG_POLL=1 NX4_GUARD_DELAY=68 NX4_DMESG=$T/dmesg"; ts $U; TSX=
 gl() { _n=$(grep -n -- "$1" $K/install.log | head -1 | cut -d: -f1); echo ${_n:-99999}; }
 check "USB 설치기 부팅 보호 기다리기: 이번 시작이 확인 전(starts=2)이면 적용 뒤·재부팅 안내 전에 확인 시각(20+68+15=103초)까지 기다림(토스트 한 번)" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "starts=2, 부팅 뒤 100초, 확인 시각 103초): 최대 3초 기다린 뒤 재부팅을 안내" $K/install.log && grep -q "확인 시각까지 3초 기다림" $K/install.log && [ $(gl "적용함") -lt $(gl "부팅 보호") ] && [ $(gl "부팅 보호") -lt $(gl "설치를 마침") ] && [ "$(grep -c "HMG-API 시작 확인을 기다리는 중입니다(최대 1분). 아직 재부팅하지 마세요." $T/ts.out)" = 1 ] && [ "$(pg state)" = reboot ]' || { cat $T/ts.out; cat $K/install.log; }
-# watcher가 starts를 0으로 쓰면 바로 멈춤(확인 시각은 먼 뒤)
-gfresh; ( /bin/sleep 2; echo 0 > $HD/hook/starts ) & GBG=$!
+# watcher가 starts를 0으로 쓰면 바로 멈춤(확인 시각은 먼 뒤). 0은 설치기가 기다리기 시작한 줄을 남긴 뒤에 쓴다: 정한 시간(2초)에
+# 쓰면 바쁜 PC에서 설치기가 기다림에 들기 전에 0을 읽어 기다리지 않고 지나가 "확인됨" 줄 없이 거짓으로 실패했다(PR #151 재리뷰).
+# 설치기는 기록을 도는 동안 $R/data/local/tmp/nx4-kor-usb.log에 쓰고 끝날 때 스틱에 옮기므로 그 파일을 본다(앞 시험의 줄을 읽지 않게
+# 먼저 지움). 줄이 끝내 없으면(60초) 그래도 0을 써 설치기가 535초를 다 기다리지 않게 한다. 시간 상한 120초: 0을 쓰지 않으면
+# 535초(확인 시각 20+600+15에서 부팅 뒤 100초를 뺀 것)를 기다리므로 그것과 가르면 되고, 설치 한 번(혼자 돌 때 몇 초)과 1초 간격
+# 확인 한 번은 바쁜 PC에서도 그 안에 끝난다. 도는 설치기가 읽는 starts는 옆 이름에 쓴 뒤 mv로 한 번에 바꾼다(규칙 7, PR #155 리뷰 1)
+gfresh; rm -f $R/data/local/tmp/nx4-kor-usb.log
+( _w=0; until grep -q "이번 시작이 아직 확인되지 않음" $R/data/local/tmp/nx4-kor-usb.log 2>/dev/null || [ $_w -ge 1200 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; echo 0 > $HD/hook/.starts.n; mv $HD/hook/.starts.n $HD/hook/starts ) & GBG=$!
 G0=$(date +%s); TSX="NX4_HMG_POLL=1 NX4_GUARD_DELAY=600 NX4_DMESG=$T/dmesg"; ts $U; TSX=; G1=$(date +%s); wait $GBG
 check "  watcher가 starts를 0으로 쓰면 확인 시각 전이라도 바로 멈춤" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "이번 시작이 확인됨(starts=0" $K/install.log && [ $((G1 - G0)) -lt 30 ] && [ "$(pg state)" = reboot ]' || cat $K/install.log
+  '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "이번 시작이 아직 확인되지 않음(starts=2" $K/install.log && grep -q "이번 시작이 확인됨(starts=0" $K/install.log && [ $((G1 - G0)) -lt 120 ] && [ "$(pg state)" = reboot ]' || { echo "  걸린 시간 $((G1 - G0))초"; cat $K/install.log; }
 # 커널 로그에 이번 부팅 줄이 없으면 부팅 뒤 300초까지(uptime 298초로 2초)
 echo 1 > $HD/hook/starts; echo "298.10 50.00" > $T/uptime
 gfresh; TSX="NX4_HMG_POLL=1 NX4_DMESG=$T/nodmesg"; ts $U; TSX=

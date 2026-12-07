@@ -2,7 +2,7 @@
 
 2.1.0에서 설치부터 무선 연결, 관리 앱, 지우기까지 무엇이 어떤 차례로 도는지 그림으로 모았습니다. 자세한 규칙과 근거는 [`design.md`](design.md)에 있고, 이 문서는 그 요약입니다. 둘이 다르면 `design.md`와 코드가 맞습니다.
 
-> 2.1.0 흐름은 2026-11-25 차(2.1.0-beta.3)에서 무선을 빼고 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)). 테스트한 차는 Wi-Fi 부품이 없어 "재부팅 뒤 무선 연결"은 `nowifipart` 갈래만 봤고, 무선 연결은 동글로 확인합니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). PC 테스트의 HMG-API 엔진은 2.1.1부터 1.1.0-rc.10입니다.
+> 2.1.0 흐름은 2026-11-25 차(2.1.0-beta.3)에서 무선을 빼고 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)). 테스트한 차는 Wi-Fi 부품이 없어 "재부팅 뒤 무선 연결"은 `nowifipart` 갈래만 봤고, 무선 연결은 동글로 확인했습니다(2026-11-30 2.2.0-beta.4부터 RTL8831BU로 무선 카플레이 동작, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). PC 테스트의 HMG-API 엔진은 2.1.1부터 1.1.0-rc.10입니다.
 
 ## 1. 누가 무엇을 하나
 
@@ -165,7 +165,7 @@ sequenceDiagram
   end
 ```
 
-- Wi-Fi 부품이 없는 차(2026-11-23 NX4HEV 260902)는 AP가 뜨지 않습니다. 2.1.2-beta.4부터는 `nochip` 서비스가 HMG-API 지기의 다시 시도를 멈춰 운전 내내 30초마다 Dalvik이 뜨지 않게 합니다(`design.md` "Wi-Fi 칩이 없는 차"). 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로이고, 무선은 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48))을 기다립니다.
+- Wi-Fi 부품이 없는 차(2026-11-23 NX4HEV 260902)는 AP가 뜨지 않습니다. 2.1.2-beta.4부터는 `nochip` 서비스가 HMG-API 지기의 다시 시도를 멈춰 운전 내내 30초마다 Dalvik이 뜨지 않게 합니다(`design.md` "Wi-Fi 칩이 없는 차"). 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로이고, 무선은 USB Wi-Fi 동글로 씁니다(2.2.0, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)).
 - HMG-API "집 Wi-Fi"를 켜면 주차한 동안만 HMG-API가 AP를 끄고 집 Wi-Fi에 붙습니다.
 
 ## 4. 관리 앱
