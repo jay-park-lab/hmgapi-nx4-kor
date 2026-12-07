@@ -40,7 +40,7 @@ kernel.org linux-3.18.24 (빌드 뼈대)
 
 ### RTL88x2BU(`rtl88x2bu/0001-nx4-protect.diff`)
 
-동글을 쓰다 뽑거나 동글이 망가졌을 때 내비 커널이 멈추지 않게 하는 패치입니다. 이 저장소가 드라이버 원본(`fc158d1f`)을 읽고 새로 썼습니다. 차에서는 2.2.0-beta.7(2026-12-07)에서 RTL8831BU 동글을 뺐다 꽂아도 AP와 카플레이가 돌아왔습니다. Wi-Fi 끄고 켜기, 수신이 멈춘 뒤 Wi-Fi 끄고 켜기, 오래 쓰기와 RTL88x2BU 동글은 **차에서 아직 확인하지 않았습니다**(아래 "차에서 확인할 것"). 기록은 dmesg의 `nx4-protect:` 줄입니다(드라이버의 `RTW_PRINT`는 디버그 빌드에서만 찍혀 `printk`를 씁니다).
+동글을 쓰다 뽑거나 동글이 망가졌을 때 내비 커널이 멈추지 않게 하는 패치입니다. 이 저장소가 드라이버 원본(`fc158d1f`)을 읽고 새로 썼습니다. **차에서 아직 확인하지 않았습니다**(RTL88x2BU 동글로 꽂은 채 뽑기, Wi-Fi 끄고 켜기, 수신이 멈춘 뒤 Wi-Fi 끄고 켜기, 오래 쓰기. 아래 "차에서 확인할 것"). 기록은 dmesg의 `nx4-protect:` 줄입니다(드라이버의 `RTW_PRINT`는 디버그 빌드에서만 찍혀 `printk`를 씁니다).
 
 | 곳 | 원본의 문제 | 패치 |
 |---|---|---|
@@ -53,7 +53,7 @@ kernel.org linux-3.18.24 (빌드 뼈대)
 
 ### RTL8831BU(`rtl8831bu/0001-nx4-protect.diff`)
 
-같은 목적으로 이 드라이버(`fed914c8`, G6/phl 구조)를 읽고 새로 썼습니다. **차에서 확인하지 않았습니다.** 세 곳입니다.
+같은 목적으로 이 드라이버(`fed914c8`, G6/phl 구조)를 읽고 새로 썼습니다. 차에서는 2.2.0-beta.7(2026-12-07)에서 쓰던 동글을 뺐다 꽂아도 AP와 카플레이가 돌아왔습니다. Wi-Fi 끄고 켜기, 수신이 멈춘 뒤 Wi-Fi 끄고 켜기, 오래 쓰기는 **차에서 아직 확인하지 않았습니다**(아래 "차에서 확인할 것"). 세 곳입니다.
 
 | 곳 | 원본의 문제 | 패치 |
 |---|---|---|
@@ -260,7 +260,7 @@ docker context use colima
 
 ## 차에서 확인할 것
 
-[#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)(2026-12-07 닫음) 체크리스트에서 왔습니다. 결과는 그 항목을 맡은 열린 이슈에 적고, 없으면 `차 확인` 라벨로 새 이슈를 엽니다. 차에서 난 문제는 `bug` 라벨로 새 이슈를 엽니다([`docs/design.md`](../docs/design.md) "차에서 확인할 것"). 이 빌드에 걸린 것:
+[#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)(2026-12-07 닫음) 체크리스트에서 왔습니다. 결과는 그 항목을 맡은 이슈에 적고(닫힌 이슈면 그 이슈에 댓글로), 맡은 이슈가 없으면 `차 확인` 라벨로 새 이슈를 엽니다. 차에서 문제가 다시 나면 맡은 이슈를 다시 열고, 맡은 이슈가 없는 문제는 `bug` 라벨로 새 이슈를 엽니다([`docs/design.md`](../docs/design.md) "차에서 확인할 것"). 이 빌드에 걸린 것:
 - 우리 차 커널 설정이 빌드의 설정과 같은지(`sh drivers/config-sum.sh dongle/config.txt`)
 - 빌드한 `.ko`의 vermagic이 순정 모듈의 것과 같은지(`dongle/ko-vermagic.txt`)
 - HAL이 올릴 때 dmesg에 `Unknown symbol`이 없는지(두 드라이버, 빌드의 커널 심볼 확인이 못 잡는 설정 차이)
@@ -271,7 +271,7 @@ docker context use colima
   - RTL88x2BU 동글은 QEMU로도 보지 못했으므로 차에서 5GHz 149번 AP가 서는지
 - HAL이 바꿔 둔 `bcmdhd.ko`를 올렸을 때 `wlan0`이 생기고 HMG-API가 AP를 띄우는지(149번 채널 포함)
 - RTL8831BU 동글을 꽂았을 때 USB ID(`0bda:b831`)와 이 드라이버가 붙는지, `wlan0`과 AP(149번 채널 포함). 동글이 실제로 RTL8831BU인지는 `lsusb` ID로 확인합니다(RTL8851BU `0bda:b851`도 이 드라이버가 받음)
-- 보호 패치(두 드라이버): 쓰는 중에 동글을 뽑아도 내비가 멈추지 않는지, Wi-Fi를 끄고 켜도 되는지, 수신 오류로 멈춘(`nx4-protect: … rx stopped`) 뒤 Wi-Fi를 끄고 켜면 AP가 돌아오는지, dmesg의 `nx4-protect:` 줄
+- 보호 패치(두 드라이버): 쓰는 중에 동글을 뽑아도 내비가 멈추지 않는지(RTL8831BU는 2.2.0-beta.7에서 뺐다 꽂아도 AP와 카플레이가 돌아옴, RTL88x2BU는 아직), Wi-Fi를 끄고 켜도 되는지, 수신 오류로 멈춘(`nx4-protect: … rx stopped`) 뒤 Wi-Fi를 끄고 켜면 AP가 돌아오는지, dmesg의 `nx4-protect:` 줄
 - RTL8831BU: `nx4-protect:` 줄 없이 수신만 멈추는지(AP는 떠 있는데 폰이 통신하지 못함), 그때 Wi-Fi를 끄고 켜면 돌아오는지(PR #81 리뷰 3)
 - RTL8831BU 분리 경고(0005·0006, [#117](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/117)): 아래 셋에서 `rtw_phl_wifi_role_free`의 `WARNING`과 `hal_bcn_deinit`의 `dump_stack`이 다시 나는지, `rtl8831bu: role-stop` 줄의 `stage`·`usb`·`unloading`, 그 뒤 AP와 무선 카플레이가 돌아오는지
   - 동글 뽑기·다시 꽂기: `stage=skipped phl=-1 usb=0 surprise=1`이 한 줄 남고 경고·스택은 없어야 합니다
