@@ -68,8 +68,16 @@ final class Report {
     static final String DIAG_TITLE_RUN = "USB 진단 기록 모으는 중";
     static final String DIAG_TITLE_END = "USB 진단 기록";
     static final String DIAG_STARTING = "진단 수집을 시작하고 있습니다.";
-    /** 모으는 동안 회색 안내(설치 진행 화면의 안내 자리, 2026-12-03 사용자 결정) */
-    static final String DIAG_HINT = "끝날 때까지 USB를 빼지 마세요. 보통 1분 안에 끝나고, 화면을 닫아도 계속 모읍니다.";
+    /**
+     * 모으는 동안 회색 안내(설치 진행 화면의 안내 자리, 2026-12-03 사용자 결정). 걸리는 시간은 차 기록(2.2.0-beta.7, 2026-12-07)의
+     * 89·97초에 맞춘다(전에는 "보통 1분 안에"였는데 실제로 1분을 넘김, 2026-12-07 사용자 지적)
+     */
+    static final String DIAG_HINT = "끝날 때까지 USB를 빼지 마세요. 보통 1분 30초쯤 걸리고, 화면을 닫아도 계속 모읍니다.";
+    /**
+     * [USB 진단 기록 모으기]를 눌렀을 때 먼저 묻는 확인 창(2026-12-07 사용자 결정: 잘못 누르면 끝날 때까지 1분 30초를 기다려야 해서).
+     * 진단 화면이 새로 모으지 않고 이어 보일 때(도는 중이거나 아직 보지 않은 결과)는 묻지 않고 연다(StatusActivity.diagResumes)
+     */
+    static final String DIAG_CONFIRM = "USB에 진단 기록을 모읍니다. 1분 30초쯤 걸리고, 끝날 때까지 USB를 빼면 안 됩니다.";
     static final String DIAG_DONE = "USB에 저장했습니다. 이제 USB를 빼도 됩니다.";
     static final String DIAG_PARTIAL = "일부 기록만 USB에 저장했습니다. 이제 USB를 빼도 됩니다.";
 

@@ -86,6 +86,9 @@ public class ReportTest {
         check("진단 실패(USB 확인 전, 단계 0/8): 단계 없이 \"모으지 못했습니다\"",
             "진단 기록을 모으지 못했습니다.".equals(Report.diagParse("9 error USB 저장장치를 찾지 못했습니다.\npct=0\nstep=0/8\n", 9).diagStage()));
         check("진단 안내(회색): USB를 빼지 말 것과 닫아도 계속 모음", Report.DIAG_HINT.contains("USB를 빼지 마세요") && Report.DIAG_HINT.contains("닫아도 계속"));
+        check("진단 걸리는 시간: 안내와 확인 창 모두 차 기록(89·97초)에 맞춘 1분 30초(\"1분 안에\"가 아님)",
+            Report.DIAG_HINT.contains("1분 30초") && !Report.DIAG_HINT.contains("1분 안에")
+            && Report.DIAG_CONFIRM.contains("1분 30초") && Report.DIAG_CONFIRM.contains("USB를 빼면 안 됩니다"));
         Report r = Report.parse(GOOD);
         check("상태 파일 해석", "NX4.KOR.0000.V039.001.260902".equals(r.get("product")) && r.yes("ap"));
 
