@@ -41,8 +41,12 @@ package io.github.jayparklab.nx4kor.hook.dipo;
 //   gets the near-turn picture for that angle like any other turn. TMAP sent a 120-degree left turn as type 0, exit -120
 //   (the official mod drew it by the angle, icon 69), and nearDisplay's null kept it on the icon card from 338 m to 11 m.
 //   From 157 degrees, where the fallback icon (TurnArrow.pick) is the U-turn for type 0, it is the U-turn picture as for type 4.
-//   Type 0 without an angle, start (11, 18), destinations and ferries keep the icon. KP 2.4.11 still leaves this type 0 alone
+//   Type 0 without an angle, start (11, 18; a picture since #150, below), destinations and ferries keep the icon. KP 2.4.11 still leaves this type 0 alone
 //   (only type 0 at a roundabout, junction 1, is its 12 o'clock exit there).
+// Modified by NX4 KOR, 2026-12-07 (#150, owner's decision): the start of the route (11, 18) gets the straight-on near
+//   picture (NEAR_START: 13, bit 0, slot 0), whatever angle, side or junction comes, though the phone gives the start no
+//   direction (it may not match the road). Apple Maps sent its first turn as type 11 (2026-12-03, remain 3 m), which kept the
+//   icon card. The first turn after it has its own picture (a new turn number or kind). KP 2.4.11 keeps the icon for a start.
 // Modified by NX4 KOR, 2026-12-04 (#90): lanes() also reads lanes that come as bytes (item type 11, LaneBytes), as
 //   the stock iAP2 server hands them over once Iap2Lanes lets LaneGuidanceInformation (0x5204) through its library; the
 //   LaneGuidanceIndex then comes as 2 bytes. A lane whose bytes don't read drops that message (one line a process).
@@ -94,7 +98,8 @@ package io.github.jayparklab.nx4kor.hook.dipo;
 //   보낸 updateTBTInfo 인자. 숫자만, 판정이나 인자가 바뀔 때만 남긴다(거리만 바뀐 줄은 남기지 않음).
 // Korea Projection 1.7.2 수정(2026-11-09, 소유자 결정 "D 안의 모든 회전"): 곧 회전 화면에서 차로 안내 조건(item 12 연결·
 //   차로 수)을 뺐다. 카카오내비는 카플레이로 차로 안내를 보내지 않아 큰 그림이 한 번도 나오지 않았다(차-5). 이제 남은 거리
-//   (item 10, m)가 D 안이고 큰 그림이 있는 종류면 곧 회전이다. 목적지·경유지·출발·페리, 거리 없음·오래된 거리는 멀리 있음 그대로.
+//   (item 10, m)가 D 안이고 큰 그림이 있는 종류면 곧 회전이다. 목적지·경유지·출발·페리, 거리 없음·오래된 거리는 멀리 있음 그대로
+//   (NX4 KOR: 출발은 #150부터 직진 그림, 거리 없음·오래된 거리는 farBig이면 그림, #89·#109).
 //   차로 프레임은 받으면 지금처럼 따로 보낸다. 위 M-4 설명의 "차로 안내가 함께 오는 회전만"은 이 수정으로 바뀌었다.
 
 // Korea Projection 1.7.4(2026-11-15, 모드 2.4.3, 계획 D-20, 소유자 결정 "2.4.1을 전체 다 살리자"): 2.4.1의 CpTurns를 보정 층
@@ -355,6 +360,12 @@ final class CpTurnsFit implements CpTbt {
     static final int D_GENERAL = 600, D_EXPRESSWAY = 1050;
     /** 곧 회전 표시 번호(순정 SetCase*): 회전 지점 13, 유턴 31, 고속도로 오른쪽·왼쪽 출구 17·18. 갈림도 13(1.8.0, 전에는 Y자 25) */
     static final int NEAR_TURN = 13, NEAR_UTURN = 31, NEAR_EXIT_RIGHT = 17, NEAR_EXIT_LEFT = 18;
+    /**
+     * NX4 KOR (#150): the start of the route's near picture {display, side bit, slot}: straight on (13, bit 0, slot 0), as a
+     * straight-ahead (3) without an angle. One shared array, so nearDisplay() allocates nothing for it on every update;
+     * callers only read it (picture() and facilityNear build their own)
+     */
+    static final int[] NEAR_START = { NEAR_TURN, 0, 0 };
     /**
      * 2.4.10(1.8.1 L-1): 회전교차로 곧 회전 32(EXIT_ROUNDABOUT_TRS_R, 오른쪽 통행). 순정 니로 PHEV 운행 2026-11-25 07:40:21에서
      * 회전교차로 앞 90m부터 "32, 방향 315도, 옆길 8208(비트 4·13), 막대 20 → 10"을 봤다(표본 1개). 33(왼쪽 통행)은 못 봐서 쓰지 않는다
@@ -1038,7 +1049,7 @@ final class CpTurnsFit implements CpTbt {
 
     /**
      * 곧 회전 화면 값 {표시 번호, 옆길 비트, 방향 칸(7.5도 단위), 막대(10..90), D} 또는 멀리 있음이면 null(M-4·M-5).
-     * 조건(소유자 결정 2026-11-09, 차로 안내 조건 없음): 폰이 다음 회전까지 거리(item 10, m)를 이번 회전에 알려 줌, 곧 회전 화면이 있는 종류(목적지·경유지·출발·페리는 멀리 있음 그대로), 남은 거리 <= D.
+     * 조건(소유자 결정 2026-11-09, 차로 안내 조건 없음): 폰이 다음 회전까지 거리(item 10, m)를 이번 회전에 알려 줌, 곧 회전 화면이 있는 종류(목적지·경유지·페리는 멀리 있음 그대로, 출발은 #150부터 직진 그림), 남은 거리 <= D.
      */
     int[] near(Integer id, Update u, Maneuver x, int icon) {
         nearWhy = "no-dist";
@@ -1058,6 +1069,12 @@ final class CpTurnsFit implements CpTbt {
         // 23 that becomes keep-right 14 around 600 m) is the same turn: its first distance, D and hysteresis go on, so the gauge
         // doesn't refill. Before, the kind was in the key and a kind change started the turn over at that distance
         boolean turnChanged = u.nearKey == null || !u.nearKey.startsWith(turn + " ");
+        // NX4 KOR (#150, PR #153 review 1, 3, 4): a start's (11, 18) distance 0 before any distance was taken for this turn number
+        // is "no distance yet", as turn() takes a start's shown 0. Taken as 0 m it was D 30 with the bar at 10, then held once
+        // (jump-hold) when the real distance came. A start already drawn with a distance on this turn number takes 0 as 0 m, so
+        // a bar counting down to the start point doesn't refill at 0 (review 3), also when only the kind changes 11 <-> 18
+        // (review 4, the same turn as #108). Nothing changed yet: the state stays as it was
+        if (remain == 0 && turnChanged && (x.type == 11 || x.type == 18)) return farBig ? farPicture(x, icon) : null;
         // 2.4.4 후보 재설계: 앞 판단이 "뛴 거리 붙잡기"였는지. 붙잡기는 한 번뿐이라 여기서 바로 푼다(영원히 멈추지 않음)
         boolean jumpPending = u.nearJump >= 0;
         u.nearJump = -1;
@@ -1254,6 +1271,7 @@ final class CpTurnsFit implements CpTbt {
      * 32(2.4.10 L-1), 그 밖은 출구 아이콘 그대로, 그 밖의 회전 지점과 갈림 13(1.8.0, 전에는 갈림을 Y자 25로 보냄), 각도 없는 진입 램프 13 + 22.5도
      * (2.4.10 L-2). 방향은 나가는 길 칸(각도가 없으면 종류의 기본 방향). 고가·지하차도(44·46)는 iAP2에 종류가 없어 near()가 글자로 바꾼다
      * (2.4.10 T1-1, facilityNear). 터널·톨은 쓰지 않는다. "바로 다음 안내와 겹침"(19/20)은 폰 정보로 정할 수 없어 쓰지 않는다.
+     * 출발(11·18)은 늘 직진 13(NEAR_START, #150). 돌려준 배열은 읽기만 한다(NEAR_START는 함께 쓰는 배열).
      */
     static int[] nearDisplay(int type, int side, int junction, int exit, int icon) {
         switch (type) {
@@ -1264,6 +1282,11 @@ final class CpTurnsFit implements CpTbt {
                 return left ? new int[] { NEAR_EXIT_LEFT, -1, 36 } : new int[] { NEAR_EXIT_RIGHT, -1, 12 };
             }
             case 4: case 26: return new int[] { NEAR_UTURN, -1, side == 1 ? 12 : 36 };
+            // NX4 KOR (#150, 2026-12-07 사용자 결정): 출발(11 StartRoute, 18 StartRouteWithUTurn)은 직진 큰 그림이다. 폰이 출발에 방향을
+            // 주지 않으므로 실제 길과 다를 수 있다는 것을 알고 정했다. 각도가 와도, 통행 방향·교차로 종류가 무엇이든 직진이다(아래 회전교차로
+            // 갈래보다 먼저). 전에는 큰 그림이 없는 종류라 아이콘 칸이었다(2026-12-03 Apple 지도의 첫 회전 `type 11 remain 3m`, #109).
+            // 출발 뒤 첫 안내는 회전 번호나 종류가 바뀌어 그 안내의 그림이 된다. 18의 아이콘은 각도가 없으면 유턴(TurnArrow.pick)이지만 그림은 직진
+            case 11: case 18: return NEAR_START;
             // 1.8.0: 갈림(13 왼쪽 유지, 14 오른쪽 유지)은 Y자 25가 아니라 회전 13 + 비스듬한 방향(왼쪽 337.5도 = 칸 45·비트 14,
             // 오른쪽 22.5도 = 칸 3·비트 1)이다. 옆길에는 다른 길 비트를 더한다(near(), forkOtherBit: 오른쪽 갈림 직진 비트 0,
             // 왼쪽 갈림 22.5도 비트 1). 근거: 니로 순정 운행 2026-11-17·11-20. 오른쪽 갈림은 13, dir 22.5, side 3(직진 + 22.5도),
@@ -1315,7 +1338,7 @@ final class CpTurnsFit implements CpTbt {
                 if (deg > 180) deg = 360 - deg;
                 return deg >= 157 ? new int[] { NEAR_UTURN, -1, side == 1 ? 12 : 36 } : new int[] { NEAR_TURN, exitBit(exit), exitSlot(exit) };
             }
-            default: return null;   // 각도 없는 0 회전 없음, 10·12·24·25·27 목적지, 11·18 출발, 15~17 페리
+            default: return null;   // 각도 없는 0 회전 없음, 10·12·24·25·27 목적지, 15~17 페리(11·18 출발은 위에서 직진, #150)
         }
         // 2.4.4 후보(나): 종류의 기본 방향도 각도로 옆길 비트를 구한다(왼쪽 36 = 270도 = 비트 11, 칸÷3이 아님)
         return exit != 0 ? new int[] { NEAR_TURN, exitBit(exit), exitSlot(exit) } : new int[] { NEAR_TURN, streetBit((int) (dir * 7.5f)), dir };

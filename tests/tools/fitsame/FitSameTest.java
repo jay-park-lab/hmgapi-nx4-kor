@@ -41,15 +41,23 @@ import java.util.TimeZone;
  * Prints one line per part and "ok" at the end; exits 1 when a part differs.
  */
 public class FitSameTest {
-    /** each part's SHA-256 from the code before #146's rewrite */
+    /**
+     * each part's SHA-256 from the code before #146's rewrite, but for the output changed on purpose since:
+     *   #150 (2026-12-07): a start of the route (types 11, 18) is the straight near picture, not the icon card. turns, resend
+     *   and scenes were taken anew; the old ones were turns 3e7b9670…, resend 4e68ba53…, scenes 0087190d…. Dumped before
+     *   and after (-Dfitsame.dump), only start output differed: in turns all 516 cases of types 11 and 18 and no other, in
+     *   resend 45 steps of 13 runs (each a type 11 turn shown or held), in scenes the start lines (tbtInfo, crossroadName,
+     *   the near layout line), the HUD list lines unchanged. A start's distance 0 is no distance (PR #153 review 1): of
+     *   these, one resend step (a start with distNext 0, farBig off) is the icon, not the picture with bar 10
+     */
     static final String[][] WANT = {
         { "icons", "119ec4735fd59264779e338e45d4a04728cdbe5cc0f888fe7ec5e65de2035614" },
         { "laneDir", "f4230a912f809643c758ad6c49e6564c1c74237142fb5369131988c1ee1f6b03" },
         { "lanes", "471971f4f8c15854602d393fb473b261d5a39c0285674dd6710956983b29574b" },
-        { "turns", "3e7b96706e73f3c0bc70293fadc6d7d0efc6e9dde826ea5ecc1177f6fddba1b8" },
-        { "resend", "4e68ba53c9de3c334cb72cf4256ddd0d2ef7abd4f9088483a50dbe0ceffbed17" },
+        { "turns", "a4c0e6ef7aef3458ac1fd0486ff6b00a01ea84d7bcfb64cc3e98f27229117d69" },
+        { "resend", "92e80aebbb78ae2a77d567657c1cb48ab322445de4e9a96b448666a84dafb60f" },
         { "laneMsgs", "0df0a8ee1d02130facbacf668ce5b12751b176daa6a5f5de701da28e64bb26b5" },
-        { "scenes", "0087190daf70482774039f01dab52404fa53864e6cb5fc3ac0fc355438f65881" },
+        { "scenes", "9fbe48309f2382278d41ccb42c126d81f5f4e17d1a6a8f32bb4882c524d06726" },
     };
 
     static final List<String> out = new ArrayList<String>();
