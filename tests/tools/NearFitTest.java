@@ -245,6 +245,27 @@ public class NearFitTest {
         is(nearAt(g, new CpTurnsFit.Update(0, null), startU, 1200) == null && "far".equals(g.nearWhy),
                 "farBig off, start (18) at 1200 m (past D): the far card (KP)");
         g.farBig = true;
+        // PR #153 리뷰 1: 출발의 남은 거리 0은 "아직 거리 없음"(turn()이 보이는 거리 0을 그렇게 봄). 0 m로 받으면 D 30·막대 10이 되고,
+        // 같은 번호에 실제 거리(250)가 오면 막대 10 그림을 한 번 붙잡았다(jump-hold). 이제 0은 거리 없음의 그림(막대 90), 250은 새로 시작
+        CpTurnsFit.Update uz = new CpTurnsFit.Update(0, null);
+        uz.list = new int[] { 0 };
+        int[] z0 = nearAt(g, uz, start, 0);
+        is(z0 != null && z0[0] == 13 && z0[2] == 0 && z0[3] == 90 && z0[4] == 600 && "no-dist".equals(g.nearWhy),
+                "farBig, start (11) with item 10 = 0: no distance yet, the straight picture with bar 90 (PR #153 review 1)");
+        int[] z250 = nearAt(g, uz, start, 250);
+        is(z250 != null && !g.nearHeld && z250[3] == 90 && z250[4] == 250 && "in-d".equals(g.nearWhy),
+                "then 250 m on the same start: in D, D 250, bar 90, not held (no jump-hold from 0)");
+        int[] z240 = nearAt(g, uz, start, 240);
+        is(z240 != null && z240[3] == 90 && z240[4] == 250, "then 240 m: D 250 kept, bar 90");
+        CpTurnsFit.Update uz18 = new CpTurnsFit.Update(0, null);
+        is(eq(nearAt(g, uz18, startU, 0), 13, 1, 0, 90, 600) && "no-dist".equals(g.nearWhy), "farBig, start (18) with item 10 = 0: the same");
+        g.farBig = false;
+        is(nearAt(g, new CpTurnsFit.Update(0, null), start, 0) == null && "no-dist".equals(g.nearWhy),
+                "farBig off, start (11) with item 10 = 0: the icon (no distance, KP)");
+        g.farBig = true;
+        int[] l0 = nearAt(g, new CpTurnsFit.Update(0, null), turn, 0);
+        is(l0 != null && l0[3] == 10 && l0[4] == CpTurnsFit.D_MIN && "in-d".equals(g.nearWhy),
+                "a left turn with item 10 = 0: still 0 m (D 30, bar 10); only a start takes 0 as no distance");
         CpTurnsFit.Update un = new CpTurnsFit.Update(0, null);
         g.clock += 1000L;
         int[] nd = g.near(7, un, turn, 70);

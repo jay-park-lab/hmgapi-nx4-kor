@@ -98,7 +98,8 @@ package io.github.jayparklab.nx4kor.hook.dipo;
 //   보낸 updateTBTInfo 인자. 숫자만, 판정이나 인자가 바뀔 때만 남긴다(거리만 바뀐 줄은 남기지 않음).
 // Korea Projection 1.7.2 수정(2026-11-09, 소유자 결정 "D 안의 모든 회전"): 곧 회전 화면에서 차로 안내 조건(item 12 연결·
 //   차로 수)을 뺐다. 카카오내비는 카플레이로 차로 안내를 보내지 않아 큰 그림이 한 번도 나오지 않았다(차-5). 이제 남은 거리
-//   (item 10, m)가 D 안이고 큰 그림이 있는 종류면 곧 회전이다. 목적지·경유지·출발·페리, 거리 없음·오래된 거리는 멀리 있음 그대로.
+//   (item 10, m)가 D 안이고 큰 그림이 있는 종류면 곧 회전이다. 목적지·경유지·출발·페리, 거리 없음·오래된 거리는 멀리 있음 그대로
+//   (NX4 KOR: 출발은 #150부터 직진 그림, 거리 없음·오래된 거리는 farBig이면 그림, #89·#109).
 //   차로 프레임은 받으면 지금처럼 따로 보낸다. 위 M-4 설명의 "차로 안내가 함께 오는 회전만"은 이 수정으로 바뀌었다.
 
 // Korea Projection 1.7.4(2026-11-15, 모드 2.4.3, 계획 D-20, 소유자 결정 "2.4.1을 전체 다 살리자"): 2.4.1의 CpTurns를 보정 층
@@ -1057,8 +1058,12 @@ final class CpTurnsFit implements CpTbt {
         // NX4 KOR (#109, 2026-11-28 owner's decision): with farBig, a turn the phone hasn't given a distance for yet (a guidance
         // start: the turn comes before item 10) gets its picture with the bar full, not the icon card. Kinds with no picture: icon.
         // Until the phone's first distance, however long (2026-12-03 owner's decision, #109): Naver Map sent it 21 s and 109 s
-        // after the start, and the 5 s cap of PR #112 review 1 showed the icon card in between
-        if (!u.distNextSeen || u.distNext < 0) return farBig ? farPicture(x, icon) : null;
+        // after the start, and the 5 s cap of PR #112 review 1 showed the icon card in between.
+        // NX4 KOR (#150, PR #153 review 1): a start's (11, 18) distance 0 is "no distance yet" too, as turn() takes it for the
+        // distance shown; taken as 0 m it was D 30 with the bar at 10, then held once (jump-hold) when the real distance came
+        if (!u.distNextSeen || u.distNext < 0 || (u.distNext == 0 && (x.type == 11 || x.type == 18))) {
+            return farBig ? farPicture(x, icon) : null;
+        }
         int remain = u.distNext;
         // 이 회전의 처음 거리: 차로가 오기 전부터 센다(폰이 이 회전에 처음 준 거리). 거리가 늘면 새 회전으로 본다
         String turn = id + " " + (u.list == null || u.list.length == 0 ? -1 : u.list[0]);
