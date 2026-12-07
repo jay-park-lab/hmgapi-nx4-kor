@@ -7,7 +7,7 @@ USB로 설치하다 멈추거나, 설치 뒤 관리 앱이 빨강·노랑일 때
 > - 상태 판정(`mod/bin/status.sh`, 2.1.0: HMG-API + 공식 무선 모드 구조)과 지우기(`mod/bin/uninstall.sh`)
 > - HMG-API 1.1.0-rc.7의 문서(`wiki/Troubleshooting.md`, `wiki/Uninstalling.md`)와 설치기(`install/common/install.sh`). NEMESIS 1.17에서 HMG-API를 지우거나 올리는 일은 HMG-API [1.1.0-rc.10 릴리스 노트](https://github.com/Open-HMG/HMG-API/releases/tag/v1.1.0-rc.10), [1.1.0-rc.9 릴리스 노트](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.9/.github/release-notes/v1.1.0-rc.9.md)(릴리스는 지워짐, 태그의 파일), [Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)과 rc.10 설치기(`install/common/install.sh`)
 >
-> 차에서 다르게 동작하면 [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues)에서 같은 증상의 이슈를 찾아(닫힌 이슈도 포함) 거기에 댓글로 적고, 없으면 새 이슈를 열어 주세요(무선·동글도 같습니다). 아래 표가 이슈 번호를 가리키면 그 이슈에 적습니다. 무엇을 남길지는 아래 "[도움을 청할 때 남길 것](#도움을-청할-때-남길-것)"에 있습니다.
+> 차에서 다르게 동작하면 [GitHub 이슈](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues)에서 같은 증상의 이슈를 찾아(닫힌 이슈도 포함) 거기에 댓글로 적고, 없으면 새 이슈를 열어 주세요(무선·동글도 같습니다). 아래에서 이슈 번호를 가리키면 그 이슈에 적습니다. 무엇을 남길지는 아래 "[도움을 청할 때 남길 것](#도움을-청할-때-남길-것)"에 있습니다.
 
 설치 순서는 [README](../README.md) "설치", 차에서 확인할 일은 [`design.md`](design.md) "차에서 확인할 것"에 있습니다.
 
