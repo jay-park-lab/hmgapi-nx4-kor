@@ -297,9 +297,9 @@ check "USB 설치기 부팅 보호 기다리기: 이번 시작이 확인 전(sta
 # 설치기는 기록을 도는 동안 $R/data/local/tmp/nx4-kor-usb.log에 쓰고 끝날 때 스틱에 옮기므로 그 파일을 본다(앞 시험의 줄을 읽지 않게
 # 먼저 지움). 줄이 끝내 없으면(60초) 그래도 0을 써 설치기가 535초를 다 기다리지 않게 한다. 시간 상한 120초: 0을 쓰지 않으면
 # 535초(확인 시각 20+600+15에서 부팅 뒤 100초를 뺀 것)를 기다리므로 그것과 가르면 되고, 설치 한 번(혼자 돌 때 몇 초)과 1초 간격
-# 확인 한 번은 바쁜 PC에서도 그 안에 끝난다
+# 확인 한 번은 바쁜 PC에서도 그 안에 끝난다. 도는 설치기가 읽는 starts는 옆 이름에 쓴 뒤 mv로 한 번에 바꾼다(규칙 7, PR #155 리뷰 1)
 gfresh; rm -f $R/data/local/tmp/nx4-kor-usb.log
-( _w=0; until grep -q "이번 시작이 아직 확인되지 않음" $R/data/local/tmp/nx4-kor-usb.log 2>/dev/null || [ $_w -ge 1200 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; echo 0 > $HD/hook/starts ) & GBG=$!
+( _w=0; until grep -q "이번 시작이 아직 확인되지 않음" $R/data/local/tmp/nx4-kor-usb.log 2>/dev/null || [ $_w -ge 1200 ]; do /bin/sleep 0.05; _w=$((_w+1)); done; echo 0 > $HD/hook/.starts.n; mv $HD/hook/.starts.n $HD/hook/starts ) & GBG=$!
 G0=$(date +%s); TSX="NX4_HMG_POLL=1 NX4_GUARD_DELAY=600 NX4_DMESG=$T/dmesg"; ts $U; TSX=; G1=$(date +%s); wait $GBG
 check "  watcher가 starts를 0으로 쓰면 확인 시각 전이라도 바로 멈춤" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "이번 시작이 아직 확인되지 않음(starts=2" $K/install.log && grep -q "이번 시작이 확인됨(starts=0" $K/install.log && [ $((G1 - G0)) -lt 120 ] && [ "$(pg state)" = reboot ]' || { echo "  걸린 시간 $((G1 - G0))초"; cat $K/install.log; }
