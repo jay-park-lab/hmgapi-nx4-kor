@@ -7,7 +7,7 @@
 > - 2.1.1(2026-11-26)은 2.1.0에 HMG-API 1.1.0-rc.10과 NEMESIS 1.17 경고를 더한 판입니다.
 > - 2.1.0은 2026-11-25에 태그(`v2.1.0`)만 달렸고 릴리스 묶음은 없습니다. 묶음을 만들기 전에 HMG-API가 rc.8 릴리스를 지워, 빌드가 HMG-API USB 묶음을 받지 못하고 멈췄습니다(배포 키는 쓰이지 않음).
 > - 2.0.x는 정식으로 내지 않고 끝냈습니다. 베타 묶음(`v2.0.0-beta.*`~`v2.0.4-beta.1`)은 릴리스에 그대로 둡니다.
-> - **무선 카플레이·안드로이드 오토는 차에서 아직 확인하지 못했습니다.** 테스트한 차(NX4HEV 260902)는 내비에 Wi-Fi 칩이 없습니다. USB Wi-Fi 동글 지원은 2.2.0에서 합니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48), [#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60)).
+> - **무선 카플레이는 2.2.0 베타에서 USB Wi-Fi 동글(RTL8831BU)로 차에서 동작했습니다**(2026-11-30 2.2.0-beta.4에서 처음, 12-07 2.2.0-beta.7에서는 동글을 뺐다 꽂아도 돌아옴, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). 테스트한 차(NX4HEV 260902)는 내비에 Wi-Fi 칩이 없어 무선은 동글로만 씁니다. 동글 지원(관리 앱에서 동글 켜기 포함, [#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60))은 2.2.0에 들어가고 정식 2.1.2에는 없습니다. 무선 안드로이드 오토는 차에서 아직 확인하지 못했습니다.
 > - 구성, 설치 방법, 판 번호가 예고 없이 바뀔 수 있습니다.
 > - ⚠️ **NEMESIS 1.17이 깔린 차에서는 HMG-API를 1.1.0-rc.10 이상으로 올리기 전에 지우지 마세요**([Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)).
 >   - rc.8 이하를 지우면 재부팅 한두 번 뒤 Android가 뜨지 않을 수 있습니다.
@@ -23,7 +23,7 @@
 
 | 일 | 맡는 곳 |
 |---|---|
-| 무선 카플레이·안드로이드 오토 훅, 계기판·HUD 길안내 | 공식 무선 모드. 카플레이 계기판·HUD 길안내는 이 저장소의 모드가 한국 차에 맞춰 덮어씁니다(Korea Projection 보정, [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)). 공식 모드와 같은 훅 지점은 `change`·`observe`로만 겁니다(`replace` 둘은 함께 켜지지 않음, [#17](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/17)). 그 밖의 한국 맞춤도 이 저장소의 모드에 넣습니다([#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)) |
+| 무선 카플레이·안드로이드 오토 훅, 계기판·HUD 길안내 | 공식 무선 모드. 카플레이 계기판·HUD 길안내는 이 저장소의 모드가 한국 차에 맞춰 덮어씁니다(Korea Projection 보정, [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)). 공식 모드와 같은 훅 지점은 `change`·`observe`로만 겁니다(`replace` 둘은 함께 켜지지 않음, [#17](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/17)). 그 밖의 한국 맞춤도 넣는다면 이 저장소의 모드에 넣습니다. 2.0.x 한국 포크의 `aa_ready_resend`·`aa_name_hold`·`star_popup_skip`은 넣지 않기로 했습니다([#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64), 2026-11-30) |
 | 핫스팟(프로젝션 AP), 순정 핫스팟 기능 | HMG-API(공식 모드가 `"wifi": {"projection": true}`로 요청) |
 | HMG-API 설치·업데이트, 공식 모드 설치, NX4 map 만들기·확인, 되돌리기(옛 NX4 KOR 2.0.x 정리 포함. 2.0.x는 공식 모드와 함께 설 수 없음, `conflicts`) | 이 저장소의 USB 설치기 |
 | 설치 진행·판정 화면, USB 진단 기록 수집 | 이 저장소의 관리 앱. 지금 UI를 그대로 둡니다(지우기 버튼은 두지 않음, [#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)). 예외로 USB 진단 기록 수집은 설치 진행 화면과 같은 진행 화면으로 바꿨습니다(2026-12-03 사용자 결정) |
@@ -76,7 +76,7 @@
 
 **투싼 NX4**만 받습니다. 가솔린(`NX4`)과 하이브리드(`NX4HEV`), 한국 내비 소프트웨어 260902(`NX4….KOR.….260902`)입니다. 다른 차와 다른 소프트웨어에는 HMG-API가 설치하지 않습니다.
 
-- 원본(Korea Projection)에서는 두 차 모두 무선 연결이 확인됐습니다([#125](https://github.com/StopDragon/korea-projection/issues/125), [#126](https://github.com/StopDragon/korea-projection/issues/126)). 다만 같은 판에서도 Wi-Fi 부품이 없는 차가 있습니다(2026-11-23 NX4HEV 260902, [#38](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/38)). 그런 차에서는 관리 앱이 "Wi-Fi 부품이 없는 것으로 보여…"를 보이고, 무선은 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48))을 기다립니다. 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로 씁니다.
+- 원본(Korea Projection)에서는 두 차 모두 무선 연결이 확인됐습니다([#125](https://github.com/StopDragon/korea-projection/issues/125), [#126](https://github.com/StopDragon/korea-projection/issues/126)). 다만 같은 판에서도 Wi-Fi 부품이 없는 차가 있습니다(2026-11-23 NX4HEV 260902, [#38](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/38)). 그런 차에서는 관리 앱이 "Wi-Fi 부품이 없는 것으로 보여…"를 보이고, 무선은 USB Wi-Fi 동글로 씁니다(2.2.0, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로 씁니다.
 - NX4 map은 HMG-API에도 이 모드에도 없습니다. HMG-API가 그 차의 파일로 map을 만들고(`engine map-car --write`) 차에서 확인한(`verify-map`) 뒤에만 훅이 켜집니다. 공식 무선 모드의 차 목록에도 NX4가 없어 "Install anyway"(`--any-car`)로 넣습니다.
 
 ## 필요한 것
@@ -169,7 +169,7 @@ NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 다섯입니다.
 
 무선 기능의 설정은 HMG-API 앱의 "Wireless CarPlay + Android Auto"(공식 무선 모드)에 있습니다. 그중 `bridge`(Wireless CarPlay)를 끄면 무선 카플레이가 되지 않고 관리 앱이 `bridgeoff`를 보입니다. 계기판·HUD 길안내는 `tbt`입니다. 한국 카플레이 길안내도 공식 모드의 `tbt`가 켜져 있어야 합니다(아이폰에 길안내를 받는다고 알리고, 순정 내비가 계기판에 끼어드는 것을 막는 일은 공식 모드가 합니다). 설정을 바꾼 뒤에는 HMG-API 앱에서 변경 사항을 적용하고 재부팅합니다.
 
-2.0.x의 `nx4-kor` 설정(`tbt_fit`, `aa_ready_resend`, `aa_name_hold`, `star_popup_skip` 등 한국 포크 기능)은 없어졌습니다. `tbt_fit`에 해당하는 카플레이 보정은 `kor_tbt`로 다시 넣었고([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)), 나머지를 이 모드에 넣을지는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)에서 정합니다.
+2.0.x의 `nx4-kor` 설정(`tbt_fit`, `aa_ready_resend`, `aa_name_hold`, `star_popup_skip` 등 한국 포크 기능)은 없어졌습니다. `tbt_fit`에 해당하는 카플레이 보정은 `kor_tbt`로 다시 넣었고([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)), `aa_ready_resend`·`aa_name_hold`·`star_popup_skip`은 넣지 않기로 했습니다([#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64), 2026-11-30).
 
 ## 알아 두실 점
 

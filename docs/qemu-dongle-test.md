@@ -115,7 +115,7 @@ PR #103(DHCP)의 첫 판으로 돌린 결과입니다. 폰 하나로 붙었습�
 | AP 5GHz 149번(국가 코드 없이, `hostapd` 국가 코드 없음·`country_code=KR`) | 둘 다 서지 않음(아래 첫 결과와 같음, "Configured channel (149) … not found") |
 | `rmmod` | 모두 종료 코드 0, 커널 멈춤 없음. AP를 쓴 뒤 내릴 때 드라이버 경고 하나(아래와 같음) |
 
-차에서 순정 HAL이 주는 인자만으로 올라가도 5GHz 149번 AP를 띄울 수 있게 되었습니다(게스트 기준. 차 확인은 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)).
+차에서 순정 HAL이 주는 인자만으로 올라가도 5GHz 149번 AP를 띄울 수 있게 되었습니다(게스트 기준. 차 확인은 [`drivers/README.md`](../drivers/README.md) "차에서 확인할 것").
 
 ### 2026-11-27, RTL8831BU(사용자 동글 `0bda:b831`), `matrix`, HAL 패치에 국가 코드가 없을 때
 
@@ -139,7 +139,7 @@ PR #93 리뷰 반영 뒤 판(게스트 `HZ=100`, 스택 보호 REGULAR)으로 �
 - 차 커널도 내장 규제 DB가 없고(`CFG80211_INTERNAL_REGDB` 꺼짐), 안드로이드 4.4에는 보통 CRDA가 없습니다.
 - 순정 `bcmdhd`는 국가 코드를 `nvram_path`(`bcmdhd.cal`)의 `ccode` 같은 값으로 받을 수 있지만, 우리 패치는 `nvram_path`를 받아 두기만 합니다.
 
-그래서 HAL 패치의 기본 국가 코드를 KR로 두었습니다(위 결과). 차 확인(netd가 만드는 `hostapd.conf`의 `country_code` 줄(비밀번호가 든 파일이라 그 줄만), `bcmdhd.cal`의 `ccode` 줄)은 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)과 `drivers/README.md` "차에서 확인할 것"에 있습니다.
+그래서 HAL 패치의 기본 국가 코드를 KR로 두었습니다(위 결과). 차 확인(netd가 만드는 `hostapd.conf`의 `country_code` 줄(비밀번호가 든 파일이라 그 줄만), `bcmdhd.cal`의 `ccode` 줄)은 `drivers/README.md` "차에서 확인할 것"에 있습니다(예전 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48) 체크리스트, 결과를 적을 곳도 거기).
 
 폰으로 붙기와 쓰는 중에 뽑기(`interactive`)는 위 2026-11-28 결과에 있습니다.
 

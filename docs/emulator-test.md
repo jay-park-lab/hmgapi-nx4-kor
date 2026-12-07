@@ -277,7 +277,7 @@ sh scripts/build-app.sh               # .env.local의 NX4_APP_KEYS(배포용 키
 - 차의 실제 재부팅. 이 테스트의 `watch.sh`는 root(`status.sh --take`)의 답만 흉내 냅니다.
 - 실차 USB 마운트와 HMG-API 수동 서비스 실행.
 - 관리 앱을 열 때 `launch` 서비스가 상태 파일을 새로 써 결과 화면을 다시 그리는 길(에뮬레이터에는 `hmgapid`가 없어 돌지 않음). 그때 진단 띠가 끝까지 따라가는지는 차에서 봅니다([`design.md`](design.md) "차에서 확인할 것", PR #134 리뷰 1).
-- 차 화면 맨 위 시스템 줄의 `<`가 앱에 뒤로 키로 가는지. 이 시험은 `keyevent 4`만 봅니다(차에서 확인, [`design.md`](design.md) "차에서 확인할 것", 결과는 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)).
+- 차 화면 맨 위 시스템 줄의 `<`가 앱에 뒤로 키로 가는지. 이 시험은 `keyevent 4`만 봅니다(차에서 확인, [`design.md`](design.md) "차에서 확인할 것". 결과를 적을 곳도 거기 있습니다).
 
 ## 마지막 결과
 

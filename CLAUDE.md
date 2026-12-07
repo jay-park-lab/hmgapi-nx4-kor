@@ -7,7 +7,7 @@
   - **다른 프로젝트(공식 무선 모드, HMG-API, Korea Projection)에 기여하는 길은 선택지에 넣지 않습니다**(2026-11-25 사용자 결정). 고침과 한국 맞춤은 이 저장소의 모드에 넣습니다. 공식 모드와 같은 훅 지점은 `change`·`observe`로만 겁니다(`replace`로 겹치면 공식 모드가 꺼짐, #17).
   - 한국 카플레이 길안내([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)): KP의 보정을 `hooks/`로 가져와 공식 모드 옆 DiPO에서 돌립니다(`docs/design.md` "한국 카플레이 길안내"). 그 안의 아이콘·HUD 목록·다시 보내기·차선 그림은 [#146](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/146)부터 이 모드가 새로 쓴 코드입니다.
   - 근거와 역할 표는 [#38](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/38)과 `docs/design.md` "2.1.0 구조"에 있습니다. 2.1.0의 할 일 [#45](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/45)와 첫 차 확인 [#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)은 닫았습니다.
-  - 다음 판 2.2.0(마일스톤 2.2.0)은 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48))과 관리 앱 동글 켜기([#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60), 2026-12-05 [무선 다시 붙이기]에 합침)입니다. 우리 모드에 넣을 다른 한국 맞춤과 남은 차 확인은 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)에 있습니다.
+  - 다음 판 2.2.0(마일스톤 2.2.0)의 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48))과 관리 앱 동글 켜기([#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60), 2026-12-05 [무선 다시 붙이기]에 합침)는 끝나 닫았습니다(#48은 2.2.0-beta.7에서 RTL8831BU로 무선 카플레이가 동작해 2026-12-07 닫음). 남은 동글 replug 경합은 [#149](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/149)입니다. 한국 맞춤 목록과 남은 차 확인을 모으던 [#64](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/64)도 닫았고(2026-11-30), 그 뒤 차 확인과 문제는 항목마다 이슈로 남깁니다(아래 "문서 위치").
   - 모드(`mod/`)와 관리 앱 판정은 2.1.0 구조로 바꿨습니다(한국 포크 무선 모드 2.4.5와 `svc/hotspot.sh`를 빼고 관리 앱·`launch` 서비스·`svc/lib.sh`만 남김). USB 설치기(`usb/troubleShooter`, `scripts/build.sh`)도 2.1.0 구조로 바꿨습니다(HMG-API 쪽 일, 공식 무선 모드 설치, 옛 2.0.x 되돌리기, map·적용, PR #52). 2.0.x는 정식 없이 끝냅니다.
   - 2.0.x의 마지막 `release/2.0.4`(`v2.0.4-beta.1`)는 `main`에 합치지 않고 지웠습니다.
 - 관리 앱은 지금 UI를 그대로 둡니다(사용자 결정). 예외로 결과 화면 제목 줄 왼쪽 위의 `<`는 차 화면 맨 위 시스템 줄의 `<`와 겹쳐 뺐습니다(2026-11-27 사용자 결정).
@@ -38,7 +38,7 @@
 - 설계·시험 문서는 `docs/`에 둡니다. 새로 만들면 위 표와 `README.md`의 "만들기와 시험" 표에 함께 적습니다.
 - 동작을 바꾸면 같은 변경에서 해당 문서도 고칩니다.
 - 정하지 않은 일(사용자의 결정을 기다리는 안, 지원할지 정하지 않은 판 등)과 이후 할 일은 GitHub 이슈로 관리합니다(`gh issue create --label "결정 필요"` 등). 저장소 문서에는 따로 목록을 두지 않고 이슈 링크(`[#번호](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/번호)`)로 가리킵니다. 이슈에는 지금 상태, 정할 것, 아는 선택지, 근거(문서·코드·PR)를 적습니다. 정해지면 결정·날짜·반영한 PR을 이슈에 적고 닫습니다. 정하지 않기로 하면 그 이유를 적고 닫습니다. 예전 `docs/open-issue.md`의 OI-1~10은 #13~#22로 옮겼습니다.
-- 해야 할 것이 정해진 확인 목록(예: `docs/design.md` "차에서 확인할 것")은 그 문서에 그대로 둡니다. 확인 결과는 그 항목을 맡은 이슈(무선·동글은 #48, 그 밖은 #64, 새 항목이면 `차 확인` 라벨로 새 이슈)에 적고, 결과로 무엇을 할지 정해야 하면 `결정 필요` 이슈를 엽니다.
+- 해야 할 것이 정해진 확인 목록(예: `docs/design.md` "차에서 확인할 것")은 그 문서에 그대로 둡니다. 확인 결과는 그 항목을 맡은 이슈에 적고(닫힌 이슈면 그 이슈에 댓글로), 맡은 이슈가 없으면 `차 확인` 라벨로 새 이슈를 엽니다. 차에서 문제가 다시 나면 맡은 이슈를 다시 열고, 맡은 이슈가 없는 문제는 `bug` 라벨로 새 이슈를 엽니다. 결과를 한곳에 모으는 묶음 이슈는 두지 않습니다(전에 모으던 #48·#64는 닫음). 결과로 무엇을 할지 정해야 하면 `결정 필요` 이슈를 엽니다.
 
 ## 스킬
 
