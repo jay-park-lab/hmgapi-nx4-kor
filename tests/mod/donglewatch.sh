@@ -45,10 +45,14 @@ dgrun NX4_DONGLE_SETTLE=0 NX4_DONGLE_WATCH=0.2 NX4_DONGLE_WATCHN=20; wait $_dc
 check "  기준을 정할 때 장치 번호를 못 읽은 동글은, 번호가 읽히면(2) 그것을 기준으로 삼고 새로 붙음으로 보지 않음(#149)" \
   '[ "$(cat $T/dg.rc)" = 0 ] && grep -q "지켜봄" $T/dg.out && grep -q "동글 0bda:b831(4-1)의 장치 번호를 이제 읽음(2): 켜지 않고 지켜보기의 기준으로 삼음" $T/dg.out && ! grep -q "새로 붙음" $T/dg.out && ! grep -q "켜기 시작" $T/dg.out' || cat $T/dg.out
 # 기준을 정할 때 장치 번호를 못 읽은 동글이 그대로 빠짐(빠지는 중이었음): 빠진 것을 알아채 "동글이 빠짐"을 남기고, 나중에 같은 포트에
-# 다시 꽂으면(번호 9) 기준으로 삼지 않고 켬(PR #152 리뷰 1). 빼기·꽂기는 지켜보기가 시작된 뒤에 하고, 그 사이는 여러 주기
+# 다시 꽂으면(번호 9) 기준으로 삼지 않고 켬(PR #152 리뷰 1). 빼기는 지켜보기가 시작된 뒤에, 다시 꽂기는 "동글이 빠짐" 줄이 나온 뒤에
+# 한다: 한 주기 안에 다시 꽂히면 빠진 때를 못 보는 것이 설계이므로, 바쁜 PC에서도 시각에 기대지 않게(규칙 7, PR #152 리뷰 3).
+# 고치기 전 코드는 그 줄을 내지 않아 기다림 상한(10초) 뒤에야 꽂고, 그때는 지켜보기가 끝나 있어 실패한다
 dgreset; rm -f $T/dusb/4-1/devnum; mkdir -p $T/dnet/wlan0; echo 0x1003 > $T/dnet/wlan0/flags; echo "1 root 0:00 hostapd x.conf" > $T/ps.out
 ( _w=0; until grep -q "지켜봄" $T/dg.out 2>/dev/null || [ $_w -ge 100 ]; do /bin/sleep 0.1; _w=$((_w+1)); done
-  /bin/sleep 0.5; usbgone $T/dusb 4-1; /bin/sleep 1.5; usbdev $T/dusb 4-1 0bda b831 9 ) & _dc=$!
+  /bin/sleep 0.5; usbgone $T/dusb 4-1
+  _w=0; until grep -q "동글이 빠짐" $T/dg.out 2>/dev/null || [ $_w -ge 100 ]; do /bin/sleep 0.1; _w=$((_w+1)); done
+  usbdev $T/dusb 4-1 0bda b831 9 ) & _dc=$!
 dgrun NX4_DONGLE_SETTLE=0 NX4_DONGLE_WATCH=0.2 NX4_DONGLE_WATCHN=25; wait $_dc
 check "  기준을 정할 때 장치 번호를 못 읽은 동글이 그대로 빠지면 빠짐을 남기고, 나중에 다시 꽂으면(9) 켬(PR #152 리뷰 1)" \
   'grep -q "동글이 빠짐(다시 꽂으면 켬)" $T/dg.out && grep -q "동글 0bda:b831(4-1, 장치 번호 9)가 새로 붙음" $T/dg.out && ! grep -q "이제 읽음" $T/dg.out && [ "$(grep -c "켜기 시작" $T/dg.out)" = 1 ]' || cat $T/dg.out
