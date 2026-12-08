@@ -1,0 +1,35 @@
+# 이미 모은 순정 파일의 md5(진단 svc/diag.sh의 stock_take, 2026-12-08 사용자 결정). 진단은 md5가 여기 있는 순정 파일을 USB에 복사하지
+# 않고 stock/list.txt에 md5와 경로만 적는다. 펌웨어가 바뀌어 md5가 다르면 다시 모은다. 파일 자체는 저장소에 두지 않는다(순정 바이너리).
+# 새로 모은 파일을 PC의 순정 파일 모음에 옮긴 뒤 그 md5를 여기 더한다. 줄마다 "<md5>  <차의 경로>"이고 진단은 md5만 본다.
+# 빈 파일의 md5(d41d8cd98f00b204e9800998ecf8427e)는 넣지 않는다(/proc/config.gz를 못 읽어 빈 사본이 된 것을 이미 모은 것으로 보지 않게).
+# 내비 260902(KVT49L) NX4 하이브리드, 2026-11-28~12-08 진단 기록 14개에서 모음
+1fd51a10a44ae9ff77fa9ecc94192026  /proc/config.gz
+fde208439f993986a60396e759797a01  /system/app/Iap2ServerApp.apk
+ca4df8f1034fa3991b4ea7c38d3e10c7  /system/app/Iap2ServerApp.odex
+b85f28ec6dbe81b9efeffb01ca47bbc4  /system/framework/automotive.odex
+2f7dbb82d4b3d12c0a35e68b377e59e8  /system/framework/com.hkmc.ext.hcan.odex
+bb5ec5652b127a8fdcf1b7468b8058bd  /system/framework/com.infobank.odex
+fe2e69fe933cf4f3c297a89b1fe54c5a  /system/lib/libIap2Acc.so
+28b2ef844eae568b1f655c618a4edae3  /system/lib/libIap2Ea.so
+f50a09bcb3b09d4fbb9f26f1ce44abff  /system/lib/libiap2DB.so
+18d67f40487f4786735b7b728b1a6141  /system/lib/libiap2audio.so
+153a97fd6d2c62dc58286aa47c35feb3  /system/lib/libiap2client.so
+8abfbae7cd32aa31c508040b3b7c7426  /system/lib/libiap2eanative.so
+27cf13e18555023d09c6b2db3a07f313  /system/lib/libiap2osandroid.so
+fc7cb675b46a44bd893a1edc054c5e71  /system/lib/libiap2session.so
+42959e6f13265887d4034c6a9c137d17  /system/lib/libiap2util.so
+57a8e4c56c96c64f62db3387fbafbfdc  /system/onebin/ax1_kr/featurexml.cfg
+0e3ea2c7a6cb89cca83f43a91b5948dc  /system/onebin/ax1pe_kr/featurexml.cfg
+2b3c7072e10931f384da898a01f2be15  /system/onebin/cn7n_kr/featurexml.cfg
+a00155b6eb21aa32cddbd89f3b91015d  /system/onebin/hrev22_kr/featurexml.cfg
+c86037d52446218fb8981cf8e3032ec4  /system/onebin/hrev24_kr/featurexml.cfg
+8d9962bcede0a30a564509371fa3cce3  /system/onebin/lx2pe_kr/featurexml.cfg
+0897389f80882e8329a36846c405aaf4  /system/onebin/neev_kr/featurexml.cfg
+8970d99914113b248381750c48a325b8  /system/onebin/nx4_kr/featurexml.cfg
+59ee50dfcfc3ba4ab313001dcd136856  /system/onebin/nx4hev_kr/featurexml.cfg
+57a8e4c56c96c64f62db3387fbafbfdc  /system/onebin/osnpe_kr/featurexml.cfg
+f097697559c3f9600387de603522e295  /system/onebin/qx23_kr/featurexml.cfg
+f097697559c3f9600387de603522e295  /system/onebin/qx27_kr/featurexml.cfg
+8bc6cf9079103078e077f654179c2829  /system/onebin/us424_kr/featurexml.cfg
+31a3f00ea94b964355ab446b63440751  /system/onebin/us4_kr/featurexml.cfg
+af839e357a34882c6a50cf680d882835  /system/onebin/us4hev_kr/featurexml.cfg
