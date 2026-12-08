@@ -239,9 +239,13 @@ public final class RearBeltTest {
         pm.setAccessible(true);
         n = mod.logs.size();
         Object v = Hooks.call(proxy, pm);
-        check("caller side, right buckle: the stock result as it is, a line with the value as a number (" + last() + ")",
-                Byte.valueOf((byte) 0).equals(v) && mod.logs.size() == n + 1 && last().startsWith(RearBelt.LOG + "getRrRtStBltSwSta = 0 (asked in ")
-                        && last().endsWith("; first query)"));
+        // this app has no context, so the first buckle query also logs that a #127 test value set later can't reach it
+        check("caller side, right buckle: the stock result as it is, a line with the value as a number, after the start line of "
+                        + "the test value with no app context (" + mod.logs.subList(n, mod.logs.size()) + ")",
+                Byte.valueOf((byte) 0).equals(v) && mod.logs.size() == n + 2
+                        && mod.logs.get(n).equals(RearBelt.LOG + "test value for the rear buckles at the start: off (stock values) "
+                                + "(in com.example.telematics; no app context: a change is read when the process starts again)")
+                        && last().startsWith(RearBelt.LOG + "getRrRtStBltSwSta = 0 (asked in ") && last().endsWith("; first query)"));
 
         n = mod.logs.size();
         for (int k = 0; k < 600; k++) {
@@ -336,6 +340,22 @@ public final class RearBeltTest {
         check("the receiver can't be registered: the value read at the start still given, the start line says a change needs a restart ("
                         + mod.logs.get(n) + ")",
                 Byte.valueOf((byte) 1).equals(nr2) && mod.logs.get(n).endsWith("; receiver not registered (SecurityException): a change is read when the process starts again)"));
+
+        // off at the start and the receiver can't be registered: a value set later never reaches this process, so the start
+        // line says so even though the value is off (PR #157 review 1)
+        boot(ITM_HSCANService.class, HCAN);
+        c = new Context();
+        c.failRegister = true;
+        Process.pid = 804;
+        app("com.example.telematics", HCAN, c);
+        testFile(null);
+        n = mod.logs.size();
+        Object nr3 = ask(tp, "getRrRtStBltSwSta");
+        check("off at the start and the receiver can't be registered: the stock value, and a start line says a change needs a restart ("
+                        + mod.logs.subList(n, mod.logs.size()) + ")",
+                Byte.valueOf((byte) 1).equals(nr3) && mod.logs.size() > n && mod.logs.get(n).equals(RearBelt.LOG
+                        + "test value for the rear buckles at the start: off (stock values) (in com.example.telematics; receiver not registered "
+                        + "(SecurityException): a change is read when the process starts again)"));
         testFile(null);
 
         System.out.println(fail == 0 ? "ok" : "FAIL");

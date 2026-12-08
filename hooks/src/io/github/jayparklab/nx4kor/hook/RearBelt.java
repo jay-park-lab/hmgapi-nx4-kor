@@ -298,8 +298,10 @@ final class RearBelt {
         int was = test;
         int v = BeltLog.testValue(readText(testFile));
         test = v;
-        // at the start only when on (the reminder that a value left on stays over a reboot), else each change
-        if (start ? v == BeltLog.TEST_OFF : v == was) return;
+        // at the start only when on (the reminder that a value left on stays over a reboot) or when a change can't reach this
+        // process (no context, receiver not registered: else a value set later is silently not given, PR #157 review 1);
+        // after the start, each change
+        if (start ? v == BeltLog.TEST_OFF && note == null : v == was) return;
         try {
             mod.log(LOG + "test value for the rear buckles " + (start ? "at the start: " : "from the manager app: ") + BeltLog.testName(v)
                     + (start ? "" : " (was " + BeltLog.testName(was) + ")") + " (in " + self()

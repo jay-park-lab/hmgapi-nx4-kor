@@ -332,7 +332,8 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
   - **훅이 읽는 때:** HSCAN을 쓰는 프로세스에서 첫 버클 조회 때 파일을 한 번 읽고 방송 받기를 겁니다(`RearBelt.testStart`). 그 뒤에는 방송이 올 때만 다시 읽습니다. 방송에는 내용이 없어, 다른 앱이 보내도 root가 쓴 파일을 다시 읽을 뿐입니다(HMG-API의 `state.json`·`STATE_CHANGED`와 같은 방식). 방송 받기를 걸지 못하면 시작 때 읽은 값을 쓰고, 바뀐 값은 그 프로세스가 다시 뜰 때 읽습니다(시작 줄에 그렇다고 남김).
   - **재부팅하면(2026-12-08 사용자 결정 "끌 때까지 유지"):** 값이 남습니다. 부팅 id로 거르지 않습니다. 잊힌 채 남지 않게, 관리 앱 표 줄의 값이 노란 글자로 "체결로 바꿔 보냄(테스트 중)"처럼 나오고, 훅은 켜진 값을 읽은 프로세스마다 시작 줄을 하나 남깁니다. 모드를 지우면(`preun.sh`) 파일도 지웁니다.
   - **기록:**
-    - 시작(켜져 있을 때만): `test value for the rear buckles at the start: 1 (latched) (in <프로세스>; the caller side gives it for getRrLfgStBltSwSta, getRrCtrStBltSwSta, getRrRtStBltSwSta until turned off)`
+    - 시작(켜져 있을 때): `test value for the rear buckles at the start: 1 (latched) (in <프로세스>; the caller side gives it for getRrLfgStBltSwSta, getRrCtrStBltSwSta, getRrRtStBltSwSta until turned off)`
+    - 시작(꺼져 있어도 바뀐 값을 받을 수 없을 때): 앱 context가 없거나 방송 받기를 걸지 못하면 그 까닭을 붙여 남깁니다. 예: `… at the start: off (stock values) (in <프로세스>; receiver not registered (SecurityException): a change is read when the process starts again)`. 이 줄이 없으면 관리 앱에서 켠 값이 그 프로세스에 닿지 않은 까닭을 알 수 없습니다(PR #157 리뷰 1)
     - 방송으로 바뀜: `test value for the rear buckles from the manager app: 0 (unlatched) (was 1 (latched)) (in <프로세스>; …)`. 같은 값이면 줄이 없습니다.
     - 조회 줄에 순정 값과 준 값을 함께 적습니다: `getRrRtStBltSwSta = 0, test value 1 given (asked in <프로세스>; first query)`. 둘 중 하나가 바뀌면 줄이 남습니다(`BeltLog.note`의 규칙 그대로).
     - root: `ap.log`에 `관리 앱에서 뒷좌석 버클 테스트 값: 체결(1). …`(방송을 보내지 못했거나 파일을 쓰지 못하면 그렇다고).
@@ -427,7 +428,7 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
   - 누르기 전·뒤를 `/data/local/tmp/nx4-kor/dongle-before.txt`·`dongle-after.txt`에 남깁니다(2026-11-26 결정). USB 장치와 붙은 드라이버·순정 자리·`bcmdhd`·`wlan.driver.status`·`/proc/modules`·`wlan0`·`hostapd`·지기와 nochip 기록·커널 줄 일부입니다. 커널 줄은 일련번호 줄을 빼고 MAC 꼴 값을 가립니다(busybox 1.8.1에도 되게 awk로, 리뷰 3). USB 진단 [모으기]가 `logs/`로 모읍니다. 줄은 `ap.log`에 남습니다.
   - "자세히" 표에는 묶음에 드라이버가 있을 때 "USB Wi-Fi 동글" 줄이 생깁니다("RTL8831BU (0bda:b831), 드라이버 걸림"·"… 안 걸림"·"안 꽂힘").
   - 하지 않는 것: AOA 가드(#60 계획 1)와 USB 다시 연결(계획 3)은 차 확인(가드 없이 꽂았을 때 동글이 먹통이 되는지) 뒤에 정합니다.
-- **뒷좌석 버클 테스트**([#127](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/127), 2026-12-08 사용자 요청과 결정, 관리 앱 UI 예외 다섯째): "자세히" 표 맨 아래에 "뒷좌석 버클 테스트" 줄을 둡니다(사용자 결정 "왼쪽 표 맨 아래 줄". 오른쪽 버튼 블록은 그대로). 하는 일과 값의 길은 위 "뒷좌석 벨트 조회 기록"의 "뒷좌석 버클 테스트 값"에 있습니다.
+- **뒷좌석 버클 테스트**([#127](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/127), 2026-12-08 사용자 요청과 결정, "관리 앱은 지금 UI를 그대로 둡니다"의 예외): "자세히" 표 맨 아래에 "뒷좌석 버클 테스트" 줄을 둡니다(사용자 결정 "왼쪽 표 맨 아래 줄". 오른쪽 버튼 블록은 그대로). 하는 일과 값의 길은 위 "뒷좌석 벨트 조회 기록"의 "뒷좌석 버클 테스트 값"에 있습니다.
   - 값: "끔(순정 값)"(회색), "체결로 바꿔 보냄(테스트 중)"·"미체결로 바꿔 보냄(테스트 중)"(노란 글자 `Ui.WARN`). 재부팅해도 끌 때까지 남으므로(2026-12-08 사용자 결정 "끌 때까지 유지") 켜져 있다는 것을 표 줄 글자 크기 그대로 색으로만 알립니다. 값은 공개 파일 `/data/hmgapi/public/nx4-kor-belt.txt`를 화면을 그릴 때 한 번 읽습니다.
   - 누르면 고르는 창(제목 "뒷좌석 버클 테스트", 체결 / 미체결 / 끔(순정 값) 중 지금 값에 표시, [바꾸기]·[취소])을 띄웁니다. [바꾸기]를 누르면 `belt.req`를 쓰고 서비스 `req`를 부르고, 줄은 "바꾸는 중…"이 됩니다. 공개 파일의 `id`가 그 요청이 되면 줄을 고치고 버튼 위에 "뒷좌석 버클 값을 체결로 바꿔 보냅니다. 재부팅해도 남으니 테스트가 끝나면 끔으로 돌려 주세요."(끔이면 "뒷좌석 버클 테스트를 껐습니다. 순정 값으로 돌아갑니다.")를 보입니다. 20초 안에 바뀌지 않거나 서비스를 부르지 못하면 노란 띠 "뒷좌석 버클 테스트 값을 바꾸지 못했습니다. 다시 눌러 주세요."입니다. 재부팅·다시 붙이기 기다림 안내는 덮지 않습니다.
   - busybox를 실행하지 못한 내비(`nobb`)에는 줄이 없습니다(root가 요청을 받지 못함).
