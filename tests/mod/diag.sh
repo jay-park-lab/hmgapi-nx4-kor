@@ -290,7 +290,7 @@ rm -f $R/proc/config.gz; rm -rf $K/diag; collect_usb
 rm -f $T/bin/cp
 check "관리 앱 진단 수집(동글 준비): /proc/config.gz가 없으면 그렇다고 적고 설치기는 그대로 끝남" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "config.gz 없음" $(dg)/dongle/config-sum.txt && grep -q "/proc/config.gz가 없음" $T/diag.log'
-check "관리 앱 진단 수집(#90): 도중에 실패한 복사(대문자 이름 libIAP2bad.so)는 덜 쓴 사본을 지우고 stock/list.txt에 실패·기록에 적고(none.txt 없음), collection-errors.txt에 적어 결과를 partial로 알림(\"이제 USB를 빼도 됩니다\"가 아님, PR #158 리뷰 1)" \
+check "관리 앱 진단 수집(#90): 도중에 실패한 복사(대문자 이름 libIAP2bad.so)는 덜 쓴 사본을 지우고 stock/list.txt에 실패·기록에 적고(none.txt 없음), collection-errors.txt에 적어 결과를 완료가 아닌 partial로 알림(PR #158 리뷰 1·4)" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -qxe "- 실패 /system/lib/libIAP2bad.so" $(dg)/stock/list.txt && [ ! -e $(dg)/stock/system/lib/libIAP2bad.so ] && [ ! -f $(dg)/iap2/none.txt ] && grep -q "순정 파일 1개를 복사하지 못함(stock/list.txt의 실패)" $T/diag.log && grep -qx "순정 파일 1개를 복사하지 못함(stock/list.txt의 실패)" $(dg)/collection-errors.txt && grep -q "^123 partial NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || { ls -laR $(dg)/stock; cat $(dg)/stock/list.txt "$HD/public/nx4-kor-diag.txt"; }
 rm -f $R/system/lib/libIAP2bad.so
 # Interrupted jobs, unrelated directories and completed reports on the same stick.
