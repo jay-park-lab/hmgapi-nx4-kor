@@ -1,5 +1,5 @@
 #!/bin/sh
-# tests/mod/statustake.sh: status.sh --take(관리 앱의 재부팅·무선 다시 붙이기 요청)(#124 영역 파일). 입구 tests/mod-test.sh가 부른다: sh tests/mod-test.sh statustake
+# tests/mod/statustake.sh: status.sh --take(관리 앱의 재부팅·무선 다시 붙이기·뒷좌석 버클 테스트 요청)(#124 영역 파일). 입구 tests/mod-test.sh가 부른다: sh tests/mod-test.sh statustake
 # 규칙은 docs/development.md "테스트": 이 영역에 필요한 것은 이 영역 안에서 만든다(tests/lib.sh의 만드는 함수), 파일은 ${T} 안에만 쓴다
 B=$(cd "$(dirname "$0")/../.." && pwd)
 . "$B/tests/lib.sh"
@@ -98,4 +98,28 @@ rm -f $T/bin/setsid
 # 감시자는 없다(#82): status.sh에 --watch·끝 시각 파일이 남지 않고, 관리 앱은 요청 뒤 서비스 req를 부른다
 check "  감시자 없음: status.sh에 --watch 인자·끝 시각 파일이 없고 서비스 req(svc/req.sh)는 status.sh --take를 돌림, 관리 앱은 요청 파일을 쓴 뒤 서비스 req를 부르고 감시자 파일을 보지 않음" \
   '! grep -q "= --watch" $TP/bin/status.sh && ! grep -qE "WATCHF|watch\.until|watch-?txt" $TP/bin/status.sh && grep -q "^exec sh \$NX4_APP/bin/status.sh --take$" $TP/svc/req.sh && grep -q "svcStart(\"req\")" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java && ! grep -qE "WATCHF|nx4-kor-watch" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java'
+# 뒷좌석 버클 테스트(#127, 2026-12-08 사용자 요청): --take가 belt.req를 받아 공개 파일(644)에 값을 쓰고 훅이 다시 읽게 내용 없는 방송을 보낸다(가짜 am)
+printf '#!/bin/sh\necho "$*" >> %s/amcalls\nexit ${AMRC:-0}\n' $RW > $T/bin/fakeam; chmod +x $T/bin/fakeam
+breq() { echo "$1 $2 $3 $4" > $RW/belt.req.tmp; mv -f $RW/belt.req.tmp $RW/belt.req
+  (export NX4_BTREQ=$RW/belt.req BTPUB=$RW/pub/nx4-kor-belt.txt NX4_AM=$T/bin/fakeam; rtake); }
+mkdir -p $RW/pub; c0=$(rbn); : > $RW/amcalls
+breq 8001 test-boot-id 95 1
+check "status.sh --take 뒷좌석 버클 테스트: 체결(1) 요청을 받아 공개 파일(644)에 belt=1·id, 방송 한 번, 요청 지움, ap.log에 줄, 재부팅 안 함" \
+  'grep -qx "belt=1" $RW/pub/nx4-kor-belt.txt && grep -qx "id=8001" $RW/pub/nx4-kor-belt.txt && [ "$(ls -l $RW/pub/nx4-kor-belt.txt | cut -c1-10)" = "-rw-r--r--" ] && [ "$(cat $RW/amcalls)" = "broadcast -a io.github.jayparklab.nx4kor.BELT_TEST" ] && [ ! -f $RW/belt.req ] && [ ! -f $RW/pub/nx4-kor-belt.txt.tmp ] && grep -q "관리 앱에서 뒷좌석 버클 테스트 값: 체결(1). 텔레매틱스 서비스가 읽는 뒷좌석 버클 3개 값을 바꿈(재부팅해도 끌 때까지 남음)" $RW/ap.log && [ "$(rbn)" = $c0 ]' || { ls -l $RW/pub; cat $RW/amcalls $RW/ap.log; }
+breq 8002 test-boot-id 95 0
+breq 8003 test-boot-id 95 off
+check "  미체결(0)·끔(off)도 받음(끔은 belt=off로 남겨 앱이 지금 값을 읽음), 방송은 바꿀 때마다" \
+  'grep -qx "belt=off" $RW/pub/nx4-kor-belt.txt && grep -qx "id=8003" $RW/pub/nx4-kor-belt.txt && [ "$(grep -c BELT_TEST $RW/amcalls)" = 3 ] && grep -q "뒷좌석 버클 테스트 값: 미체결(0)" $RW/ap.log && grep -q "뒷좌석 버클 테스트 값: 끔(순정 값)" $RW/ap.log' || cat $RW/ap.log
+breq 8004 test-boot-id 95 2
+breq 8005 other-boot 95 1
+breq 8006 test-boot-id 30 1
+check "  모르는 값·지난 부팅·40초보다 오래됨은 받지 않음(파일·방송 그대로, ap.log에 이유)" \
+  'grep -qx "belt=off" $RW/pub/nx4-kor-belt.txt && grep -qx "id=8003" $RW/pub/nx4-kor-belt.txt && [ "$(grep -c BELT_TEST $RW/amcalls)" = 3 ] && grep -q "뒷좌석 버클 테스트 요청 거절: 모르는 값(2)" $RW/ap.log && grep -q "뒷좌석 버클 테스트 요청 거절: 이번 부팅의 새 요청이 아님" $RW/ap.log && grep -q "뒷좌석 버클 테스트 요청 거절: 오래된 요청(70초)" $RW/ap.log && [ ! -f $RW/belt.req ]' || cat $RW/ap.log
+(export AMRC=1; breq 8007 test-boot-id 95 1)
+check "  방송을 보내지 못해도 파일은 씀(HSCAN을 쓰는 프로세스가 다시 뜰 때 읽음), ap.log에 그렇다고" \
+  'grep -qx "belt=1" $RW/pub/nx4-kor-belt.txt && grep -q "뒷좌석 버클 테스트 값: 체결(1). 파일은 썼지만 방송을 보내지 못함" $RW/ap.log' || cat $RW/ap.log
+rm -rf $RW/pub
+breq 8008 test-boot-id 95 0
+check "  공개 폴더가 없어 쓰지 못하면 방송 없이 ap.log에 한 줄" \
+  '[ ! -e $RW/pub ] && [ "$(grep -c BELT_TEST $RW/amcalls)" = 4 ] && grep -q "뒷좌석 버클 테스트 값을 쓰지 못함" $RW/ap.log' || cat $RW/ap.log
 area_end

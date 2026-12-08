@@ -5,7 +5,12 @@ import android.os.Parcel;
 import android.os.Process;
 import android.os.SystemClock;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.lang.reflect.Method;
+
+import android.content.Context;
+import android.content.Intent;
 
 import fakehscan.FrontOnly;
 import fakehscan.ITM_HSCANService;
@@ -91,6 +96,9 @@ public final class RearBeltTest {
         }
         RearBelt.tried = false;
         RearBelt.self = null;
+        RearBelt.test = BeltLog.TEST_OFF;
+        RearBelt.testStarted = false;
+        RearBelt.ctx = null;
         mod = new ModContext();
         new Nx4KorHooks().zygoteInit(mod);
         zygoteTried = RearBelt.tried;
@@ -98,15 +106,48 @@ public final class RearBeltTest {
 
     /** an app process forked from that zygote starts */
     static void app(String pkg, ClassLoader cl) {
+        app(pkg, cl, null);
+    }
+
+    static void app(String pkg, ClassLoader cl, Context c) {
         RearBelt.tried = zygoteTried;
         RearBelt.self = null;
-        new Nx4KorHooks().appLoaded(mod, new LoadedApp(pkg, cl, null));
+        new Nx4KorHooks().appLoaded(mod, new LoadedApp(pkg, cl, c));
+    }
+
+    /** #127: the test value file root writes (null: none) */
+    static File testFile;
+
+    static void testFile(String text) throws Exception {
+        if (text == null) {
+            testFile.delete();
+            return;
+        }
+        FileOutputStream o = new FileOutputStream(testFile);
+        o.write(text.getBytes("UTF-8"));
+        o.close();
+    }
+
+    /** a caller side query, as the stock caller makes it */
+    static Object ask(ITM_HSCANService proxy, String name) throws Throwable {
+        Method m = proxy.getClass().getDeclaredMethod(name);
+        m.setAccessible(true);
+        return Hooks.call(proxy, m);
+    }
+
+    static boolean logged(String s) {
+        for (String l : mod.logs) if (l.contains(s)) return true;
+        return false;
     }
 
     static final String RANGE = "getRrCtrStBltSwSta:byte, getRrLfgStBltSwSta:byte, getRrLftSBRMATSwSta:byte, getRrRhtSBRMATSwSta:byte, getRrRtStBltSwSta:byte";
 
     public static void main(String[] args) throws Throwable {
         onTransact = ITM_HSCANService.Stub.class.getDeclaredMethod("onTransact", int.class, Parcel.class, Parcel.class, int.class);
+        testFile = File.createTempFile("nx4kor-belt", ".txt");
+        testFile.delete();
+        testFile.deleteOnExit();
+        RearBelt.testFile = testFile.getPath();
 
         boot(null, null);
         app("com.example.telematics", HCAN);
@@ -198,9 +239,13 @@ public final class RearBeltTest {
         pm.setAccessible(true);
         n = mod.logs.size();
         Object v = Hooks.call(proxy, pm);
-        check("caller side, right buckle: the stock result as it is, a line with the value as a number (" + last() + ")",
-                Byte.valueOf((byte) 0).equals(v) && mod.logs.size() == n + 1 && last().startsWith(RearBelt.LOG + "getRrRtStBltSwSta = 0 (asked in ")
-                        && last().endsWith("; first query)"));
+        // this app has no context, so the first buckle query also logs that a #127 test value set later can't reach it
+        check("caller side, right buckle: the stock result as it is, a line with the value as a number, after the start line of "
+                        + "the test value with no app context (" + mod.logs.subList(n, mod.logs.size()) + ")",
+                Byte.valueOf((byte) 0).equals(v) && mod.logs.size() == n + 2
+                        && mod.logs.get(n).equals(RearBelt.LOG + "test value for the rear buckles at the start: off (stock values) "
+                                + "(in com.example.telematics; no app context: a change is read when the process starts again)")
+                        && last().startsWith(RearBelt.LOG + "getRrRtStBltSwSta = 0 (asked in ") && last().endsWith("; first query)"));
 
         n = mod.logs.size();
         for (int k = 0; k < 600; k++) {
@@ -216,6 +261,102 @@ public final class RearBeltTest {
         serve(s, 4);
         Object off = Hooks.call(proxy, pm);
         check("the mod turned off in the HMG-API app: no line, the stock result as it is", mod.logs.size() == n && Byte.valueOf((byte) 1).equals(off));
+        mod.on = true;
+
+        // #127 test (2026-12-08): the manager app's test value for the three rear buckles, on the caller side
+        boot(ITM_HSCANService.class, HCAN);
+        Context c = new Context();
+        Process.pid = 801;
+        app("com.example.telematics", HCAN, c);
+        Service t = new Service();
+        t.lfg = 0;
+        t.ctr = 0;
+        t.rt = 0;
+        t.lmat = 0;
+        ITM_HSCANService tp = t.proxy();
+        n = mod.logs.size();
+        Object none = ask(tp, "getRrRtStBltSwSta");
+        check("no test file: the stock result, no test line, listening for a change (" + last() + ")",
+                Byte.valueOf((byte) 0).equals(none) && mod.logs.size() == n + 1 && !logged("test value") && c.receivers.size() == 1
+                        && c.filters.get(0).actions.contains(RearBelt.TEST_ACTION));
+
+        boot(ITM_HSCANService.class, HCAN);
+        c = new Context();
+        Process.pid = 802;
+        app("com.example.telematics", HCAN, c);
+        testFile("belt=1\nid=77\n");
+        n = mod.logs.size();
+        Object rt = ask(tp, "getRrRtStBltSwSta");
+        check("test value latched (1) left from before (a reboot): the right buckle gives 1 as a byte, a start line and the query line with both values ("
+                        + mod.logs.subList(n, mod.logs.size()) + ")",
+                Byte.valueOf((byte) 1).equals(rt) && mod.logs.size() == n + 2
+                        && mod.logs.get(n).equals(RearBelt.LOG + "test value for the rear buckles at the start: 1 (latched) (in com.example.telematics; the caller side gives it "
+                                + "for getRrLfgStBltSwSta, getRrCtrStBltSwSta, getRrRtStBltSwSta until turned off)")
+                        && last().startsWith(RearBelt.LOG + "getRrRtStBltSwSta = 0, test value 1 given (asked in ") && last().endsWith("; first query)"));
+        check("  the left and centre buckles too",
+                Byte.valueOf((byte) 1).equals(ask(tp, "getRrLfgStBltSwSta")) && Byte.valueOf((byte) 1).equals(ask(tp, "getRrCtrStBltSwSta")));
+        check("  not the mats (the stock value)", Byte.valueOf((byte) 0).equals(ask(tp, "getRrLftSBRMATSwSta")));
+        Parcel sr = serve(t, 4);
+        sr.setDataPosition(4);
+        check("  not the service side: the reply as the service wrote it", sr.readInt() == 0);
+
+        testFile("belt=0\nid=78\n");
+        check("the file changed without the broadcast: not read again on a query (still 1)", Byte.valueOf((byte) 1).equals(ask(tp, "getRrRtStBltSwSta")));
+        n = mod.logs.size();
+        int got = c.deliver(new Intent(RearBelt.TEST_ACTION));
+        check("the broadcast: read again, a line with the old and new value (" + last() + ")",
+                got == 1 && mod.logs.size() == n + 1 && last().equals(RearBelt.LOG + "test value for the rear buckles from the manager app: 0 (unlatched) (was 1 (latched)) "
+                        + "(in com.example.telematics; the caller side gives it for getRrLfgStBltSwSta, getRrCtrStBltSwSta, getRrRtStBltSwSta until turned off)"));
+        t.rt = 1;
+        SystemClock.now += 1000;
+        n = mod.logs.size();
+        Object un = ask(tp, "getRrRtStBltSwSta");
+        check("  unlatched (0) given while the stock says 1, and the query line shows both (" + last() + ")",
+                Byte.valueOf((byte) 0).equals(un) && mod.logs.size() == n + 1 && last().startsWith(RearBelt.LOG + "getRrRtStBltSwSta = 1, test value 0 given ("));
+        n = mod.logs.size();
+        c.deliver(new Intent(RearBelt.TEST_ACTION));
+        check("  the broadcast again with the same file (anyone may send it): no line", mod.logs.size() == n);
+
+        mod.on = false;
+        check("the mod turned off in the HMG-API app: the stock result even with a test value", Byte.valueOf((byte) 1).equals(ask(tp, "getRrRtStBltSwSta")));
+        mod.on = true;
+
+        testFile("belt=off\nid=79\n");
+        n = mod.logs.size();
+        c.deliver(new Intent(RearBelt.TEST_ACTION));
+        Object back = ask(tp, "getRrRtStBltSwSta");
+        check("turned off in the manager app: a line, then the stock result (" + mod.logs.subList(n, mod.logs.size()) + ")",
+                Byte.valueOf((byte) 1).equals(back) && mod.logs.get(n).equals(RearBelt.LOG + "test value for the rear buckles from the manager app: off (stock values) "
+                        + "(was 0 (unlatched)) (in com.example.telematics)"));
+
+        boot(ITM_HSCANService.class, HCAN);
+        c = new Context();
+        c.failRegister = true;
+        Process.pid = 803;
+        app("com.example.telematics", HCAN, c);
+        testFile("belt=1\nid=80\n");
+        n = mod.logs.size();
+        Object nr2 = ask(tp, "getRrRtStBltSwSta");
+        check("the receiver can't be registered: the value read at the start still given, the start line says a change needs a restart ("
+                        + mod.logs.get(n) + ")",
+                Byte.valueOf((byte) 1).equals(nr2) && mod.logs.get(n).endsWith("; receiver not registered (SecurityException): a change is read when the process starts again)"));
+
+        // off at the start and the receiver can't be registered: a value set later never reaches this process, so the start
+        // line says so even though the value is off (PR #157 review 1)
+        boot(ITM_HSCANService.class, HCAN);
+        c = new Context();
+        c.failRegister = true;
+        Process.pid = 804;
+        app("com.example.telematics", HCAN, c);
+        testFile(null);
+        n = mod.logs.size();
+        Object nr3 = ask(tp, "getRrRtStBltSwSta");
+        check("off at the start and the receiver can't be registered: the stock value, and a start line says a change needs a restart ("
+                        + mod.logs.subList(n, mod.logs.size()) + ")",
+                Byte.valueOf((byte) 1).equals(nr3) && mod.logs.size() > n && mod.logs.get(n).equals(RearBelt.LOG
+                        + "test value for the rear buckles at the start: off (stock values) (in com.example.telematics; receiver not registered "
+                        + "(SecurityException): a change is read when the process starts again)"));
+        testFile(null);
 
         System.out.println(fail == 0 ? "ok" : "FAIL");
         System.exit(fail);

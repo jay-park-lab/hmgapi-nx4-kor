@@ -219,6 +219,15 @@ sequenceDiagram
     Note over S: AP가 섰으면 잠금을 reconnect.cpwait로 옮기고(동글 작업을 막지 않음) 새 연결을 60초까지 기다림
     S-->>App: 결과 파일(code, way, 걸린 초, 동글이면 drv) → 버튼 위에 안내
   end
+  opt 뒷좌석 버클 테스트("자세히" 표 맨 아래 줄, #127)
+    U->>App: 줄을 누르고 체결·미체결·끔 중 고름 → [바꾸기]
+    App->>App: 앱 개인 폴더에 belt.req(값 1·0·off)
+    App->>H: service-start req
+    H->>S: svc/req.sh → bin/status.sh --take
+    S->>F: 공개 파일 nx4-kor-belt.txt(belt=값, id) → am broadcast BELT_TEST(내용 없음)
+    Note over F: 텔레매틱스 서비스의 훅(RearBelt)이 방송을 받아 파일을 다시 읽고<br/>뒷좌석 버클 3개 조회 결과를 그 값으로(재부팅해도 끌 때까지)
+    F-->>App: 1초마다 공개 파일의 id를 봐 표 줄을 고치고 버튼 위에 안내
+  end
 ```
 
 판정은 `bin/status.sh`의 `st_verdict` 한 곳에서 정하고, 앞에서부터 처음 맞는 것이 판정입니다. 읽기만 하고 아무것도 바꾸지 않습니다(전체 표는 `design.md` "관리 앱").
