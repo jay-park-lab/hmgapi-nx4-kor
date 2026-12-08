@@ -272,6 +272,10 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
   - 됨: `the lane message (0x5204) is let through to DiPO (6 places written in memory)`
   - 쓰지 않음: `not this car's library (md5 …): this mod writes nothing`(다른 패키지가 파일을 고쳐 두었을 수도 있어 차선이 나오는지는 말하지 않음), `not the stock bytes (other at 0x… | partly changed already): this mod writes nothing`, `0x… isn't mapped read+write|read+exec at 0x…`, `couldn't write at 0x… (n of 6 written; …)`, `off (setting kor_tbt|kor_tbt_lanes)`, `turned off in the HMG-API app`, 이미 됨: `was already let through`
   - DiPO: `CarPlay lane 122:` 세션 요약 끝에 `bytesRead=`(바이트로 온 차선을 읽은 메시지 수)·`bytesUnread=`(못 읽어 버린 수)가 붙습니다. 처음 읽을 때 `lane bytes read`, 처음 못 읽을 때 `lane bytes unread` 요약이 나오고, 못 읽은 차선의 바이트(64바이트까지)가 `CarPlay lane 122: a lane's bytes didn't read (…)` 한 줄로 남습니다. `kor_tbt_log`를 켜면 연결마다 첫 메시지가 `CarPlay diag: lane 122 bytes items=<항목 수> <id>/<종류>/<크기>=<바이트>…`로 남습니다(항목마다 48바이트까지. 항목 3 차선 설명 글은 크기만).
+- **차에서 본 결과(2026-12-07~08, 2.2.0-beta.7·8):**
+  - 테스트한 차(NX4HEV 260902)에서 고침이 걸렸고(`… is let through to DiPO (6 places written in memory)`), 차선이 DiPO에 와서 모두 읽혔습니다(12-07에 TMAP 24번·네이버 지도 10번, 12-08에 4번, 모두 `bytesUnread=0`). 이 모드는 그 차선을 계기판 호출에 실어 보냈습니다.
+  - 그런데 그 차의 계기판에는 차선이 나오지 않았습니다. 순정 내비로 길안내를 받아도 나오지 않아(2026-12-07 사용자 확인), 그 차의 계기판이 내비 차선을 그리지 않는 것으로 보고 [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)을 닫았습니다.
+  - 같은 판의 내비라도 계기판(트림·사양)이 다르면 차선을 그릴 수 있습니다. 그래서 이 고침은 그대로 두고, 차선을 그리는 계기판을 단 차에서 맞게 나오는지는 아래 "차에서 확인할 것"으로 봅니다.
 - **성능:** iAP2 서버가 뜰 때 한 번 라이브러리 파일(약 210 KB)의 md5, ELF 머리 512바이트, `/proc/self/maps`를 읽고 여섯 곳을 짧게 읽고 씁니다. 라이브러리가 올라오기 전에는 다른 라이브러리 load마다 `/proc/self/maps`를 한 번 읽고(iAP2 서버가 뜰 때 몇 번), 그 뒤 load 훅은 바로 돌아갑니다. DiPO에서는 차선 메시지마다(폰이 차선 안내를 바꿀 때) 차선 8개까지 각 차선의 바이트(수십 바이트)를 서너 번 훑습니다(머리 세기·자리 적기·값 읽기). 새로 만드는 것은 차선마다 작은 배열 몇 개입니다.
 - **테스트:** `tests/tools/iap2lanes/Iap2LanesTest`(TrapBar 테스트 틀에 가짜 `/proc/self/maps`·ELF 머리 파일·메모리. 차 라이브러리는 쓰지 않음. 진입 클래스부터 "let through" 줄까지 한 번에 도는 것 포함)와 `NearFitTest`의 차선 부분(`LaneBytes`, `laneFrame`, `LaneArrows.lane`, `itemsLine`).
 - **한계(차에서 확인):** 여섯 곳과 차선 하위 항목의 꼴은 이 차의 라이브러리를 직접 풀어 확인했습니다. 앱마다 차선을 어떻게 보내는지(위 경로 각도 규칙, 테스트의 예시 바이트)는 다른 260902 차의 기록(2026-11-30, TMAP·네이버 지도·카카오내비)에서 왔고 이 차에서는 아직 보지 못했습니다. 계기판에 차선이 나오는지, 앱마다 화살표와 색이 맞는지는 차에서 봅니다(아래 "차에서 확인할 것"). 라이브러리 판이 다르면 아무것도 쓰지 않습니다.
@@ -637,7 +641,10 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   - `dongle/`에 차 커널 설정(`config.gz`·`config.txt`)이 있는지, `config.txt`가 드라이버 빌드의 커널 설정과 같은지(`sh drivers/config-sum.sh config.txt`가 "같음"), `wifi-strings.txt`에 HAL이 올리는 모듈 이름·insmod 인자가 보이는지. `mount.txt`에서 `system_server`의 mount 이름공간이 HMG-API 데몬과 같은지(다르면 mountinfo의 `shared`·`master`로 bind mount가 전해지는지), init과 이름공간이 다른 프로세스가 있는지, SELinux 모드와 데몬·`system_server`의 도메인, `avc:` 줄, HMG-API 데몬이 순정 bcmdhd(약 9.7초)보다 늦게 뜨는지([#80](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/80)). DSP OTA 프로세스에서 `/proc/config.gz`·`/sys`를 읽을 수 있는지도 여기서 드러납니다.
   - `iap2/`에 순정 `libiap2session.so`와 `Iap2ServerApp.odex`(또는 apk)가 있는지, 라이브러리의 md5가 `system-lib-md5.txt`의 값과 같은지, `files.txt`에 다른 iAP2·CarPlay 파일이 보이는지. PC에서 CarPlay 연결 정보에 차선 안내 항목이 있는지 읽고, 결과는 [#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)에 적습니다.
   - `iap2/logcat-iap2.txt`에 순정 iAP2·길안내 줄이 있는지, 머리의 버퍼 크기와 첫·끝 줄 시각으로 버퍼가 몇 초분인지, 카플레이를 연결한 때가 버퍼 안에 드는지. 몇 초분뿐일 수 있으니 길안내 중 차선 안내가 나오는 곳에서 바로 [USB 진단 기록 모으기]를 누릅니다. 내용을 뺀 줄(`일련번호·MAC 꼴이 있어 내용을 뺌`)과 `5204가 듦`도 셉니다. 연결 때의 줄이 꼭 필요하면 HMG-API `LogKeeper`처럼 태그를 걸러 계속 받는 길이 있으나 상주 프로세스라 #90에서 따로 정합니다. 결과는 #90에 적습니다.
-- **카플레이 차선 안내가 계기판에 나오는지**([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90), 위 "[카플레이 차선](#카플레이-차선-hooks-90)"). `kor_tbt_log`를 켜고 차선 안내가 있는 경로(TMAP, 네이버 지도, 카카오내비 각각)에서 USB 진단을 모읍니다. `CarPlay lane 122:`의 세션 요약은 수신 횟수, 빈 본문·그룹·목록, 하나 이상의 차선으로 출력을 요청한 횟수와 마지막 인덱스·차선 수, 바이트로 온 차선을 읽은 수(`bytesRead`)와 못 읽은 수(`bytesUnread`)를 남깁니다. 이 요약은 회전 상세 로그 300줄 한도와 독립적입니다. 회전 링크(item 12)는 타입 1·5를 모두 읽습니다.
+- **카플레이 차선 안내가 계기판에 나오는지**([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90), 위 "[카플레이 차선](#카플레이-차선-hooks-90)").
+  - **테스트한 차(NX4HEV 260902)는 계기판이 차선을 그리지 않습니다.** 순정 내비로도 나오지 않았습니다(2026-12-07 사용자 확인). 이 차에서는 아래의 iAP2 서버 줄과 `received`·`bytesRead` 항목(차선이 DiPO에 오고 읽히는지)까지만 확인했고, 그 결과로 #90을 닫았습니다.
+  - 계기판의 차선 수·화살표·색 항목과 다시 붙일 때의 항목은 차선을 그리는 계기판을 단 차에서 봅니다. 먼저 순정 내비로 그 차의 계기판에 차선이 나오는지 봅니다. 결과는 #90에 댓글로 적고, 맞지 않으면 #90을 다시 엽니다.
+  - `kor_tbt_log`를 켜고 차선 안내가 있는 경로(TMAP, 네이버 지도, 카카오내비 각각)에서 USB 진단을 모읍니다. `CarPlay lane 122:`의 세션 요약은 수신 횟수, 빈 본문·그룹·목록, 하나 이상의 차선으로 출력을 요청한 횟수와 마지막 인덱스·차선 수, 바이트로 온 차선을 읽은 수(`bytesRead`)와 못 읽은 수(`bytesUnread`)를 남깁니다. 이 요약은 회전 상세 로그 300줄 한도와 독립적입니다. 회전 링크(item 12)는 타입 1·5를 모두 읽습니다.
   - iAP2 서버가 뜰 때 `iAP2 server (NX4 KOR, #90): the lane message (0x5204) is let through to DiPO (6 places written in memory)` 한 줄이 있는지. 다른 줄이면 그 까닭(md5, 순정 바이트 아님, 자리 없음, 못 씀)을 #90에 적습니다.
   - 차선이 나오는 교차로에서 `received`·`bytesRead`·`requested`가 늘고 `bytesUnread`가 0인지. `lane bytes unread`·`a lane's bytes didn't read (…)` 줄이 있으면 그 바이트를 #90에 적습니다(차선 꼴이 다름).
   - 계기판의 차선 수와 화살표, 갈 차선의 색(흰색·파란색, 갈 수 없는 차선은 회색)이 폰 화면과 맞는지. 특히 TMAP·카카오내비의 직진 차선과 "직진 + 우회전" 차선에 직진 화살표가 있는지. 다르면 그때의 `CarPlay diag: lane 122 bytes …`와 사진을 #90에 적습니다. 이 줄로 앱마다 차선을 어떻게 보내는지(경로 각도 규칙)도 이 차에서 처음 확인합니다.
@@ -721,7 +728,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
   - 길안내 앱을 바꾸거나(애플 지도 ↔ 네이버 지도) 애플 지도로 갈 때 계기판이 비었다 돌아오는 깜빡임이 없는지(남의 멈춤 2초 미루기)
   - `giving way until it hears again` 줄이 나오는지(나오면 이 모드의 리스너만 끊긴 것: 그 앞뒤 기록을 #67에)
   - 길안내를 시작하거나 앱을 바꾼 직후 계기판에 공식 모드의 그림(곧 회전 큰 그림 대신 작은 화살표 등)이 잠깐 나왔다 바뀌지 않는지(2.1.2-beta.4, 위 "공식 호출 잠깐 붙잡기"). `kor_tbt_log`를 켜면 `… from the official mod held N ms, carries ours`(붙잡아 우리 값을 실음)·`…, passed as it was`(기다렸지만 공식 값 그대로) 줄로 붙잡은 결과가 보입니다. `passed as it was`가 시작 때 자주 나오면 그 N과 앞뒤 기록을 #67에 적습니다(250·50ms가 짧은지 봄). 그래도 공식 그림이 몇 초씩 나오면 그때 `maneuver N unknown … asked again`·`giving way` 줄이 있는지 함께 #67에 적습니다
-  - 차선 정보를 보내는 앱(애플 지도, TMAP, 네이버 지도, 카카오내비)으로 차선 안내가 나오는 교차로에서 차선 그림이 나오는지(#90 뒤로. 그 전에는 순정 iAP2 서버가 차선 안내를 버림)
+  - 차선 정보를 보내는 앱(애플 지도, TMAP, 네이버 지도, 카카오내비)으로 차선 안내가 나오는 교차로에서 차선 그림이 나오는지(#90 뒤로. 그 전에는 순정 iAP2 서버가 차선 안내를 버림). 차선을 그리는 계기판을 단 차에서만 봅니다(테스트한 차의 계기판은 순정 내비 차선도 그리지 않음, 위 #90 항목)
   - 일반 도로 곧 회전 거리 600 m(2.1.2-beta.4부터, 그 전은 350 m). `kor_tbt_log`를 켜면 `CarPlay diag: … d 600 -> near (in-d)`로 보입니다.
     - 떨어진 회전: 회전 약 600 m 전부터 큰 도로 그림과 거리 막대가 나오고, 막대가 60 m마다 한 칸씩 끝까지 자연스럽게 줄어드는지. 나갈 때는 650 m를 넘어야 먼 회전으로 돌아갑니다
     - **새로 생기는 동작:** 앞 회전을 지나자마자 다음 회전이 350~600 m 앞이면, 이제 바로 큰 그림(막대 90)으로 시작합니다(그 전에는 350 m까지 먼 회전 칸). 자연스러운지 봅니다
@@ -752,7 +759,7 @@ adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
     - 시설 이름에 "방면·옆길·측도·사거리·교차로·입구·앞" 같은 낱말이 붙었을 때(예: "해찬나래지하차도 방면")와 오른쪽 고가: 보통 회전 그림
   - HMG-API 앱에서 `kor_tbt`를 끄고 다시 시작하면 공식 모드 그대로 돌아가는지(`Korean turn-by-turn off` 줄). HMG-API 앱의 Mods에서 NX4 KOR를 재시작 없이 끄면 길안내 중 계기판이 공식 모드 것으로 바뀌고 두 값이 번갈아 나오지 않는지(`mod turned off` 줄). 다시 켜면 `mod turned on again: route guidance asked again` 뒤 한국 길안내로 돌아오는지(HUD가 1초 안팎 비는 것은 알려진 일)
   - 안드로이드 오토 계기판 길안내가 그대로인지(공식 모드가 함)
-- **다른 차에서 본 값으로 정한 길안내 값이 이 차에서도 맞는지**([#146](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/146), 위 "아이콘·HUD 목록·다시 보내기·차선 그림을 새로 씀"). 결과는 #146에 적습니다. `kor_tbt_log`를 켜고, 맞지 않으면 그때의 `CarPlay diag: …`·`CarPlay: hud list …` 줄과 계기판·HUD 사진을 함께 적습니다.
+- **다른 차에서 본 값으로 정한 길안내 값이 이 차에서도 맞는지**([#146](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/146), 위 "아이콘·HUD 목록·다시 보내기·차선 그림을 새로 씀"). 결과는 #146에 적습니다. `kor_tbt_log`를 켜고, 맞지 않으면 그때의 `CarPlay diag: …`·`CarPlay: hud list …` 줄과 계기판·HUD 사진을 함께 적습니다. 1~3(차선)은 차선을 그리는 계기판을 단 차에서만 봅니다(테스트한 차의 계기판은 차선을 그리지 않음, #90).
   1. 차선 그림 번호와 칸 순서(`LaneArrows.COMBOS` 26가지): 여러 방향 차선(직진 + 우회전, 좌회전 + 직진 + 우회전, 유턴 + 좌회전 등)이 폰 화면과 같은 모양·순서로 나오는지
   2. 한 방향 차선 그림 1~8(직진, 약간·보통·급 우회전, 유턴, 급·보통·약간 좌회전)이 맞는 방향인지
   3. 칸 색 2비트(00 안 그림, 01 흰색, 10 파란색, 11 회색): 갈 차선이 파란색(또는 흰색), 경로 밖 화살표와 갈 수 없는 차선이 회색인지
