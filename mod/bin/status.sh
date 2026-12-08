@@ -3,7 +3,7 @@
 # 앱이 열릴 때 hmgapid service-start launch → svc/launch.sh가 이 스크립트를 root로 부른다.
 #   (인자 없음) 상태 파일을 쓴다. 설치가 진행 중이면 끝난 뒤 한 번 더 쓰도록 --wait를 뒤에 남긴다.
 #   --wait      설치가 진행 중이면 끝날 때까지(최대 15분) 기다렸다가 상태 파일을 다시 쓴다.
-#   --take      관리 앱의 [지금 재부팅]·[무선 다시 붙이기] 요청을 한 번 받고 끝난다([무선 다시 붙이기]는 svc/reconnect.sh --now가
+#   --take      관리 앱의 [지금 재부팅]·[무선 다시 붙이기]·뒷좌석 버클 테스트(#127) 요청을 한 번 받고 끝난다([무선 다시 붙이기]는 svc/reconnect.sh --now가
 #               동글을 켜거나 블루투스와 무선 연결용 Wi-Fi를 껐다 켠다. 예전 [동글 켜기]는 2026-12-05 여기에 합침).
 #               앱이 요청 파일을 쓴 뒤 HMG-API 서비스 "req"(svc/req.sh)로 부른다(#82. 그 전에는 화면을 연 뒤 10분 동안 1초마다
 #               깨는 감시자 --watch가 받았다. 이제 버튼을 누르지 않으면 아무것도 돌지 않는다).
@@ -638,6 +638,47 @@ take_rcreq() {
   if [ $_ra -lt 0 ] || [ $_ra -gt ${NX4_RB_MAX:-40} ]; then aplog "무선 다시 붙이기 요청 거절: 오래된 요청(${_ra}초)"; rc_result old; return 1; fi
   return 0
 }
+# [뒷좌석 버클 테스트](#127, 2026-12-08 사용자 요청) 요청($BTREQ, lib.sh)을 하나 받는다. 받아도 되면 0이고 BT_V에 값(1·0·off).
+# 받으면 바로 지운다. 이전 부팅·이미 받은 요청·깨진 값, 40초(NX4_RB_MAX)보다 오래됨·나이를 모름은 받지 않는다(ap.log에 이유 한 줄,
+# 공개 파일은 그대로라 앱은 기다리다 "바꾸지 못함"을 보임)
+take_btreq() {
+  BT_V=
+  if ! req_peek $BTREQ $W/belt.last; then
+    if [ -n "$RQ_RAW" ]; then
+      if [ "$RQ_RAW" != "$(cat $W/belt.bad 2>/dev/null)" ]; then
+        echo "$RQ_RAW" > $W/belt.bad
+        aplog "뒷좌석 버클 테스트 요청 거절: 이번 부팅의 새 요청이 아님(이전 부팅·이미 받은 요청·깨진 값)"
+      fi
+      req_drop $BTREQ
+    fi
+    return 1
+  fi
+  req_drop $BTREQ
+  echo "$RQ_ID" > $W/belt.last
+  _un=$(up_s)
+  case "$_un" in ''|*[!0-9]*) aplog "뒷좌석 버클 테스트 요청 거절: 요청 나이를 알 수 없음"; return 1 ;; esac
+  _ra=$((_un - RQ_EL))
+  if [ $_ra -lt 0 ] || [ $_ra -gt ${NX4_RB_MAX:-40} ]; then aplog "뒷좌석 버클 테스트 요청 거절: 오래된 요청(${_ra}초)"; return 1; fi
+  set -- $RQ_RAW
+  case "$4" in 1|0|off) BT_V=$4 ;; *) aplog "뒷좌석 버클 테스트 요청 거절: 모르는 값($4)"; return 1 ;; esac
+  return 0
+}
+# 받은 값을 공개 파일에 쓰고(임시 파일 → 이름 바꾸기, 644) 훅이 다시 읽게 내용 없는 방송을 보낸다. 방송은 am(Dalvik VM을 새로 띄움, 1초 남짓)이라
+# 바꿀 때만 한 번이다. 방송을 못 보내도 파일은 남아 HSCAN을 쓰는 프로세스가 다시 뜰 때 읽는다
+belt_set() {
+  case "$BT_V" in 1) _bn="체결(1)" ;; 0) _bn="미체결(0)" ;; *) _bn="끔(순정 값)" ;; esac
+  if ( umask 022
+       { echo "belt=$BT_V"; echo "id=$RQ_ID"; } > $BTPUB.tmp && $BB chmod 644 $BTPUB.tmp && $BB mv -f $BTPUB.tmp $BTPUB ) 2>/dev/null; then
+    if ${NX4_AM:-/system/bin/am} broadcast -a $BTACT </dev/null >/dev/null 2>&1; then
+      aplog "관리 앱에서 뒷좌석 버클 테스트 값: $_bn. 텔레매틱스 서비스가 읽는 뒷좌석 버클 3개 값을 바꿈(재부팅해도 끌 때까지 남음)"
+    else
+      aplog "관리 앱에서 뒷좌석 버클 테스트 값: $_bn. 파일은 썼지만 방송을 보내지 못함(HSCAN을 쓰는 프로세스가 다시 뜰 때 읽음)"
+    fi
+  else
+    rm -f $BTPUB.tmp 2>/dev/null
+    aplog "뒷좌석 버클 테스트 값을 쓰지 못함($BTPUB)"
+  fi
+}
 # 요청 받기(--take, #82): 관리 앱이 [지금 재부팅]·[무선 다시 붙이기]를 누르면 앱 개인 폴더에 요청 파일을 쓰고 HMG-API 서비스 "req"
 # (svc/req.sh, start=manual)를 부른다. hmgapid는 이 모드의 앱일 때만 받고 1초 안에 이 스크립트를 root로 띄운다. 있는 요청을 한 번씩
 # 받고 끝난다. 버튼을 누르지 않으면 아무것도 돌지 않는다(#82 전의 감시자 --watch는 화면을 열 때마다 10분 동안 1초마다 깼다).
@@ -646,6 +687,8 @@ take_rcreq() {
 # 겹치지 않게 하는 것은 reconnect.pid·dongle.pid: 두 스크립트는 서로의 것도 보고, 두 번째는 busy로 답함). 요청 파일은 하나라
 # 예전의 "두 요청이 함께 오면 [동글 켜기]만"(PR #145 리뷰 9)은 필요 없다. 재부팅은 그 자리에서 한다(명령 기다림은 최대 NX4_RB_WAIT초).
 if [ -n "$TAKE" ]; then
+  # 뒷좌석 버클 테스트(#127)는 짧아 재부팅 요청보다 먼저 받는다(둘이 함께 오면 값을 쓴 뒤 재부팅)
+  if [ -f $BTREQ ] && take_btreq; then belt_set; fi
   # 재부팅 요청을 본다. 재부팅이 되면 이 셸도 함께 끝난다. 명령이 돌아오면(실패) 기록하고 결과(cmd)를 남긴다
   if [ -f $RBREQ ] && take_rbreq; then
     aplog "관리 앱에서 재부팅 요청: 지금 재부팅함(sync 뒤 reboot)"

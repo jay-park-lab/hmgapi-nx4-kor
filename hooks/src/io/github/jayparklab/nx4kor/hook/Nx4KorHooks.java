@@ -19,7 +19,8 @@ import hmgapi.hook.ModEntry;
  * in the turn frame only the gauge stayed empty.
  *
  * #126 (2026-12-03): RearBelt hooks the stock HSCAN service's rear seat belt buckle and SBR mat queries, read only, and
- * logs who asked and what they got (not tied to kor_tbt: it changes nothing). HSCAN is a shared library outside the boot
+ * logs who asked and what they got (not tied to kor_tbt: it changes nothing, except the #127 test value for the rear
+ * buckles on the caller side while the owner sets one in the manager app, 2026-12-08). HSCAN is a shared library outside the boot
  * class path, so it is hooked in each app process that has it (appLoaded), or in the zygote where the boot class path has it.
  *
  * #131 (2026-12-03): in the stock iAP2 server (com.tcc.iap2server) Iap2Handover calls receive_connect(5) again when the

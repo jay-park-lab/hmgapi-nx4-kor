@@ -67,6 +67,26 @@ public final class BeltLogTest {
         is(firsts == BeltLog.KEYS_MAX && full != null && keys.note(0, 99, 1, 0) == null && "changed from 1, 1 queries since the last line".equals(keys.note(0, 5, 2, 0)),
                 "64 method-caller pairs: one more line says so, then new pairs quiet, the known ones still logged");
 
+        // #127 test (2026-12-08): which queries the test value replaces, the file, the type
+        is(BeltLog.buckle("getRrLfgStBltSwSta") && BeltLog.buckle("getRrCtrStBltSwSta") && BeltLog.buckle("getRrRtStBltSwSta"),
+                "the test value: the three rear buckles");
+        is(!BeltLog.buckle("getRrLftSBRMATSwSta") && !BeltLog.buckle("getRrRhtSBRMATSwSta") && !BeltLog.buckle("getDrvStBltSwSta")
+                        && !BeltLog.buckle("getAstStBltSwSta") && !BeltLog.buckle("setRrRtStBltSwSta") && !BeltLog.buckle("getRrRtStBltSwStaEx"),
+                "  not the mats, a front seat, a setter or another name");
+        is(BeltLog.testValue("belt=1\nid=123\n") == 1 && BeltLog.testValue("id=5\nbelt=0\n") == 0 && BeltLog.testValue(" belt= 1 \r\n") == 1,
+                "the file's belt= line: 1 latched, 0 unlatched (spaces and CR allowed)");
+        is(BeltLog.testValue("belt=off\nid=9\n") == BeltLog.TEST_OFF && BeltLog.testValue(null) == BeltLog.TEST_OFF && BeltLog.testValue("") == BeltLog.TEST_OFF
+                        && BeltLog.testValue("belt=2\n") == BeltLog.TEST_OFF && BeltLog.testValue("belt=\n") == BeltLog.TEST_OFF
+                        && BeltLog.testValue("xbelt=1\n") == BeltLog.TEST_OFF && BeltLog.testValue("belt=1x\n") == BeltLog.TEST_OFF,
+                "  off, no file, an empty or broken value: off (the stock results)");
+        is(Byte.valueOf((byte) 1).equals(BeltLog.boxed(byte.class, 1)) && Integer.valueOf(0).equals(BeltLog.boxed(int.class, 0))
+                        && Short.valueOf((short) 1).equals(BeltLog.boxed(short.class, 1)) && Long.valueOf(1).equals(BeltLog.boxed(long.class, 1))
+                        && Boolean.TRUE.equals(BeltLog.boxed(boolean.class, 1)) && Boolean.FALSE.equals(BeltLog.boxed(boolean.class, 0))
+                        && BeltLog.boxed(float.class, 1) == null && BeltLog.boxed(String.class, 1) == null,
+                "the value as the query's type (byte, int, short, long, boolean); another type: none (the stock result stays)");
+        is("1 (latched)".equals(BeltLog.testName(1)) && "0 (unlatched)".equals(BeltLog.testName(0)) && "off (stock values)".equals(BeltLog.testName(BeltLog.TEST_OFF)),
+                "the test value's names in the log");
+
         System.out.println(fails == 0 ? "ok" : "FAIL " + fails);
     }
 }

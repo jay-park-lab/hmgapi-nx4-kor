@@ -462,6 +462,12 @@ DGRES=${DGRES:-/data/local/tmp/nx4-kor-dongle-result.txt}
 # 서비스 "req"의 status.sh --take만 받음. 다른 앱은 그 폴더에 쓸 수 없다)과 결과(644: id·boot·code, svc/reconnect.sh --now가 쓰면 way·tool·cp·usb·drv)
 RCREQ=${NX4_RCREQ:-/data/data/io.github.jayparklab.nx4kor/files/reconnect.req}
 RCRES=${RCRES:-/data/local/tmp/nx4-kor-reconnect-result.txt}
+# 뒷좌석 버클 테스트(#127, 2026-12-08 사용자 요청): 관리 앱이 앱 개인 폴더에 쓰는 요청("<요청 id> <boot_id> <부팅 뒤 초> <값>", 값은
+# 1 체결·0 미체결·off 끔, 서비스 "req"의 status.sh --take만 받음)과, root가 쓰는 공개 파일(644: belt=<값>·id=<요청 id>). 훅(RearBelt)은
+# 이 파일을 HSCAN을 쓰는 프로세스의 첫 버클 조회 때와 방송 BTACT를 받을 때만 읽는다. 재부팅해도 남는다(끌 때까지, 2026-12-08 사용자 결정)
+BTREQ=${NX4_BTREQ:-/data/data/io.github.jayparklab.nx4kor/files/belt.req}
+BTPUB=${BTPUB:-$HMGDATA/public/nx4-kor-belt.txt}
+BTACT=io.github.jayparklab.nx4kor.BELT_TEST
 # "<pid> <boot_id>" 잠금 파일($1)의 pid가 이번 부팅에 살아 있는가(자기 자신은 뺀다). 그러면 LK_PID에 pid.
 # svc/reconnect.sh와 svc/dongle.sh가 서로의 잠금(reconnect.pid·dongle.pid)을 본다. 폰만 기다리는 다시 붙이기(reconnect.cpwait)는 reconnect.sh만 본다
 lock_alive() {

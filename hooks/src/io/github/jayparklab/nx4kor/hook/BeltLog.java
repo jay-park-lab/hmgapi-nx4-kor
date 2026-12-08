@@ -11,6 +11,9 @@ import java.util.Map;
  * A line for: the first query of a method from a caller, every change of the value it got, otherwise one line a minute
  * with the number of queries in between (a caller polling every 100 ms leaves one line a minute, not 600). At most
  * LINES_MAX lines and KEYS_MAX method-caller pairs a process (the last line says the cap was reached).
+ *
+ * #127 test (2026-12-08): which queries the manager app's rear buckle test value replaces, how it is read from its file
+ * and carried as the query's type (RearBelt does the replacing).
  */
 final class BeltLog {
     static final long QUIET_MS = 60000;
@@ -30,6 +33,52 @@ final class BeltLog {
         if (!beltLike(n)) return false;
         String l = n.toLowerCase(Locale.ROOT);
         return n.startsWith("getRr") || ((l.startsWith("get") || l.startsWith("is")) && l.contains("rear"));
+    }
+
+    /**
+     * #127 test (2026-12-08, owner's request): the three rear buckle queries whose result the manager app's test value
+     * replaces on the caller side. Not the mats, not a front seat. 1 is latched, 0 unlatched (seen on the car 2026-12-08:
+     * getRrRtStBltSwSta 0 → 1 and the cluster's latched chime).
+     */
+    static boolean buckle(String n) {
+        return "getRrLfgStBltSwSta".equals(n) || "getRrCtrStBltSwSta".equals(n) || "getRrRtStBltSwSta".equals(n);
+    }
+
+    /** no test value: the stock results */
+    static final int TEST_OFF = -1;
+
+    /**
+     * The test value in the file the manager app's request leaves (mod/bin/status.sh --take): its "belt=" line, 1 or 0;
+     * anything else (off, no file, no line, a broken value) is TEST_OFF.
+     */
+    static int testValue(String text) {
+        if (text == null) return TEST_OFF;
+        for (String l : text.split("\n")) {
+            l = l.trim();
+            if (!l.startsWith("belt=")) continue;
+            String v = l.substring(5).trim();
+            if ("1".equals(v)) return 1;
+            if ("0".equals(v)) return 0;
+            return TEST_OFF;
+        }
+        return TEST_OFF;
+    }
+
+    /** v as the query's return type would carry it (null: a type the test doesn't give, the stock result stays) */
+    static Object boxed(Class<?> ret, int v) {
+        if (ret == byte.class) return Byte.valueOf((byte) v);
+        if (ret == int.class) return Integer.valueOf(v);
+        if (ret == short.class) return Short.valueOf((short) v);
+        if (ret == long.class) return Long.valueOf(v);
+        if (ret == boolean.class) return Boolean.valueOf(v != 0);
+        return null;
+    }
+
+    /** a test value as the log lines name it */
+    static String testName(int v) {
+        if (v == 1) return "1 (latched)";
+        if (v == 0) return "0 (unlatched)";
+        return "off (stock values)";
     }
 
     private static final class Track {

@@ -449,6 +449,24 @@ public class ReportTest {
         }
         check("  판정·표에도 없음" + (badOut == null ? "" : ": " + badOut), badOut == null);
 
+        // 뒷좌석 버클 테스트(#127, 2026-12-08 사용자 결정): 표 맨 아래 줄과 고르는 창, 요청 파일, 공개 파일 읽기
+        check("버클 테스트 공개 파일: belt=1·0은 그 값, belt=off·없음·깨진 값은 off(훅 BeltLog.testValue와 같음)",
+            "1".equals(Report.btValue("belt=1\nid=5\n")) && "0".equals(Report.btValue("belt=0\nid=6\n")) && "off".equals(Report.btValue("belt=off\nid=7\n"))
+                && "off".equals(Report.btValue(null)) && "off".equals(Report.btValue("belt=2\n")) && "off".equals(Report.btValue("")));
+        check("  요청 id: 있으면 그 수, 없거나 숫자가 아니면 -1",
+            Report.btId("belt=1\nid=123456\n") == 123456L && Report.btId("belt=1\n") == -1 && Report.btId(null) == -1 && Report.btId("id=x\n") == -1);
+        check("  요청 파일: rbLine 꼴 뒤에 값(root req_peek이 앞 세 칸을 읽고 넷째 칸을 값으로)",
+            "123456789 boot-A 123456 1\n".equals(Report.btLine(123456789L, " boot-A\n", "1")) && "5000 b 5 off\n".equals(Report.btLine(5000L, "b", "off")));
+        check("  고르는 창: 체결·미체결·끔(순정 값)이 1·0·off, 지금 값의 자리(모르면 끔)",
+            Report.BT_ITEMS.length == 3 && "체결".equals(Report.BT_ITEMS[0]) && "미체결".equals(Report.BT_ITEMS[1]) && "끔(순정 값)".equals(Report.BT_ITEMS[2])
+                && "1".equals(Report.BT_VALUES[0]) && "0".equals(Report.BT_VALUES[1]) && "off".equals(Report.BT_VALUES[2])
+                && Report.btIndex("1") == 0 && Report.btIndex("0") == 1 && Report.btIndex("off") == 2 && Report.btIndex("x") == 2);
+        check("  표 줄의 값: 켜져 있으면 테스트 중이라고, 끄면 순정 값",
+            "체결로 바꿔 보냄(테스트 중)".equals(Report.btCell("1")) && "미체결로 바꿔 보냄(테스트 중)".equals(Report.btCell("0")) && "끔(순정 값)".equals(Report.btCell("off")));
+        check("  바뀐 뒤 안내: 켜면 재부팅해도 남는다고, 끄면 순정으로",
+            Report.btDone("1").contains("체결로") && Report.btDone("1").contains("재부팅해도 남으니") && Report.btDone("0").contains("미체결로")
+                && Report.btDone("off").startsWith("뒷좌석 버클 테스트를 껐습니다"));
+
         System.out.println(fails == 0 ? "Java 모두 통과" : "Java 실패 " + fails + "개");
         System.exit(fails == 0 ? 0 : 1);
     }

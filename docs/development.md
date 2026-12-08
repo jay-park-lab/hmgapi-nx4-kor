@@ -71,7 +71,7 @@ area_end
 | `diag` | `mod/svc/diag.sh` | 1분 안 |
 | `status` | `mod/scripts/preun.sh`, `mod/bin/status.sh`의 판정, `mod/svc/lib.sh`, `app/`의 `StatusActivity`가 읽는 판정 | 30초 남짓 |
 | `statusguard` | `mod/bin/status.sh`의 HMG-API 부팅 보호 판정 | 10초 안 |
-| `statustake` | `mod/bin/status.sh --take`(관리 앱의 재부팅·무선 다시 붙이기 요청), `mod/svc/req.sh` | 20초 안 |
+| `statustake` | `mod/bin/status.sh --take`(관리 앱의 재부팅·무선 다시 붙이기·뒷좌석 버클 테스트 요청), `mod/svc/req.sh` | 20초 안 |
 | `nochip` | `mod/svc/nochip.sh` | 20초 안 |
 | `dongle` | `mod/svc/dongle.sh` 부팅 때 일(드라이버 걸기, 포트 끄고 켜기, AP 띄우기, 동글 찾기, 순정 자리) | 30초 안 |
 | `donglestock` | `mod/svc/dongle.sh` 부팅 때 먼저 올라 있는 `bcmdhd`(순정·이 모드의 다른 드라이버) 내리기 | 20초 안 |
