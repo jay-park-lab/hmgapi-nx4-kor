@@ -23,7 +23,7 @@
       "default": true,
       "apply": "restart",
       "title": "CarPlay lanes on the cluster",
-      "description": "With Korean turn-by-turn on: the stock iAP2 server drops the phone's lane guidance, so this mod changes six places of its library (libiap2session.so) in memory, never the file, when the iAP2 server starts, and the cluster gets the lanes (TMAP, Naver, Kakao). Only for this car's stock library; anything else changes nothing and leaves one line in the log. Off: lanes stay off, as stock. A change takes a reboot."
+      "description": "With Korean turn-by-turn on: the stock iAP2 server drops the phone's lane guidance, so this mod changes six places of its library (libiap2session.so) in memory, never the file, when the iAP2 server starts, and sends the lanes (TMAP, Naver, Kakao) on to the cluster. Some clusters draw no lanes, not even from the stock nav (the tested car's didn't). Only for this car's stock library; anything else changes nothing and leaves one line in the log. Off: lanes stay off, as stock. A change takes a reboot."
     },
     {
       "key": "kor_tbt_log",
