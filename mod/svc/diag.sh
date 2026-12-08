@@ -229,15 +229,29 @@ diag_dongle() {
     for _p in wifi.interface wlan.driver.status ro.board.platform; do echo "$_p: $(getprop $_p 2>/dev/null)"; done
   } > $_o/kernel.txt 2>&1
   cat $ROOT/proc/modules > $_o/modules.txt 2>&1
-  # 커널 설정: /proc 파일은 cp가 크기 0으로 볼 수 있어 cat으로 옮긴다
+  # 커널 설정: /proc 파일은 cp가 크기 0으로 볼 수 있어 cat으로 옮긴다. 이미 모은 것(svc/stock-md5.txt)과 md5가 같으면 사본을 지우고
+  # md5와 그렇다는 것만 적는다(stock/list.txt에도, 2026-12-08)
+  _cm=
   if [ -f $ROOT/proc/config.gz ]; then
     cat $ROOT/proc/config.gz > $_o/config.gz 2>/dev/null
+    [ -z "$_b" ] || _cm=$(dsum $_b md5sum $_o/config.gz)
+  fi
+  if [ -n "$_cm" ] && stock_known "$_cm"; then
+    rm -f $_o/config.gz
+    stock_note "$_cm" 있음 /proc/config.gz
+    {
+      echo "busybox: $_b"
+      echo "config.gz md5: $_cm"
+      echo "config.gz: 이미 모은 것과 같아 복사하지 않음(svc/stock-md5.txt)"
+    } > $_o/config-sum.txt 2>&1
+  elif [ -f $ROOT/proc/config.gz ]; then
+    stock_note "$_cm" 모음 /proc/config.gz
     if [ -n "$_b" ]; then
       _gz=1
       $_b gunzip -c $_o/config.gz > $_o/config.txt 2>/dev/null || { rm -f $_o/config.txt; _gz=; }
       {
         echo "busybox: $_b"
-        echo "config.gz md5: $(dsum $_b md5sum $_o/config.gz)"
+        echo "config.gz md5: $_cm"
         if [ -z "$_gz" ]; then
           echo "config.txt: busybox로 풀지 못함(gunzip이 없거나 실패, config.gz는 PC에서 풂)"
         else
@@ -313,29 +327,25 @@ diag_dongle() {
   log "진단 기록: 동글 준비 정보를 모음(dongle/)"
 }
 # 진단 기록의 iAP2 파일(#90, 2026-11-27): 아이폰은 차가 CarPlay 연결 정보(iAP2 identification)에서 차선 안내를 받는다고
-# 알려야 차선 안내를 보내는 것으로 보인다. 그 정보를 만드는 순정 파일을 그대로 복사해 PC에서 읽는다. 읽기만 한다. $1 폴더.
-#   lib…iap2….so, *iap2*.apk·.odex  /system/lib의 .so와 /system/app의 apk·odex 중 이름에 iap2가 든 것(대소문자 가리지 않음).
-#                       네이티브 직렬화기(libiap2session.so: 공식 모드의 carplay-identification-fc7 패치가 고치려다 이 차에서
+# 알려야 차선 안내를 보내는 것으로 보인다. 그 정보를 만드는 순정 파일을 PC에서 읽는다. 읽기만 한다. $1 폴더.
+# 파일 사본은 2026-12-08부터 순정 파일 폴더(stock/<차의 경로>)에 두고, 이미 모은 것(svc/stock-md5.txt)은 복사하지 않는다(stock_take)
+#   (stock/) lib…iap2….so, *iap2*.apk·.odex  /system/lib의 .so와 /system/app의 apk·odex 중 이름에 iap2가 든 것(대소문자 가리지
+#                       않음). 네이티브 직렬화기(libiap2session.so: 공식 모드의 carplay-identification-fc7 패치가 고치려다 이 차에서
 #                       실패함)와 Java 쪽 연결 정보 메시지(Iap2ServerApp.odex의 com.tcc.iap2server.Iap2InitInformationMsg,
-#                       HMG-API 훅 지점 iap2.init_info. PR #95 리뷰 3)
+#                       HMG-API 훅 지점 iap2.init_info. PR #95 리뷰 3). 복사하지 못하면 덜 쓴 사본을 지우고 stock/list.txt에 실패로 적음
 #   files.txt           /system 아래 몇 폴더(두 단계까지)에서 이름에 iap2·carplay가 든 파일의 경로(이름만, 복사하지 않음)
-#   README.txt          순정 바이너리이므로 공개 이슈·저장소에 올리지 말라는 안내. 폴더와 함께 다니게 둔다(PR #95 리뷰 2)
-#   failed.txt          복사하지 못한 파일(덜 쓴 사본은 지움, PR #95 리뷰 4). 맞는 파일이 하나도 없으면 none.txt
+#   README.txt          순정 로그(logcat-iap2.txt)이므로 공개 이슈·저장소에 올리지 말라는 안내. 폴더와 함께 다니게 둔다(PR #95 리뷰 2)
+#   none.txt            이름이 맞는 파일이 하나도 없을 때
 iap2_name() { case "${1##*/}" in *[Ii][Aa][Pp]2*) return 0 ;; esac; return 1; }
 diag_iap2() {
   if ! mkdir -p $1; then log "진단 기록: iap2/ 폴더를 만들지 못해 iAP2 파일을 모으지 못함"; return 0; fi
-  echo "순정 내비 파일(iAP2 라이브러리·앱)의 사본과 순정 iAP2 로그입니다. 공개 이슈나 저장소에 올리지 마세요(#90). 진단 기록을 올릴 때는 이 iap2 폴더를 빼 주세요." > $1/README.txt
-  _n=0; _bad=0
+  echo "순정 iAP2 로그와 iAP2 파일 목록입니다. 공개 이슈나 저장소에 올리지 마세요(#90). 진단 기록을 올릴 때는 이 iap2 폴더를 빼 주세요. 순정 iAP2 라이브러리·앱 사본은 stock 폴더에 있습니다." > $1/README.txt
+  _n=0
   for _f in $ROOT/system/lib/*.so $ROOT/system/app/*.apk $ROOT/system/app/*.odex; do
     [ -f "$_f" ] || continue
     iap2_name "$_f" || continue
-    if cp "$_f" $1/ 2>/dev/null; then
-      _n=$((_n+1))
-    else
-      rm -f "$1/${_f##*/}"
-      echo "${_f#$ROOT}" >> $1/failed.txt
-      _bad=$((_bad+1))
-    fi
+    _n=$((_n+1))
+    stock_take "$_f"
   done
   for _dir in app priv-app framework lib bin etc vendor; do
     for _f in $ROOT/system/$_dir/* $ROOT/system/$_dir/*/*; do
@@ -343,10 +353,9 @@ diag_iap2() {
       case "${_f##*/}" in *[Ii][Aa][Pp]2*|*[Cc][Aa][Rr][Pp][Ll][Aa][Yy]*) echo "${_f#$ROOT}" ;; esac
     done
   done > $1/files.txt 2>/dev/null
-  if [ $_bad -gt 0 ]; then log "진단 기록: iAP2 파일 ${_bad}개를 복사하지 못함(iap2/failed.txt)"; fi
   if [ $_n -gt 0 ]; then
-    log "진단 기록: iAP2 라이브러리·앱 ${_n}개를 모음(iap2/)"
-  elif [ $_bad = 0 ]; then
+    log "진단 기록: 이름에 iap2가 든 순정 라이브러리·앱 ${_n}개를 봄(새로 모은 것과 이미 모은 것은 stock/list.txt)"
+  else
     echo "이름에 iap2가 든 /system/lib의 .so와 /system/app의 apk·odex가 없음" > $1/none.txt
     log "진단 기록: 이름에 iap2가 든 순정 라이브러리·앱이 없음(iap2/none.txt)"
   fi
@@ -533,49 +542,101 @@ diag_micom() {
   [ $_tn = 0 ] || log "진단 기록: 순정 차량 서비스 덤프 ${_tn}개가 ${DSYS_WAIT}초 안에 끝나지 않아 기다리지 않음(이번 부팅의 다음 진단에서는 건너뜀, micom-dumpsys.txt)"
   [ $_sn = 0 ] || log "진단 기록: 순정 차량 서비스 ${_sn}개는 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀(micom-dumpsys.txt)"
 }
-# 진단 기록의 순정 인터페이스 선언(#126 선택지 B, 2026-12-03): NX4에 뒷좌석 버클 조회 메서드(ITM_HSCANService)와 벨트 관련 계기판
-# 콜백(INavigationClusterListener$Stub 안의 TRANSACTION_*)이 있는지 PC에서 odex를 풀어 직접 가린다. HSCAN이 든
-# com.hkmc.ext.hcan.odex(HMG-API Hub의 HCAN_JAR)는 이름으로 고르고, 그 밖에는 /system/framework의 odex 중 두 클래스의 타입 이름이 든
-# 것을 busybox grep으로 골라 그대로 복사한다(그 클래스를 쓰기만 하는 파일도 걸림, 무엇이 들었는지는 found.txt). 순정 바이너리라 공개하지
-# 않는 framework/에 둔다. 읽기만 하고 진단 버튼을 누를 때 한 번만 돈다(odex마다 grep 두 번). $1 폴더, $2 busybox(없으면 빈 값)
-#   *.odex            고른 odex 사본
-#   found.txt         고른 odex마다 그 까닭(이름, 든 타입 이름)
-#   framework-ls.txt  /system/framework의 이름·크기(ls -l, 복사하지 않은 것도)
-#   README.txt        순정 바이너리이므로 공개하지 말라는 안내
-#   no-grep.txt       busybox grep이 없어 hcan만 복사했다는 것, failed.txt 복사하지 못한 파일(덜 쓴 사본은 지움)
-DECL_TYPES='Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService; Lcom/hkmc/cluster/INavigationClusterListener$Stub;'
-diag_decl() {
-  if ! mkdir -p $1; then log "진단 기록: framework/ 폴더를 만들지 못해 순정 인터페이스 선언을 모으지 못함"; return 0; fi
-  echo "순정 내비 파일(framework odex)의 사본입니다. 공개 이슈나 저장소에 올리지 마세요(#126). 진단 기록을 올릴 때는 이 framework 폴더를 빼 주세요." > $1/README.txt
-  ls -l $ROOT/system/framework > $1/framework-ls.txt 2>&1
-  _gok=
-  if [ -n "$2" ] && echo a | $2 grep -q -F a 2>/dev/null; then _gok=1; fi
-  _n=0; _bad=0
-  for _f in $ROOT/system/framework/*.odex; do
-    [ -f "$_f" ] || continue
-    _why=
-    if [ "${_f##*/}" = com.hkmc.ext.hcan.odex ]; then _why=" 이름(HSCAN)"; fi
-    if [ -n "$_gok" ]; then
-      for _c in $DECL_TYPES; do
-        if $2 grep -q -F "$_c" "$_f" 2>/dev/null; then _why="$_why $_c"; fi
-      done
-    fi
-    [ -n "$_why" ] || continue
-    echo "${_f#$ROOT}:$_why" >> $1/found.txt
-    if cp "$_f" $1/ 2>/dev/null; then
-      _n=$((_n+1))
-    else
-      rm -f "$1/${_f##*/}"
-      echo "${_f#$ROOT}" >> $1/failed.txt
-      _bad=$((_bad+1))
-    fi
-  done
-  if [ -z "$_gok" ]; then
-    echo "busybox grep이 없어 타입 이름으로 고르지 못함: com.hkmc.ext.hcan.odex만 복사(INavigationClusterListener가 든 파일은 framework-ls.txt를 보고 정함)" > $1/no-grep.txt
-    log "진단 기록: busybox grep이 없어 framework odex는 com.hkmc.ext.hcan.odex만 모음(framework/no-grep.txt)"
+# 진단 기록의 순정 파일(stock/, 2026-12-08 사용자 결정): 순정 바이너리를 차의 경로 그대로 stock/<경로>에 복사한다. 저장소의 md5 목록
+# (svc/stock-md5.txt: PC의 순정 파일 모음에 이미 있는 것)에 든 파일은 복사하지 않고 list.txt에 md5와 경로만 적는다. 펌웨어가 바뀌어
+# md5가 다르면 다시 모은다. 사본은 내비의 /data(작업 폴더)를 거치지 않고 USB의 임시 폴더($part, 고정한 USB 폴더 기준 상대 경로)에
+# 바로 쓴다(framework 전부를 처음 모을 때 45MB쯤이라 /data에 두 번 쓰지 않게). md5를 셀 busybox가 없으면 거르지 못하므로 모두 복사하고
+# md5 칸은 -로 둔다(no-md5.txt). 파일마다 md5 한 번이고, 목록과 견주는 것은 셸 case라 외부 명령이 없다
+#   list.txt     줄마다 "<md5> <있음|모음|실패> <차의 경로>". 있음은 목록에 있어 복사하지 않음, 모음은 복사함(커널 설정 /proc/config.gz와
+#                onebin의 featurexml.cfg는 전처럼 dongle/config.gz·featurexml-<onebin>.cfg에 둠), 실패는 복사하지 못함(덜 쓴 사본은 지움)
+#   README.txt   순정 바이너리이므로 공개하지 말라는 안내
+STOCK_MD5=${NX4_STOCK_MD5:-$INST/svc/stock-md5.txt}
+stock_init() {
+  sk_dir=$1; sk_bb=; sk_known=' '; sk_new=0; sk_old=0; sk_bad=0
+  mkdir -p "$sk_dir" || { log "진단 기록: stock/ 폴더를 만들지 못함"; return 1; }
+  echo "순정 내비 파일(라이브러리·앱·framework)의 사본입니다. 공개 이슈나 저장소에 올리지 마세요(#90, #126). 진단 기록을 올릴 때는 이 stock 폴더를 빼 주세요. 이미 모은 파일(svc/stock-md5.txt)은 복사하지 않고 list.txt에 md5와 경로만 적습니다." > "$sk_dir/README.txt" || return 1
+  : > "$sk_dir/list.txt" || return 1
+  if [ -n "$2" ] && bbok $2 md5sum; then
+    sk_bb=$2
+  else
+    echo "md5를 셀 busybox가 없어 이미 모은 파일을 거르지 못하고 모두 복사함(md5 칸은 -)" > "$sk_dir/no-md5.txt"
+    log "진단 기록: md5를 셀 busybox가 없어 순정 파일을 거르지 못하고 모두 모음(stock/no-md5.txt)"
   fi
-  if [ $_bad -gt 0 ]; then log "진단 기록: framework odex ${_bad}개를 복사하지 못함(framework/failed.txt)"; fi
-  log "진단 기록: 순정 인터페이스 선언을 볼 framework odex ${_n}개를 모음(framework/)"
+  if [ -f "$STOCK_MD5" ]; then
+    while read -r _m _r; do
+      case "$_m" in ''|*[!0-9a-f]*) ;; *) [ ${#_m} != 32 ] || sk_known="$sk_known$_m " ;; esac
+    done < "$STOCK_MD5"
+  else
+    log "진단 기록: 이미 모은 순정 파일 목록($STOCK_MD5)이 없어 모두 모음"
+  fi
+  return 0
+}
+# md5 $1이 이미 모은 순정 파일 목록에 있는가
+stock_known() { case "$sk_known" in *" $1 "*) return 0 ;; esac; return 1; }
+# list.txt에 한 줄: $1 md5(없으면 -), $2 있음·모음·실패, $3 차의 경로. 그 수를 센다
+stock_note() {
+  case "$2" in 있음) sk_old=$((sk_old+1)) ;; 모음) sk_new=$((sk_new+1)) ;; *) sk_bad=$((sk_bad+1)) ;; esac
+  echo "${1:--} $2 $3" >> "$sk_dir/list.txt"
+}
+# 순정 파일 $1(ROOT가 붙은 경로)을 stock/<차의 경로>(또는 $2)에 복사한다. md5가 목록에 있으면 복사하지 않고 적기만 한다
+stock_take() {
+  _kp=${1#$ROOT}; _km=
+  [ -z "$sk_bb" ] || _km=$(dsum $sk_bb md5sum "$1")
+  if [ -n "$_km" ] && stock_known "$_km"; then stock_note "$_km" 있음 "$_kp"; return 0; fi
+  _kd=${2:-$sk_dir$_kp}
+  if mkdir -p "${_kd%/*}" && cp "$1" "$_kd" 2>/dev/null; then
+    stock_note "$_km" 모음 "$_kp"
+  else
+    rm -f "$_kd"
+    stock_note "$_km" 실패 "$_kp"
+  fi
+}
+# 진단 기록의 순정 framework 파일과 텔레매틱스 앱(stock/, 2026-12-08 사용자 결정): /system/framework의 odex·jar 전부(PC에서 앱 odex를
+# 풀 때 boot classpath로 씀. 전에는 HSCAN·계기판 리스너가 든 odex만 골랐음, #126 선택지 B)와 텔레매틱스 앱의 apk·odex(뒷좌석 버클
+# 값을 읽는 com.hkmc.telematics 앱의 실제 처리를 보려고, #127)를 stock_take로 모은다. 텔레매틱스 앱은 /system/app·/system/priv-app에서
+# 이름에 telematics·valet가 든 것(대소문자 가리지 않음)과, odex에 com.hkmc.telematics 패키지의 타입 이름(Lcom/hkmc/telematics/)이
+# 든 것과 같은 이름의 apk다(그 패키지를 쓰기만 하는 앱도 걸림). odex마다 busybox grep 한 번(-q라 처음 찾으면 멈춤). 읽기만 하고
+# 진단 버튼을 누를 때 한 번만 돈다. $1 busybox(없으면 빈 값: 텔레매틱스 앱은 이름으로만 고름)
+#   framework-ls.txt, app-ls.txt  /system/framework, /system/app·/system/priv-app의 이름·크기(ls -l, 복사하지 않은 것도)
+#   no-grep.txt   busybox grep이 없어 텔레매틱스 앱을 이름으로만 골랐다는 것
+TM_TYPE='Lcom/hkmc/telematics/'
+tm_name() { case "${1##*/}" in *[Tt][Ee][Ll][Ee][Mm][Aa][Tt][Ii][Cc][Ss]*|*[Vv][Aa][Ll][Ee][Tt]*) return 0 ;; esac; return 1; }
+diag_stock() {
+  ls -l $ROOT/system/framework > "$sk_dir/framework-ls.txt" 2>&1
+  ls -l $ROOT/system/app $ROOT/system/priv-app > "$sk_dir/app-ls.txt" 2>&1
+  _fn=0
+  for _f in $ROOT/system/framework/*.odex $ROOT/system/framework/*.jar; do
+    [ -f "$_f" ] || continue
+    _fn=$((_fn+1))
+    stock_take "$_f"
+  done
+  _gok=
+  if [ -n "$1" ] && echo a | $1 grep -q -F a 2>/dev/null; then _gok=1; fi
+  # 타입 이름이 든 odex의 이름(확장자를 뗀 경로)을 _tm에 모은다. 같은 이름의 apk도 함께 고른다
+  _tm=' '
+  if [ -n "$_gok" ]; then
+    for _f in $ROOT/system/app/*.odex $ROOT/system/priv-app/*.odex; do
+      [ -f "$_f" ] || continue
+      if $1 grep -q -F "$TM_TYPE" "$_f" 2>/dev/null; then _tm="$_tm${_f%.odex} "; fi
+    done
+  else
+    echo "busybox grep이 없어 텔레매틱스 앱을 이름(telematics·valet)으로만 고름" > "$sk_dir/no-grep.txt"
+    log "진단 기록: busybox grep이 없어 텔레매틱스 앱을 이름으로만 고름(stock/no-grep.txt)"
+  fi
+  _tn=0
+  for _f in $ROOT/system/app/*.apk $ROOT/system/app/*.odex $ROOT/system/priv-app/*.apk $ROOT/system/priv-app/*.odex; do
+    [ -f "$_f" ] || continue
+    # /system/app의 iAP2 앱은 diag_iap2가 이미 봄
+    case "$_f" in "$ROOT"/system/app/*) ! iap2_name "$_f" || continue ;; esac
+    case "$_tm" in *" ${_f%.*} "*) ;; *) tm_name "$_f" || continue ;; esac
+    _tn=$((_tn+1))
+    stock_take "$_f"
+  done
+  log "진단 기록: 순정 framework odex·jar ${_fn}개와 텔레매틱스 앱 파일 ${_tn}개를 봄"
+  log "진단 기록: 순정 파일 새로 ${sk_new}개를 모으고(stock/), 이미 모은 ${sk_old}개는 목록에만 적음(stock/list.txt)"
+  # 복사하지 못한 순정 파일이 있으면(USB가 꽉 차 framework 사본이 빠진 때 등) collection-errors.txt에 적어 결과를 partial로 알린다
+  # (관리 앱이 완료 대신 부분 완료로 "모으지 못한 기록이 있습니다"와 노란 띠 "일부 기록만 USB에 저장했습니다…"를 보임, PR #158 리뷰 1·4)
+  [ $sk_bad = 0 ] || missing "순정 파일 ${sk_bad}개를 복사하지 못함(stock/list.txt의 실패)"
 }
 # busybox $2(md5sum·sha256sum)로 센 값만(파일 이름 없이). 못 세면 빈 값
 dsum() { _s=$($1 $2 < $3 2>/dev/null); echo "${_s%% *}"; }
@@ -649,10 +710,13 @@ collect() {
   # 순정 기능(Wi-Fi 칩 전원은 핫스팟 기능 com.hkmc.software.wifihotspot에 달림): 지금 켜진 기능, 권한 파일 목록, 기능을 지우는 featurexml.cfg
   pm list features > $_d/features.txt 2>&1
   ls -l $ROOT/system/etc/permissions > $_d/permissions-ls.txt 2>&1
+  # 순정 파일(stock/)은 USB의 임시 폴더에 바로 쓴다. 그 폴더를 못 만들면 USB에 쓸 수 없는 것이라 멈춘다
+  stock_init "$part/stock" "$_bb" || return 1
+  # featurexml.cfg는 이미 모은 것이면 복사하지 않는다(stock/list.txt에 적음)
   for _f in $ROOT/system/onebin/*/featurexml.cfg; do
     [ -f "$_f" ] || continue
     _o=${_f%/featurexml.cfg}; _o=${_o##*/}
-    cp "$_f" $_d/featurexml-$_o.cfg
+    stock_take "$_f" $_d/featurexml-$_o.cfg
   done
   if [ -n "$_bb" ]; then
     { $_bb find $ROOT/system/lib -type f; $_bb find $ROOT/system/lib -type l; } 2>/dev/null | $_bb sort | $_bb xargs $_bb md5sum > $_d/system-lib-md5.txt 2>&1
@@ -667,8 +731,8 @@ collect() {
   [ ! -d $_d/iap2 ] || diag_logcat $_d/iap2 $work
   stage 5 45 "순정 차량 서비스 값을 모으고 있습니다."
   diag_micom $_d/micom-dumpsys.txt
-  stage 6 55 "순정 framework 파일을 모으고 있습니다."
-  diag_decl $_d/framework "$_bb"
+  stage 6 55 "순정 framework 파일과 텔레매틱스 앱을 모으고 있습니다."
+  diag_stock "$_bb"
   stage 7 65 "HMG-API 상태와 기록을 모으고 있습니다."
   if [ -x $HMGAPID ] && [ -d $HMGDATA ] && $HMGAPID ping >/dev/null 2>&1; then
     $HMGAPID engine status > $_d/hmgapi-status.txt 2>&1
