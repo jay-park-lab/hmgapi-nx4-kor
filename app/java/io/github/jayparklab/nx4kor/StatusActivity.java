@@ -58,6 +58,8 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     static final String RC_WAIT_NAME = "reconnect.wait";
     /** root(svc/reconnect.sh --now, 받지 않으면 status.sh --take)가 남기는 [무선 다시 붙이기] 결과(id·boot·code·way·tool·cp·usb·drv, 644) */
     static final String RCRES = "/data/local/tmp/nx4-kor-reconnect-result.txt";
+    /** 뒷좌석 버클 테스트 요청 파일 이름(앱 개인 폴더, #127). root 쪽(svc/lib.sh BTREQ)과 같아야 한다. 꼴은 Report.btLine */
+    static final String BT_NAME = "belt.req";
 
     final Handler handler = new Handler();
     /** 화면 부품(그릴 때마다 지금 화면 크기로 새로 만든다) */
@@ -97,8 +99,20 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
      */
     String reShow;
     int reShowBg, reShowFg;
-    /** 띄운 확인 창이 무엇인가(확인 창의 버튼을 이 화면이 받으므로): 1 재부팅, 3 무선 다시 붙이기, 4 USB 진단 기록 모으기(2는 예전 [동글 켜기]) */
+    /**
+     * 띄운 확인 창이 무엇인가(확인 창의 버튼을 이 화면이 받으므로): 1 재부팅, 3 무선 다시 붙이기, 4 USB 진단 기록 모으기, 5 뒷좌석 버클
+     * 테스트 고르기(2는 예전 [동글 켜기])
+     */
     int dialogFor;
+    /**
+     * 뒷좌석 버클 테스트(#127, 2026-12-08 사용자 결정: "자세히" 표 맨 아래 줄, 누르면 체결 / 미체결 / 끔을 고르는 창, 재부팅해도 끌 때까지
+     * 남음). 그 줄과 값 글, 창에서 고른 자리, 기다리는 요청(보낸 때 부팅 뒤 밀리초, 0이면 없음)과 그 값, 서비스를 부르지 못한 요청의 id
+     */
+    View btRow;
+    TextView btCellText;
+    int btChoice;
+    long btEl, btId, btNoSend;
+    String btWant;
     /** 기다리는 재부팅 요청의 id(요청 파일 첫 칸). 결과 파일과 맞춰 본다 */
     long rbId;
     /** 서비스 req를 부르지 못한 요청의 id(재부팅·무선 다시 붙이기, 0이면 없음). 그 요청은 답을 기다리지 않고 바로 끝낸다(askRoot) */
@@ -228,6 +242,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
                     @Override
                     public void run() {
                         if (what == 1) rbNoSend = id;
+                        else if (what == 5) btNoSend = id;
                         else rcNoSend = id;
                     }
                 });
@@ -269,7 +284,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         resumed = true;
         // 진단 화면을 닫고 돌아왔거나 진단이 도는 중에 관리 앱을 열면 진단 띠를 이어 그린다
         boolean diag = !watching && diagTick();
-        if (watching || rbEl > 0 || rcEl > 0 || diag) {
+        if (watching || rbEl > 0 || rcEl > 0 || btEl > 0 || diag) {
             handler.removeCallbacks(this);
             handler.postDelayed(this, 1000);
         }
@@ -290,6 +305,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             boolean more = false;
             if (rbEl > 0 && rebootTick()) more = true;
             if (rcEl > 0 && reconnectTick()) more = true;
+            if (btEl > 0 && beltTick()) more = true;
             // 진단 띠는 화면이 보일 때만(재부팅·다시 붙이기 기다림 때문에 가려진 동안에도 이 갱신이 돌 수 있음, PR #134 리뷰 6)
             if (diagWatch && resumed && diagTick()) more = true;
             if (more) {
@@ -394,6 +410,7 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         long keepRb = rbEl, keepRbId = rbId;
         bar = null; pctText = null; stageText = null; timeText = null; noticeText = null; hintText = null; rebootBtn = null; rbEl = 0;
         msgText = null; diagText = null; reconnectBtn = null; rcEl = 0;
+        btRow = null; btCellText = null;
         Report r = Report.parse(read(STATUS));
         Report p = Report.parse(read(PROG));
         ui = new Ui(this);
@@ -420,6 +437,17 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             list.addView(dt);
         }
         for (String[] row : r.rows()) ui.addRow(list, ui.row1(row[0], row[1]));
+        // 뒷좌석 버클 테스트(#127, 2026-12-08 사용자 결정): 표 맨 아래 줄. 누르면 고르는 창. 켜져 있으면 값을 노란 글자로(재부팅해도
+        // 남으므로 잊지 않게). root가 요청을 받지 못하는 내비(nobb)에는 두지 않는다
+        if (!r.nobb()) {
+            LinearLayout br = ui.row1(Report.BT_TITLE, "");
+            btCellText = (TextView) br.getChildAt(1);
+            br.setClickable(true);
+            br.setOnClickListener(this);
+            btRow = br;
+            ui.addRow(list, br);
+            showBelt();
+        }
         left.addView(ui.scroll(list), new LinearLayout.LayoutParams(-1, 0, 1f));
         left.addView(ui.line(Ui.LINE_PANEL), new LinearLayout.LayoutParams(-1, ui.thin()));
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -528,6 +556,11 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
             try { rcw.delete(); } catch (Exception ignored) { }
         }
         syncButtons();
+        // 뒷좌석 버클 테스트를 바꾸는 중에 다시 그렸으면(상태 파일이 새로 써짐) 기다림을 이어 간다(kickWatch가 1초 갱신을 지움)
+        if (btEl > 0) {
+            handler.removeCallbacks(this);
+            handler.postDelayed(this, 1000);
+        }
         // 방금 받은 [무선 다시 붙이기] 결과나 재부팅 답 안내(reconnectTick·rebootTick): 상태를 새로 읽어 다시 그린
         // 화면에 한 번 다시 올린다(PR #100 리뷰 6·9)
         if (reShow != null) {
@@ -539,6 +572,18 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
 
     @Override
     public void onClick(View v) {
+        if (v == btRow) {
+            if (btEl > 0) return;   // 바꾸는 중
+            dialogFor = 5;
+            btChoice = Report.btIndex(Report.btValue(read(Report.BT_FILE)));
+            new android.app.AlertDialog.Builder(this)
+                .setTitle(Report.BT_TITLE)
+                .setSingleChoiceItems(Report.BT_ITEMS, btChoice, this)
+                .setPositiveButton("바꾸기", this)
+                .setNegativeButton("취소", this)
+                .show();
+            return;
+        }
         if (v == diagBtn) {
             // 진단 화면이 새로 모으지 않고 이어 보일 요청(도는 중이거나 아직 보지 않은 결과)이면 묻지 않고 연다.
             // 그 밖은 먼저 묻는다(2026-12-07 사용자 결정)
@@ -582,9 +627,15 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
     /** 확인 창의 버튼: 띄운 창에 따라 재부팅·무선 다시 붙이기를 요청한다(취소는 닫기만) */
     @Override
     public void onClick(android.content.DialogInterface d, int which) {
+        // 뒷좌석 버클 테스트 창의 항목을 누름: 고른 자리만 두고 창은 열어 둔다([바꾸기]로 보냄)
+        if (dialogFor == 5 && which >= 0) {
+            btChoice = which;
+            return;
+        }
         d.dismiss();
         if (which != android.content.DialogInterface.BUTTON_POSITIVE) return;
-        if (dialogFor == 4) openDiag();
+        if (dialogFor == 5) requestBelt(Report.BT_VALUES[Math.max(0, Math.min(btChoice, Report.BT_VALUES.length - 1))]);
+        else if (dialogFor == 4) openDiag();
         else if (dialogFor == 3) requestReconnect();
         else requestReboot();
     }
@@ -605,6 +656,54 @@ public class StatusActivity extends Activity implements View.OnClickListener, Ru
         return Report.diagResumeId(req, boot == null ? "unknown" : boot, DiagActivity.shownId(this),
             read(DiagActivity.RESULT), android.os.SystemClock.elapsedRealtime(),
             DiagActivity.START_TIMEOUT, DiagActivity.COLLECT_TIMEOUT) > 0;
+    }
+
+    /** 표 줄의 값: 바꾸는 중이면 그렇다고, 아니면 공개 파일의 지금 값(켜져 있으면 노란 글자) */
+    void showBelt() {
+        if (btCellText == null) return;
+        if (btEl > 0) {
+            btCellText.setText(Report.BT_SENDING);
+            btCellText.setTextColor(Ui.TEXT_SUB);
+            return;
+        }
+        String v = Report.btValue(read(Report.BT_FILE));
+        btCellText.setText(Report.btCell(v));
+        btCellText.setTextColor("off".equals(v) ? Ui.TEXT_SUB : Ui.WARN);
+    }
+
+    /**
+     * 뒷좌석 버클 테스트 값(1·0·off)을 바꾼다(#127): 앱은 belt.req를 쓰고 서비스 req를 부른다(askRoot). root(status.sh --take)가
+     * 공개 파일에 값을 쓰고 훅에 방송을 보낸다. 바뀌기를 기다리는 동안 줄은 "바꾸는 중"
+     */
+    void requestBelt(String value) {
+        if (btEl > 0) return;
+        long el = android.os.SystemClock.elapsedRealtime();
+        if (!writeText(new File(getFilesDir(), BT_NAME), Report.btLine(el, boot, value))) {
+            showMsg(Report.BT_WRITE_FAILED, Ui.WARN, Color.BLACK);
+            return;
+        }
+        btEl = el; btId = el; btWant = value; btNoSend = 0;
+        showBelt();
+        askRoot(5, el);
+        handler.removeCallbacks(this);
+        handler.postDelayed(this, 1000);
+    }
+
+    /** 뒷좌석 버클 테스트 기다림. 더 기다려야 하면 true. 공개 파일의 id가 내 요청이 되면 바뀜, BT_WAIT초가 지나면 바꾸지 못함 */
+    boolean beltTick() {
+        long el = android.os.SystemClock.elapsedRealtime();
+        if (el < btEl) btEl = el;
+        boolean done = Report.btId(read(Report.BT_FILE)) == btId;
+        if (!done && btNoSend != btId && (el - btEl) / 1000 < Report.BT_WAIT) return true;
+        btEl = 0; btNoSend = 0;
+        try { new File(getFilesDir(), BT_NAME).delete(); } catch (Exception ignored) { }
+        showBelt();
+        // 재부팅·다시 붙이기 기다림 안내는 덮지 않는다
+        if (rbEl == 0 && rcEl == 0) {
+            if (done) showMsg(Report.btDone(btWant), Ui.MSG_BG, Color.WHITE);
+            else showMsg(Report.BT_FAILED, Ui.WARN, Color.BLACK);
+        }
+        return false;
     }
 
     /** [무선 다시 붙이기]: 결과를 기다리는 동안 버튼을 막는다(무선 연결용 Wi-Fi를 껐다 켜거나 동글을 켬) */

@@ -424,6 +424,60 @@ final class Report {
         return drvName(drv) + " (" + f[0] + "), " + (!drv.isEmpty() && drv.equals(get("dongle_on").trim()) ? "드라이버 걸림" : "드라이버 안 걸림");
     }
 
+    // --- 뒷좌석 버클 테스트(#127, 2026-12-08 사용자 요청과 결정) ---
+    // "자세히" 표 맨 아래 줄. 누르면 체결 / 미체결 / 끔(순정 값)을 고르는 창. 고르면 앱 폴더에 belt.req("<요청 id> <boot_id> <부팅 뒤 초>
+    // <값>")를 쓰고 서비스 req를 부른다. root(status.sh --take)가 공개 파일 BT_FILE(belt=<값>·id=<요청 id>, 644)에 쓰고 훅에 방송을
+    // 보낸다. 앱은 그 파일의 id가 내 요청이 되면 바뀐 것으로 본다. 재부팅해도 끌 때까지 남는다(사용자 결정)
+    static final String BT_FILE = "/data/hmgapi/public/nx4-kor-belt.txt";
+    static final String BT_TITLE = "뒷좌석 버클 테스트";
+    /** 고르는 창의 항목과 그 값(root·훅과 같은 1·0·off) */
+    static final String[] BT_ITEMS = { "체결", "미체결", "끔(순정 값)" };
+    static final String[] BT_VALUES = { "1", "0", "off" };
+    static final String BT_SENDING = "바꾸는 중…";
+    static final String BT_WRITE_FAILED = "뒷좌석 버클 테스트 요청을 저장하지 못했습니다. 다시 눌러 주세요.";
+    static final String BT_FAILED = "뒷좌석 버클 테스트 값을 바꾸지 못했습니다. 다시 눌러 주세요.";
+    /** 바뀌기를 기다리는 최대 시간(초): 서비스 띄우기 1초 + am 방송(Dalvik VM) 몇 초에 여유 */
+    static final long BT_WAIT = 20;
+
+    /** 공개 파일의 값(1·0), 없거나 끔·깨진 값이면 "off". 훅(BeltLog.testValue)과 같게 읽는다 */
+    static String btValue(String text) {
+        String v = parse(text).get("belt").trim();
+        return "1".equals(v) || "0".equals(v) ? v : "off";
+    }
+
+    /** 공개 파일의 요청 id(없거나 숫자가 아니면 -1) */
+    static long btId(String text) {
+        try {
+            return Long.parseLong(parse(text).get("id").trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /** 고르는 창에서 지금 값의 자리(BT_VALUES) */
+    static int btIndex(String value) {
+        for (int i = 0; i < BT_VALUES.length; i++) if (BT_VALUES[i].equals(value)) return i;
+        return BT_VALUES.length - 1;
+    }
+
+    /** 표 줄의 값: 켜져 있으면 테스트 중이라는 것을 함께(재부팅해도 남으므로 잊지 않게) */
+    static String btCell(String value) {
+        if ("1".equals(value)) return "체결로 바꿔 보냄(테스트 중)";
+        if ("0".equals(value)) return "미체결로 바꿔 보냄(테스트 중)";
+        return "끔(순정 값)";
+    }
+
+    /** 바뀐 뒤 버튼 위 안내 */
+    static String btDone(String value) {
+        if ("off".equals(value)) return "뒷좌석 버클 테스트를 껐습니다. 순정 값으로 돌아갑니다.";
+        return "뒷좌석 버클 값을 " + ("1".equals(value) ? "체결" : "미체결") + "로 바꿔 보냅니다. 재부팅해도 남으니 테스트가 끝나면 끔으로 돌려 주세요.";
+    }
+
+    /** 요청 파일(belt.req) 내용: rbLine 꼴 뒤에 값 */
+    static String btLine(long elapsedMs, String boot, String value) {
+        return elapsedMs + " " + (boot == null ? "" : boot.trim()) + " " + (elapsedMs / 1000) + " " + value + "\n";
+    }
+
     // --- [지금 재부팅] ---
     // 앱은 일반 앱 권한이라 직접 재부팅하지 못한다. 앱 폴더에 reboot.req를 쓰고 HMG-API 서비스 req를 부르면 root(status.sh --take,
     // 한 번 돌고 끝남, #82)가 받아 재부팅한다. 받지 않으면 이유(code)를 RBRES 파일에 남긴다. #82 전에는 화면을 연 뒤 10분 동안
