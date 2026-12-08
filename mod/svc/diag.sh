@@ -634,7 +634,9 @@ diag_stock() {
   done
   log "진단 기록: 순정 framework odex·jar ${_fn}개와 텔레매틱스 앱 파일 ${_tn}개를 봄"
   log "진단 기록: 순정 파일 새로 ${sk_new}개를 모으고(stock/), 이미 모은 ${sk_old}개는 목록에만 적음(stock/list.txt)"
-  [ $sk_bad = 0 ] || log "진단 기록: 순정 파일 ${sk_bad}개를 복사하지 못함(stock/list.txt의 실패)"
+  # 복사하지 못한 순정 파일이 있으면(USB가 꽉 차 framework 사본이 빠진 때 등) collection-errors.txt에 적어 결과를 partial로 알린다
+  # (관리 앱이 "이제 USB를 빼도 됩니다" 대신 "모으지 못한 기록이 있습니다"를 보임, PR #158 리뷰 1)
+  [ $sk_bad = 0 ] || missing "순정 파일 ${sk_bad}개를 복사하지 못함(stock/list.txt의 실패)"
 }
 # busybox $2(md5sum·sha256sum)로 센 값만(파일 이름 없이). 못 세면 빈 값
 dsum() { _s=$($1 $2 < $3 2>/dev/null); echo "${_s%% *}"; }
