@@ -32,6 +32,8 @@ rm -rf $W
 rm -f /data/local/tmp/nx4-kor-status.txt /data/local/tmp/nx4-kor-status.txt.tmp
 # #82 전 판의 감시자가 쓰던 끝 시각 파일
 rm -f /data/local/tmp/nx4-kor-watch.txt /data/local/tmp/nx4-kor-watch.txt.tmp
+# 2.2.0-beta.9~10의 뒷좌석 버클 테스트 값(#127, 2026-12-09 뺌, PR #159 리뷰 1). 읽는 곳이 없어 업데이트 때도 지운다
+rm -f "$HMGDATA/public/nx4-kor-belt.txt" "$HMGDATA/public/nx4-kor-belt.txt.tmp"
 rm -f $HINT $HINT.tmp
 # 동글 켜기(#60, 예전 판의 [동글 켜기]) 결과(누르기 전·뒤 기록은 위 작업 폴더 ${W}에 있어 함께 지워짐), [무선 다시 붙이기](#122) 결과
 rm -f $DGRES $DGRES.tmp $RCRES $RCRES.tmp

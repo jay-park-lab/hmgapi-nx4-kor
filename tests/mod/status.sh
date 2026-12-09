@@ -7,9 +7,10 @@ area_begin status
 part "g preun.sh"
 # --- 진짜 스크립트: preun.sh·status.sh(svc/lib.sh) ---
 mkpkg
-pureset; prun NX4_UPDATE=1
-check "preun.sh: NX4_UPDATE=1이면 작업 폴더·상태 안내를 지우고 끝남, 진행 기록(설치기가 씀)·알림은 둠, HMG-API를 부르지 않음" \
-  '[ "$(cat $T/pu.rc)" = 0 ] && grep -q "NX4 KOR 업데이트: 이전 판 정리" $T/pu.out && [ ! -d $T/uw ] && [ ! -f $T/uhint ] && [ -f $T/uprog ] && [ -f $T/unotice ] && [ -f $T/unochip ] && ! grep -q "^hmgapid" $T/calls' || cat $T/pu.out
+# 2.2.0-beta.9~10의 뒷좌석 버클 테스트 값 공개 파일(#127, 2026-12-09 뺌)이 남은 차
+pureset; mkdir -p $T/uh/public; echo "belt=1" > $T/uh/public/nx4-kor-belt.txt; echo x > $T/uh/public/nx4-kor-belt.txt.tmp; prun NX4_UPDATE=1
+check "preun.sh: NX4_UPDATE=1이면 작업 폴더·상태 안내와 옛 판의 버클 테스트 값 파일(PR #159 리뷰 1)을 지우고 끝남, 진행 기록(설치기가 씀)·알림은 둠, HMG-API를 부르지 않음" \
+  '[ "$(cat $T/pu.rc)" = 0 ] && grep -q "NX4 KOR 업데이트: 이전 판 정리" $T/pu.out && [ ! -d $T/uw ] && [ ! -f $T/uhint ] && [ ! -e $T/uh/public/nx4-kor-belt.txt ] && [ ! -e $T/uh/public/nx4-kor-belt.txt.tmp ] && [ -f $T/uprog ] && [ -f $T/unotice ] && [ -f $T/unochip ] && ! grep -q "^hmgapid" $T/calls' || { cat $T/pu.out; ls -la $T/uh/public; }
 # preun.sh: 관리 앱이 띄운 감시자(status.sh --watch)를 멈춘다. 명령줄은 가짜 /proc의 cmdline(NUL로 나눔)으로 본다
 # (멈출 프로세스는 하위 셸에서 띄워 이 셸의 작업으로 남지 않게 한다: 멈추면 바로 거둬져 kill -0이 실패한다)
 pureset; (sleep 20 >/dev/null 2>&1 & echo $! > $T/slp.pid); SLP=$(cat $T/slp.pid)
