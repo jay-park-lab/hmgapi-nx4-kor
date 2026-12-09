@@ -236,9 +236,20 @@ diag_dongle() {
       cat $ROOT/proc/config.gz > $work/config.gz 2>/dev/null
       _gz=1
       $_b gunzip -c $work/config.gz > $work/config.txt 2>/dev/null || _gz=
+      _cm=$(dsum $_b md5sum $work/config.gz)
+      # 이미 모은 것(svc/stock-md5.txt)과 견준다. 다르면 커널이 바뀐 것일 수 있어 다시 모을 때다(PR #159 리뷰 5)
+      if ! stock_load; then
+        _cs="이미 모은 목록(svc/stock-md5.txt)이 없어 견주지 못함"
+      elif stock_known "$_cm"; then
+        _cs="이미 모은 것과 같음(svc/stock-md5.txt)"
+      else
+        _cs="이미 모은 것과 다름: 커널이 바뀌었을 수 있음(diag.sh STOCK_FILES에 /proc/config.gz를 더해 다시 모음)"
+        log "진단 기록: 커널 설정(/proc/config.gz)이 이미 모은 것과 다름(dongle/config-sum.txt)"
+      fi
       {
         echo "busybox: $_b"
-        echo "config.gz md5: $(dsum $_b md5sum $work/config.gz)"
+        echo "config.gz md5: $_cm"
+        echo "config.gz: $_cs"
         if [ -z "$_gz" ]; then
           echo "config.txt: busybox로 풀지 못함(gunzip이 없거나 실패)"
         else
@@ -552,13 +563,16 @@ stock_init() {
     echo "md5를 셀 busybox가 없어 이미 모은 파일을 거르지 못하고 모두 복사함(md5 칸은 -)" > "$sk_dir/no-md5.txt"
     log "진단 기록: md5를 셀 busybox가 없어 순정 파일을 거르지 못하고 모두 모음(stock/no-md5.txt)"
   fi
-  if [ -f "$STOCK_MD5" ]; then
-    while read -r _m _r; do
-      case "$_m" in ''|*[!0-9a-f]*) ;; *) [ ${#_m} != 32 ] || sk_known="$sk_known$_m " ;; esac
-    done < "$STOCK_MD5"
-  else
-    log "진단 기록: 이미 모은 순정 파일 목록($STOCK_MD5)이 없어 모두 모음"
-  fi
+  stock_load || log "진단 기록: 이미 모은 순정 파일 목록($STOCK_MD5)이 없어 모두 모음"
+  return 0
+}
+# 이미 모은 순정 파일 목록(STOCK_MD5)의 md5를 sk_known에 읽는다. 목록이 없으면 1(sk_known은 빔). 30줄 남짓이라 셸로만 읽는다
+stock_load() {
+  sk_known=' '
+  [ -f "$STOCK_MD5" ] || return 1
+  while read -r _m _r; do
+    case "$_m" in ''|*[!0-9a-f]*) ;; *) [ ${#_m} != 32 ] || sk_known="$sk_known$_m " ;; esac
+  done < "$STOCK_MD5"
   return 0
 }
 # md5 $1이 이미 모은 순정 파일 목록에 있는가
@@ -568,13 +582,15 @@ stock_note() {
   case "$2" in 있음) sk_old=$((sk_old+1)) ;; 모음) sk_new=$((sk_new+1)) ;; *) sk_bad=$((sk_bad+1)) ;; esac
   echo "${1:--} $2 $3" >> "$sk_dir/list.txt"
 }
-# 순정 파일 $1(ROOT가 붙은 경로)을 stock/<차의 경로>에 복사한다. md5가 목록에 있으면 복사하지 않고 적기만 한다
+# 순정 파일 $1(ROOT가 붙은 경로)을 stock/<차의 경로>에 복사한다. md5가 목록에 있으면 복사하지 않고 적기만 한다.
+# cp가 아니라 cat으로 옮긴다: /proc 파일(config.gz 등)은 크기가 0으로 보여 cp가 빈 사본을 만들 수 있다(PR #159 리뷰 4).
+# md5를 셀 수 있으면 사본의 md5가 원본과 같은지도 본다(빈 사본·덜 쓴 사본은 실패)
 stock_take() {
   _kp=${1#$ROOT}; _km=
   [ -z "$sk_bb" ] || _km=$(dsum $sk_bb md5sum "$1")
   if [ -n "$_km" ] && stock_known "$_km"; then stock_note "$_km" 있음 "$_kp"; return 0; fi
   _kd=$sk_dir$_kp
-  if mkdir -p "${_kd%/*}" && cp "$1" "$_kd" 2>/dev/null; then
+  if mkdir -p "${_kd%/*}" && cat "$1" > "$_kd" 2>/dev/null && { [ -z "$_km" ] || [ "$(dsum $sk_bb md5sum "$_kd")" = "$_km" ]; }; then
     stock_note "$_km" 모음 "$_kp"
   else
     rm -f "$_kd"

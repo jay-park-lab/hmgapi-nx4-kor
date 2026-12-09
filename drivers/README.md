@@ -144,7 +144,7 @@ USB 진단의 `dongle/dmesg-usb-wifi.txt`에서 `rtl8831bu: role-stop` 줄을 �
 
 ### 우리 차와 같은지
 
-- 위 3의 차 설정 값은 같은 내비 플랫폼(tcc803x) 차에서 꺼낸 `/proc/config.gz`입니다. 우리 차(NX4HEV 260902)의 것은 USB 진단 기록으로 받아 PC 순정 파일 모음(진단 백업 옆 `usb-diag-stock/proc/config.txt`, gz md5 `1fd51a10a44ae9ff77fa9ecc94192026`)에 두었고, 그것으로 견줍니다. 진단은 2026-12-09부터 사본을 USB에 두지 않고 `dongle/config-sum.txt`에 md5만 적습니다. 그 md5가 위 값과 다르면 커널이 바뀐 것이니 `mod/svc/diag.sh`의 `STOCK_FILES`에 `/proc/config.gz`를 더해 다시 모읍니다([`docs/design.md`](../docs/design.md) "진단 기록").
+- 위 3의 차 설정 값은 같은 내비 플랫폼(tcc803x) 차에서 꺼낸 `/proc/config.gz`입니다. 우리 차(NX4HEV 260902)의 것은 USB 진단 기록으로 받아 PC 순정 파일 모음(진단 백업 옆 `usb-diag-stock/proc/config.txt`, gz md5 `1fd51a10a44ae9ff77fa9ecc94192026`)에 두었고, 그것으로 견줍니다. 진단은 2026-12-09부터 사본을 USB에 두지 않고 `dongle/config-sum.txt`에 md5와 이미 모은 것과 같은지(`config.gz: 이미 모은 것과 같음`·`다름`)만 적습니다. `다름`이면 커널이 바뀐 것일 수 있으니 `mod/svc/diag.sh`의 `STOCK_FILES`에 `/proc/config.gz`를 더해 다시 모읍니다([`docs/design.md`](../docs/design.md) "진단 기록").
 
   ```sh
   sh drivers/config-sum.sh <PC 순정 파일 모음>/proc/config.txt

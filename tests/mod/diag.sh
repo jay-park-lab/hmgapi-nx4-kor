@@ -172,8 +172,8 @@ DG=$(dg)/dongle
 check "관리 앱 진단 수집(동글 준비, #48): kernel.txt(커널 판·modules_disabled·sig_enforce·cfg80211·vbus 매개변수·boot_id), /proc/modules" \
   'grep -qx "osrelease: 3.18.24-tcc" $DG/kernel.txt && grep -q "^version: Linux version 3.18.24-tcc" $DG/kernel.txt && grep -qx "modules_disabled: 0" $DG/kernel.txt && grep -qx "sig_enforce: N" $DG/kernel.txt && grep -qx "cfg80211: yes" $DG/kernel.txt && grep -qx "tcc_dwc_otg/parameters/vbus_control_enable: 1" $DG/kernel.txt && grep -qx "boot_id: test-boot-id" $DG/kernel.txt && grep -q "^bcmdhd " $DG/modules.txt' || cat $DG/kernel.txt
 KCG5=$(md5sum < $R/proc/config.gz | cut -d" " -f1); KCS=$(sha256sum < $T/kconfig | cut -d" " -f1)
-check "관리 앱 진단 수집(동글 준비): 차 커널 설정(/proc/config.gz)은 사본 없이(2026-12-09) gz의 md5와 푼 것의 md5·sha256만, 잠깐 쓴 사본은 작업 폴더에서 지움" \
-  '[ ! -e $DG/config.gz ] && [ ! -e $DG/config.txt ] && grep -qx "config.gz md5: $KCG5" $DG/config-sum.txt && grep -qx "config.txt md5: $(m5 $T/kconfig)" $DG/config-sum.txt && grep -qx "config.txt sha256: $KCS" $DG/config-sum.txt && ! find $R/data/nx4-kor/diag-jobs -name "config.*" | grep -q .' || cat $DG/config-sum.txt
+check "관리 앱 진단 수집(동글 준비): 차 커널 설정(/proc/config.gz)은 사본 없이(2026-12-09) gz의 md5와 푼 것의 md5·sha256만, 이미 모은 것과 다르면 그렇다고 적고 기록에도(PR #159 리뷰 5), 잠깐 쓴 사본은 작업 폴더에서 지움" \
+  '[ ! -e $DG/config.gz ] && [ ! -e $DG/config.txt ] && grep -qx "config.gz md5: $KCG5" $DG/config-sum.txt && grep -qx "config.txt md5: $(m5 $T/kconfig)" $DG/config-sum.txt && grep -qx "config.txt sha256: $KCS" $DG/config-sum.txt && grep -qx "config.gz: 이미 모은 것과 다름: 커널이 바뀌었을 수 있음(diag.sh STOCK_FILES에 /proc/config.gz를 더해 다시 모음)" $DG/config-sum.txt && grep -q "커널 설정(/proc/config.gz)이 이미 모은 것과 다름(dongle/config-sum.txt)" $T/diag.log && ! find $R/data/nx4-kor/diag-jobs -name "config.*" | grep -q .' || cat $DG/config-sum.txt
 KO5=$(md5sum < $R/system/wifi/bcmdhd.ko | cut -d" " -f1)
 check "관리 앱 진단 수집(동글 준비): /system/wifi 목록·md5, 순정 bcmdhd.ko의 vermagic, HAL·hostapd의 드라이버 문자열(관계없는 줄은 뺌)" \
   'grep -q "fw_bcmdhd.bin" $DG/system-wifi-ls.txt && grep -qx "$KO5  /system/wifi/bcmdhd.ko" $DG/system-wifi-md5.txt && grep -q "^/system/wifi/bcmdhd.ko: vermagic=3.18.24-tcc SMP preempt mod_unload ARMv7 p2v8" $DG/ko-vermagic.txt && grep -qx "== /system/lib/libhardware_legacy.so" $DG/wifi-strings.txt && grep -qx "iface_name=" $DG/wifi-strings.txt && grep -qx "/system/wifi/bcmdhd.ko" $DG/wifi-strings.txt && grep -qx "driver=nl80211" $DG/wifi-strings.txt && ! grep -q "unrelated" $DG/wifi-strings.txt' || cat $DG/wifi-strings.txt $DG/ko-vermagic.txt
@@ -236,10 +236,17 @@ SKF='/system/lib/lib*ap2*.so /system/lib/libIAP2*.so /system/app/Iap2*.odex /sys
 rm -rf $K/diag; collect_usb
 check "관리 앱 진단 수집(stock/, STOCK_FILES): 대상의 새 파일만 stock/<차의 경로>에 복사(libiap2session.so, nx4hev_kr featurexml.cfg, config.gz), 이미 모은 것(Iap2ServerApp.odex, ax1_kr featurexml.cfg)은 복사하지 않고 list.txt에 있음, 대상이 아닌 것(TMService.odex, framework)은 없음, 합계를 기록에(새로 3개, 이미 2개), 목록의 주석·틀린 줄은 무시" \
   'S=$(dg)/stock; [ "$(cat $T/ts.rc)" = 0 ] && cmp -s $R/system/lib/libiap2session.so $S/system/lib/libiap2session.so && cmp -s $R/system/onebin/nx4hev_kr/featurexml.cfg $S/system/onebin/nx4hev_kr/featurexml.cfg && cmp -s $R/proc/config.gz $S/proc/config.gz && [ ! -e $S/system/app/Iap2ServerApp.odex ] && [ ! -e $S/system/onebin/ax1_kr ] && [ ! -e $S/system/app/TMService.odex ] && [ ! -e $S/system/framework ] && grep -qx "$(m5 $R/system/lib/libiap2session.so) 모음 /system/lib/libiap2session.so" $S/list.txt && grep -qx "$(m5 $R/system/app/Iap2ServerApp.odex) 있음 /system/app/Iap2ServerApp.odex" $S/list.txt && grep -qx "$(m5 $R/system/onebin/ax1_kr/featurexml.cfg) 있음 /system/onebin/ax1_kr/featurexml.cfg" $S/list.txt && grep -qx "$KCG5 모음 /proc/config.gz" $S/list.txt && [ "$(wc -l < $S/list.txt)" -eq 5 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $S/README.txt && [ ! -f $S/no-md5.txt ] && ! ls $(dg)/featurexml-*.cfg >/dev/null 2>&1 && [ ! -e $(dg)/dongle/config.gz ] && grep -q "순정 파일 새로 3개를 모으고(stock/), 이미 모은 2개는 목록에만 적음(stock/list.txt)" $T/diag.log && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || { ls -laR $(dg)/stock; cat $(dg)/stock/list.txt; grep "순정 파일" $T/diag.log; }
+# PR #159 리뷰 4: /proc 파일을 cp가 크기 0으로 보아 빈 사본을 만드는 때를 흉내 낸다. 이 회만 가짜 cat이 libiap2session.so에서
+# 아무것도 내지 않고 0으로 끝난다(다른 것은 진짜 cat). 목록에 커널 설정 md5를 더해 config-sum.txt의 "같음"도 본다(리뷰 5)
+printf '#!/bin/sh\ncase "$1" in */libiap2session.so) exit 0 ;; esac\nexec /bin/cat "$@"\n' > $T/bin/cat; chmod 755 $T/bin/cat
+cp $T/stock-md5 $T/stock-md5.bak; echo "$KCG5  /proc/config.gz" >> $T/stock-md5
+rm -rf $K/diag; collect_usb; rm -f $T/bin/cat; mv $T/stock-md5.bak $T/stock-md5
+check "관리 앱 진단 수집(stock/, PR #159 리뷰 4·5): 사본의 md5가 원본과 다르면(빈 사본) 실패로 적고 사본을 지워 partial로 알림, 이미 모은 커널 설정이면 config-sum.txt에 같다고 적고 stock/list.txt에 있음" \
+  'S=$(dg)/stock; [ "$(cat $T/ts.rc)" = 0 ] && grep -qx "$(m5 $R/system/lib/libiap2session.so) 실패 /system/lib/libiap2session.so" $S/list.txt && [ ! -e $S/system/lib/libiap2session.so ] && cmp -s $R/system/onebin/nx4hev_kr/featurexml.cfg $S/system/onebin/nx4hev_kr/featurexml.cfg && grep -qx "순정 파일 1개를 복사하지 못함(stock/list.txt의 실패)" $(dg)/collection-errors.txt && grep -q "^123 partial NX4/diag/" "$HD/public/nx4-kor-diag.txt" && grep -qx "$KCG5 있음 /proc/config.gz" $S/list.txt && [ ! -e $S/proc ] && grep -qx "config.gz: 이미 모은 것과 같음(svc/stock-md5.txt)" $(dg)/dongle/config-sum.txt && ! grep -q "커널 설정(/proc/config.gz)이 이미 모은 것과 다름" $T/diag.log' || { ls -laR $(dg)/stock; cat $(dg)/stock/list.txt $(dg)/dongle/config-sum.txt; }
 # 이미 모은 순정 파일 목록이 없으면(설치된 모드에 svc/stock-md5.txt가 없음) 모두 모음
 mv $T/stock-md5 $T/stock-md5.off; rm -rf $K/diag; collect_usb; mv $T/stock-md5.off $T/stock-md5
-check "  이미 모은 순정 파일 목록이 없으면 그렇다고 기록에 남기고 대상을 모두 모음(Iap2ServerApp.odex·ax1_kr featurexml.cfg도 복사, 있음 줄 없음)" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/stock/system/app/Iap2ServerApp.odex && [ -f $(dg)/stock/system/onebin/ax1_kr/featurexml.cfg ] && ! grep -q " 있음 " $(dg)/stock/list.txt && grep -qF "이미 모은 순정 파일 목록($T/stock-md5)이 없어 모두 모음" $T/diag.log' || cat $(dg)/stock/list.txt
+check "  이미 모은 순정 파일 목록이 없으면 그렇다고 기록에 남기고 대상을 모두 모음(Iap2ServerApp.odex·ax1_kr featurexml.cfg도 복사, 있음 줄 없음), 커널 설정은 견주지 못했다고 적음" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/stock/system/app/Iap2ServerApp.odex && [ -f $(dg)/stock/system/onebin/ax1_kr/featurexml.cfg ] && ! grep -q " 있음 " $(dg)/stock/list.txt && grep -qF "이미 모은 순정 파일 목록($T/stock-md5)이 없어 모두 모음" $T/diag.log && grep -qx "config.gz: 이미 모은 목록(svc/stock-md5.txt)이 없어 견주지 못함" $(dg)/dongle/config-sum.txt' || cat $(dg)/stock/list.txt $(dg)/dongle/config-sum.txt
 rm -rf $K/diag
 echo '# changed' >> "$K/install/payload/bin/busybox"
 collect_usb
@@ -270,18 +277,12 @@ check "관리 앱 진단 수집(동글 준비): busybox가 없으면 커널 설�
 check "관리 앱 진단 수집(stock/): busybox가 없으면 md5로 거르지 못해 대상을 모두 복사하고(md5 칸은 -, no-md5.txt), 덤프가 없으면 비었다고 적음" \
   'S=$(dg)/stock; [ "$(cat $T/ts.rc)" = 0 ] && [ -f $S/system/onebin/ax1_kr/featurexml.cfg ] && grep -qxe "- 모음 /system/onebin/ax1_kr/featurexml.cfg" $S/list.txt && [ ! -e $S/system/priv-app ] && [ ! -e $S/system/framework ] && [ ! -f $S/no-grep.txt ] && grep -q "거르지 못하고" $S/no-md5.txt && grep -q "순정 파일을 거르지 못하고 모두 모음(stock/no-md5.txt)" $T/diag.log && grep -qx "== com.hkmc.micom.usm: 덤프가 비어 있음" $(dg)/micom-dumpsys.txt' || { ls -laR $(dg)/stock; cat $(dg)/stock/list.txt; }
 # PR #95 리뷰 4·6: 도중에 실패한 순정 파일 복사(USB가 꽉 찬 때 등)는 덜 쓴 사본을 지우고 stock/list.txt(실패)와 기록에 남김.
-# 이 회만 가짜 cp가 libIAP2bad.so(대문자 이름) 복사에서 사본을 반쯤 쓰고 실패한다. 다른 복사는 진짜 cp로 넘긴다
+# 이 회만 가짜 cat이 libIAP2bad.so(대문자 이름) 복사에서 사본을 반쯤 쓰고 실패한다(순정 사본은 cat으로 옮김, PR #159 리뷰 4).
+# 다른 것은 진짜 cat으로 넘긴다
 echo bad > $R/system/lib/libIAP2bad.so
-cat > $T/bin/cp <<'CPEOF'
-#!/bin/sh
-case "$1" in
-  */libIAP2bad.so) _d=$2; [ -d "$_d" ] && _d=$_d/libIAP2bad.so; echo partial > "$_d"; exit 1 ;;
-esac
-exec /bin/cp "$@"
-CPEOF
-chmod 755 $T/bin/cp
+printf '#!/bin/sh\ncase "$1" in */libIAP2bad.so) echo partial; exit 1 ;; esac\nexec /bin/cat "$@"\n' > $T/bin/cat; chmod 755 $T/bin/cat
 rm -f $R/proc/config.gz; rm -rf $K/diag; collect_usb
-rm -f $T/bin/cp
+rm -f $T/bin/cat
 check "관리 앱 진단 수집(동글 준비): /proc/config.gz가 없으면 그렇다고 적고 설치기는 그대로 끝남" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "config.gz 없음" $(dg)/dongle/config-sum.txt && grep -q "/proc/config.gz가 없음" $T/diag.log'
 check "관리 앱 진단 수집(#90): 도중에 실패한 복사(대문자 이름 libIAP2bad.so)는 덜 쓴 사본을 지우고 stock/list.txt에 실패·기록에 적고(none.txt 없음), collection-errors.txt에 적어 결과를 완료가 아닌 partial로 알림(PR #158 리뷰 1·4)" \
