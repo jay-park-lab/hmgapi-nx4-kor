@@ -237,8 +237,12 @@ diag_dongle() {
       _gz=1
       $_b gunzip -c $work/config.gz > $work/config.txt 2>/dev/null || _gz=
       _cm=$(dsum $_b md5sum $work/config.gz)
-      # 이미 모은 것(svc/stock-md5.txt)과 견준다. 다르면 커널이 바뀐 것일 수 있어 다시 모을 때다(PR #159 리뷰 5)
-      if ! stock_load; then
+      # 이미 모은 것(svc/stock-md5.txt)과 견준다. 다르면 커널이 바뀐 것일 수 있어 다시 모을 때다(PR #159 리뷰 5).
+      # 빈 파일의 md5면 /proc/config.gz를 읽지 못한 것이라 견주지 않는다(커널이 바뀐 것으로 적지 않게, 리뷰 6)
+      if [ "$_cm" = d41d8cd98f00b204e9800998ecf8427e ]; then
+        _cs="읽지 못함(빈 내용): 견주지 못함"
+        log "진단 기록: /proc/config.gz를 읽지 못함(빈 내용, dongle/config-sum.txt)"
+      elif ! stock_load; then
         _cs="이미 모은 목록(svc/stock-md5.txt)이 없어 견주지 못함"
       elif stock_known "$_cm"; then
         _cs="이미 모은 것과 같음(svc/stock-md5.txt)"
@@ -584,13 +588,15 @@ stock_note() {
 }
 # 순정 파일 $1(ROOT가 붙은 경로)을 stock/<차의 경로>에 복사한다. md5가 목록에 있으면 복사하지 않고 적기만 한다.
 # cp가 아니라 cat으로 옮긴다: /proc 파일(config.gz 등)은 크기가 0으로 보여 cp가 빈 사본을 만들 수 있다(PR #159 리뷰 4).
-# md5를 셀 수 있으면 사본의 md5가 원본과 같은지도 본다(빈 사본·덜 쓴 사본은 실패)
+# md5를 셀 수 있으면 사본의 md5가 원본과 같은지도 본다(빈 사본·덜 쓴 사본은 실패). /proc 파일은 빈 사본도 실패다: 원본을 읽지 못해
+# 둘 다 비면 md5가 같아 통과하기 때문이다(리뷰 6). /system의 빈 파일(onebin car_region의 featurexml.cfg 등)은 빈 사본이 맞다
 stock_take() {
   _kp=${1#$ROOT}; _km=
   [ -z "$sk_bb" ] || _km=$(dsum $sk_bb md5sum "$1")
   if [ -n "$_km" ] && stock_known "$_km"; then stock_note "$_km" 있음 "$_kp"; return 0; fi
   _kd=$sk_dir$_kp
-  if mkdir -p "${_kd%/*}" && cat "$1" > "$_kd" 2>/dev/null && { [ -z "$_km" ] || [ "$(dsum $sk_bb md5sum "$_kd")" = "$_km" ]; }; then
+  if mkdir -p "${_kd%/*}" && cat "$1" > "$_kd" 2>/dev/null && { [ -z "$_km" ] || [ "$(dsum $sk_bb md5sum "$_kd")" = "$_km" ]; } &&
+    case "$_kp" in /proc/*) [ -s "$_kd" ] ;; esac; then
     stock_note "$_km" 모음 "$_kp"
   else
     rm -f "$_kd"

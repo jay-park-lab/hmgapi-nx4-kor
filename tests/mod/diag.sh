@@ -243,6 +243,13 @@ cp $T/stock-md5 $T/stock-md5.bak; echo "$KCG5  /proc/config.gz" >> $T/stock-md5
 rm -rf $K/diag; collect_usb; rm -f $T/bin/cat; mv $T/stock-md5.bak $T/stock-md5
 check "관리 앱 진단 수집(stock/, PR #159 리뷰 4·5): 사본의 md5가 원본과 다르면(빈 사본) 실패로 적고 사본을 지워 partial로 알림, 이미 모은 커널 설정이면 config-sum.txt에 같다고 적고 stock/list.txt에 있음" \
   'S=$(dg)/stock; [ "$(cat $T/ts.rc)" = 0 ] && grep -qx "$(m5 $R/system/lib/libiap2session.so) 실패 /system/lib/libiap2session.so" $S/list.txt && [ ! -e $S/system/lib/libiap2session.so ] && cmp -s $R/system/onebin/nx4hev_kr/featurexml.cfg $S/system/onebin/nx4hev_kr/featurexml.cfg && grep -qx "순정 파일 1개를 복사하지 못함(stock/list.txt의 실패)" $(dg)/collection-errors.txt && grep -q "^123 partial NX4/diag/" "$HD/public/nx4-kor-diag.txt" && grep -qx "$KCG5 있음 /proc/config.gz" $S/list.txt && [ ! -e $S/proc ] && grep -qx "config.gz: 이미 모은 것과 같음(svc/stock-md5.txt)" $(dg)/dongle/config-sum.txt && ! grep -q "커널 설정(/proc/config.gz)이 이미 모은 것과 다름" $T/diag.log' || { ls -laR $(dg)/stock; cat $(dg)/stock/list.txt $(dg)/dongle/config-sum.txt; }
+# PR #159 리뷰 6: /proc/config.gz를 읽지 못해 빈 내용이면 config-sum.txt에 읽지 못했다고 적고(커널이 바뀐 것으로 적지 않음),
+# 사본 대상이어도 빈 사본은 실패로 친다. 빈 순정 파일(/system의 것)은 그대로 모은다
+cp $R/proc/config.gz $T/config.gz.keep; : > $R/proc/config.gz; : > $R/system/onebin/ax1_kr/empty.cfg
+SKF0=$SKF; SKF="$SKF /system/onebin/ax1_kr/empty.cfg"; rm -rf $K/diag; collect_usb; SKF=$SKF0
+mv $T/config.gz.keep $R/proc/config.gz; rm -f $R/system/onebin/ax1_kr/empty.cfg
+check "관리 앱 진단 수집(동글 준비·stock/, PR #159 리뷰 6): 빈 /proc/config.gz는 읽지 못했다고 적고 다르다고 적지 않음, 빈 /proc 사본은 실패(partial), 빈 /system 파일은 모음" \
+  'S=$(dg)/stock; [ "$(cat $T/ts.rc)" = 0 ] && grep -qx "config.gz: 읽지 못함(빈 내용): 견주지 못함" $(dg)/dongle/config-sum.txt && ! grep -q "이미 모은 것과 다름" $(dg)/dongle/config-sum.txt && grep -q "/proc/config.gz를 읽지 못함(빈 내용, dongle/config-sum.txt)" $T/diag.log && grep -qx "d41d8cd98f00b204e9800998ecf8427e 실패 /proc/config.gz" $S/list.txt && [ ! -e $S/proc/config.gz ] && grep -qx "d41d8cd98f00b204e9800998ecf8427e 모음 /system/onebin/ax1_kr/empty.cfg" $S/list.txt && [ -f $S/system/onebin/ax1_kr/empty.cfg ] && grep -q "^123 partial NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || { cat $(dg)/stock/list.txt $(dg)/dongle/config-sum.txt; }
 # 이미 모은 순정 파일 목록이 없으면(설치된 모드에 svc/stock-md5.txt가 없음) 모두 모음
 mv $T/stock-md5 $T/stock-md5.off; rm -rf $K/diag; collect_usb; mv $T/stock-md5.off $T/stock-md5
 check "  이미 모은 순정 파일 목록이 없으면 그렇다고 기록에 남기고 대상을 모두 모음(Iap2ServerApp.odex·ax1_kr featurexml.cfg도 복사, 있음 줄 없음), 커널 설정은 견주지 못했다고 적음" \
