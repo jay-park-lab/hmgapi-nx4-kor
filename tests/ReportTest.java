@@ -67,10 +67,10 @@ public class ReportTest {
         check("이어 보임: 깨진 요청은 새로", Report.diagResumeId("x\nb1 1000\n", "b1", 0, "77 done NX4/diag/x\n", 2000, 15000, 600000) == 0);
 
         // --- USB 진단 기록 결과(mod/svc/diag.sh publish, 2026-12-03 진행 화면) ---
-        Report dg = Report.diagParse("123 running 동글 준비 정보를 모으고 있습니다.\npct=25\nstep=3/8\ntook=7\n", 123);
+        Report dg = Report.diagParse("123 running 동글 준비 정보를 모으고 있습니다.\npct=25\nstep=3/7\ntook=7\n", 123);
         check("진단 결과: 첫 줄의 상태·글, 아래 줄의 %·단계·걸린 시간", dg.diagRunning() && !dg.diagFinal() && dg.progPct() == 25
             && "동글 준비 정보를 모으고 있습니다.".equals(dg.get("msg")) && dg.diagTook() == 7);
-        check("진단 진행 화면의 단계 줄은 설치 진행 화면처럼 \"단계 N/M · 문구\"", "단계 3/8 · 동글 준비 정보를 모으고 있습니다.".equals(dg.diagStage()));
+        check("진단 진행 화면의 단계 줄은 설치 진행 화면처럼 \"단계 N/M · 문구\"", "단계 3/7 · 동글 준비 정보를 모으고 있습니다.".equals(dg.diagStage()));
         check("진단 띠(결과 화면): 모으는 중 %와 USB를 빼지 말라는 말", "USB 진단 기록 모으는 중 25%. 끝날 때까지 USB를 빼지 마세요.".equals(dg.diagLine()));
         check("진단 결과: 다른 요청 id의 파일은 빈 값(앞자리만 같은 id 포함)", Report.diagParse("123 running x\npct=5\n", 12).empty()
             && Report.diagParse("123 running x\n", 1234).empty() && Report.diagParse(null, 123).empty() && Report.diagParse("123 done x", 0).empty());
@@ -82,24 +82,24 @@ public class ReportTest {
             && "USB 진단 기록 모으는 중 0%. 끝날 때까지 USB를 빼지 마세요.".equals(dgNone.diagLine()));
         check("진단 결과: 다른 키(state 등)는 둘째 줄부터 받지 않음, 깨진 took은 모름",
             "running".equals(Report.diagParse("5 running a\nstate=done\ntook=x\n", 5).get("state")) && Report.diagParse("5 running a\ntook=x\n", 5).diagTook() == -1);
-        Report dgDone = Report.diagParse("123 done NX4/diag/20261203-193837\npct=100\nstep=8/8\ntook=41\n", 123);
+        Report dgDone = Report.diagParse("123 done NX4/diag/20261203-193837\npct=100\nstep=7/7\ntook=41\n", 123);
         check("진단 끝(저장함): 수준 0, 결과 줄 \"이제 USB를 빼도 됩니다\", 저장한 폴더, 걸린 시간 41초", dgDone.diagFinal() && dgDone.diagLevel() == 0
             && Report.DIAG_DONE.equals(dgDone.diagResult()) && dgDone.diagResult().contains("이제 USB를 빼도 됩니다")
             && "저장한 폴더: NX4/diag/20261203-193837".equals(dgDone.diagDetail()) && "41초".equals(Report.mmss(dgDone.diagTook()))
             && "진단 기록을 모두 모았습니다.".equals(dgDone.diagStage())
             && "USB 진단 기록을 저장했습니다. 이제 USB를 빼도 됩니다.".equals(dgDone.diagLine()));
-        Report dgPart = Report.diagParse("123 partial NX4/diag/20261203-193837\npct=100\nstep=8/8\ntook=75\n", 123);
+        Report dgPart = Report.diagParse("123 partial NX4/diag/20261203-193837\npct=100\nstep=7/7\ntook=75\n", 123);
         check("진단 끝(일부만): 수준 1, \"이제 USB를 빼도 됩니다\", 폴더와 collection-errors.txt 안내", dgPart.diagLevel() == 1
             && Report.DIAG_PARTIAL.equals(dgPart.diagResult()) && dgPart.diagDetail().startsWith("저장한 폴더: NX4/diag/20261203-193837\n")
             && dgPart.diagDetail().contains("collection-errors.txt") && "1분 15초".equals(Report.mmss(dgPart.diagTook()))
             && dgPart.diagLine().contains("일부만") && dgPart.diagLine().contains("이제 USB를 빼도 됩니다"));
-        Report dgErr = Report.diagParse("123 error 저장하는 도중에 USB가 빠졌습니다. USB를 다시 꽂고, 끝날 때까지 빼지 말고 다시 눌러 주세요.\npct=85\nstep=8/8\ntook=33\n", 123);
+        Report dgErr = Report.diagParse("123 error 저장하는 도중에 USB가 빠졌습니다. USB를 다시 꽂고, 끝날 때까지 빼지 말고 다시 눌러 주세요.\npct=85\nstep=7/7\ntook=33\n", 123);
         check("진단 실패: 수준 2, 결과 줄은 diag.sh의 까닭, 폴더 없음, 멈춘 단계와 %(빼도 된다는 말 없음)", dgErr.diagFinal() && dgErr.diagLevel() == 2
             && dgErr.diagResult().startsWith("저장하는 도중에 USB가 빠졌습니다.") && dgErr.diagDetail().isEmpty() && dgErr.progPct() == 85
-            && "단계 8/8에서 멈췄습니다.".equals(dgErr.diagStage()) && !dgErr.diagLine().contains("빼도 됩니다")
+            && "단계 7/7에서 멈췄습니다.".equals(dgErr.diagStage()) && !dgErr.diagLine().contains("빼도 됩니다")
             && dgErr.diagLine().startsWith("USB 진단 기록: 저장하는 도중에"));
-        check("진단 실패(USB 확인 전, 단계 0/8): 단계 없이 \"모으지 못했습니다\"",
-            "진단 기록을 모으지 못했습니다.".equals(Report.diagParse("9 error USB 저장장치를 찾지 못했습니다.\npct=0\nstep=0/8\n", 9).diagStage()));
+        check("진단 실패(USB 확인 전, 단계 0/7): 단계 없이 \"모으지 못했습니다\"",
+            "진단 기록을 모으지 못했습니다.".equals(Report.diagParse("9 error USB 저장장치를 찾지 못했습니다.\npct=0\nstep=0/7\n", 9).diagStage()));
         check("진단 안내(회색): USB를 빼지 말 것과 닫아도 계속 모음", Report.DIAG_HINT.contains("USB를 빼지 마세요") && Report.DIAG_HINT.contains("닫아도 계속"));
         check("진단 걸리는 시간: 안내와 확인 창 모두 차 기록(89·97초)에 맞춘 1분 30초(\"1분 안에\"가 아님)",
             Report.DIAG_HINT.contains("1분 30초") && !Report.DIAG_HINT.contains("1분 안에")
@@ -448,24 +448,6 @@ public class ReportTest {
             if (banned(all.toString()) != null) { badOut = banned(all.toString()); break; }
         }
         check("  판정·표에도 없음" + (badOut == null ? "" : ": " + badOut), badOut == null);
-
-        // 뒷좌석 버클 테스트(#127, 2026-12-08 사용자 결정): 표 맨 아래 줄과 고르는 창, 요청 파일, 공개 파일 읽기
-        check("버클 테스트 공개 파일: belt=1·0은 그 값, belt=off·없음·깨진 값은 off(훅 BeltLog.testValue와 같음)",
-            "1".equals(Report.btValue("belt=1\nid=5\n")) && "0".equals(Report.btValue("belt=0\nid=6\n")) && "off".equals(Report.btValue("belt=off\nid=7\n"))
-                && "off".equals(Report.btValue(null)) && "off".equals(Report.btValue("belt=2\n")) && "off".equals(Report.btValue("")));
-        check("  요청 id: 있으면 그 수, 없거나 숫자가 아니면 -1",
-            Report.btId("belt=1\nid=123456\n") == 123456L && Report.btId("belt=1\n") == -1 && Report.btId(null) == -1 && Report.btId("id=x\n") == -1);
-        check("  요청 파일: rbLine 꼴 뒤에 값(root req_peek이 앞 세 칸을 읽고 넷째 칸을 값으로)",
-            "123456789 boot-A 123456 1\n".equals(Report.btLine(123456789L, " boot-A\n", "1")) && "5000 b 5 off\n".equals(Report.btLine(5000L, "b", "off")));
-        check("  고르는 창: 체결·미체결·끔(순정 값)이 1·0·off, 지금 값의 자리(모르면 끔)",
-            Report.BT_ITEMS.length == 3 && "체결".equals(Report.BT_ITEMS[0]) && "미체결".equals(Report.BT_ITEMS[1]) && "끔(순정 값)".equals(Report.BT_ITEMS[2])
-                && "1".equals(Report.BT_VALUES[0]) && "0".equals(Report.BT_VALUES[1]) && "off".equals(Report.BT_VALUES[2])
-                && Report.btIndex("1") == 0 && Report.btIndex("0") == 1 && Report.btIndex("off") == 2 && Report.btIndex("x") == 2);
-        check("  표 줄의 값: 켜져 있으면 테스트 중이라고, 끄면 순정 값",
-            "체결로 바꿔 보냄(테스트 중)".equals(Report.btCell("1")) && "미체결로 바꿔 보냄(테스트 중)".equals(Report.btCell("0")) && "끔(순정 값)".equals(Report.btCell("off")));
-        check("  바뀐 뒤 안내: 켜면 재부팅해도 남는다고, 끄면 순정으로",
-            Report.btDone("1").contains("체결로") && Report.btDone("1").contains("재부팅해도 남으니") && Report.btDone("0").contains("미체결로")
-                && Report.btDone("off").startsWith("뒷좌석 버클 테스트를 껐습니다"));
 
         System.out.println(fails == 0 ? "Java 모두 통과" : "Java 실패 " + fails + "개");
         System.exit(fails == 0 ? 0 : 1);

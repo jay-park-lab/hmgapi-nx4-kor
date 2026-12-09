@@ -23,13 +23,13 @@ UP=$($ADB shell cat /proc/uptime | tr -d '\r' | cut -d' ' -f1)
 put() {
   ID=$($ADB shell cat $APPD/files/diag.req 2>/dev/null | tr -d '\r' | head -n 1)
   [ -n "$ID" ] || { echo "앱의 진단 요청(diag.req)이 없습니다. 먼저 sh tests/emu/diag.sh start" >&2; exit 1; }
-  { echo "$ID $1"; echo "pct=$2"; echo "step=$3/8"; [ -z "$4" ] || echo "took=$4"; } > $D/r
+  { echo "$ID $1"; echo "pct=$2"; echo "step=$3/7"; [ -z "$4" ] || echo "took=$4"; } > $D/r
   $ADB shell mkdir -p ${RES%/*}
   $ADB shell chmod 755 /data/hmgapi ${RES%/*}
   $ADB push $D/r /data/local/tmp/nx4-kor-diag.tmp >/dev/null 2>&1
   $ADB shell mv /data/local/tmp/nx4-kor-diag.tmp $RES
   $ADB shell chmod 644 $RES
-  echo "$(head -n 1 $D/r) (pct=$2 step=$3/8${4:+ took=$4})"
+  echo "$(head -n 1 $D/r) (pct=$2 step=$3/7${4:+ took=$4})"
 }
 case $1 in
   off)
@@ -53,7 +53,7 @@ case $1 in
     [ -n "$3" ] || { echo "sh diag.sh step <단계> <%> [문구]" >&2; exit 2; }
     put "running ${4:-USB에 저장하고 있습니다.}" "$3" "$2" ;;
   done|partial)
-    put "$1 NX4/diag/20261203-120000" 100 8 "${2:-42}" ;;
+    put "$1 NX4/diag/20261203-120000" 100 7 "${2:-42}" ;;
   error)
     [ -n "$3" ] || { echo "sh diag.sh error <단계> <%> [문구]" >&2; exit 2; }
     put "error ${4:-저장하는 도중에 USB가 빠졌습니다. USB를 다시 꽂고, 끝날 때까지 빼지 말고 다시 눌러 주세요.}" "$3" "$2" 30 ;;

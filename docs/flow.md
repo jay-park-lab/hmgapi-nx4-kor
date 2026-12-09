@@ -200,7 +200,7 @@ sequenceDiagram
   opt [USB 진단 기록 모으기]
     U->>App: USB를 꽂고 누름
     App->>H: 요청 번호 저장 후 service-start diag
-    H->>F: diag 서비스가 단계마다 단계(N/8)·%·걸린 초를 기록
+    H->>F: diag 서비스가 단계마다 단계(N/7)·%·걸린 초를 기록
     F-->>App: 1초마다 읽어 진행 화면(막대·%·경과 시간)
     F-->>App: 마지막 sync 뒤 USB 폴더 경로("이제 USB를 빼도 됩니다"), 실패 시 멈춘 단계와 사유
   end
@@ -218,15 +218,6 @@ sequenceDiagram
     end
     Note over S: AP가 섰으면 잠금을 reconnect.cpwait로 옮기고(동글 작업을 막지 않음) 새 연결을 60초까지 기다림
     S-->>App: 결과 파일(code, way, 걸린 초, 동글이면 drv) → 버튼 위에 안내
-  end
-  opt 뒷좌석 버클 테스트("자세히" 표 맨 아래 줄, #127)
-    U->>App: 줄을 누르고 체결·미체결·끔 중 고름 → [바꾸기]
-    App->>App: 앱 개인 폴더에 belt.req(값 1·0·off)
-    App->>H: service-start req
-    H->>S: svc/req.sh → bin/status.sh --take
-    S->>F: 공개 파일 nx4-kor-belt.txt(belt=값, id) → am broadcast BELT_TEST(내용 없음)
-    Note over F: 텔레매틱스 서비스의 훅(RearBelt)이 방송을 받아 파일을 다시 읽고<br/>뒷좌석 버클 3개 조회 결과를 그 값으로(재부팅해도 끌 때까지)
-    F-->>App: 1초마다 공개 파일의 id를 봐 표 줄을 고치고 버튼 위에 안내
   end
 ```
 

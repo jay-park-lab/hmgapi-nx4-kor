@@ -18,11 +18,6 @@ import hmgapi.hook.ModEntry;
  * Korea Projection did: the cluster draws the near-turn gauge from that slot, so with the bar
  * in the turn frame only the gauge stayed empty.
  *
- * #126 (2026-12-03): RearBelt hooks the stock HSCAN service's rear seat belt buckle and SBR mat queries, read only, and
- * logs who asked and what they got (not tied to kor_tbt: it changes nothing, except the #127 test value for the rear
- * buckles on the caller side while the owner sets one in the manager app, 2026-12-08). HSCAN is a shared library outside the boot
- * class path, so it is hooked in each app process that has it (appLoaded), or in the zygote where the boot class path has it.
- *
  * #131 (2026-12-03): in the stock iAP2 server (com.tcc.iap2server) Iap2Handover calls receive_connect(5) again when the
  * official mod's handover to the CarPlay channel throws (not tied to kor_tbt: Now Playing comes over the same session).
  *
@@ -38,21 +33,7 @@ public final class Nx4KorHooks extends ModEntry {
     static final String NAVIGATION = "com.mnsoft.navi";
 
     @Override
-    public void zygoteInit(ModContext mod) {
-        try {
-            RearBelt.zygote(mod);
-        } catch (Throwable t) {
-            mod.error(RearBelt.LOG + "the query log didn't start", t);
-        }
-    }
-
-    @Override
     public void appLoaded(ModContext mod, LoadedApp app) {
-        try {
-            RearBelt.app(mod, app);
-        } catch (Throwable t) {
-            mod.error(RearBelt.LOG + "the query log didn't start in " + app.processName, t);
-        }
         if (Iap2Handover.IAP2.equals(app.packageName)) {
             try {
                 Iap2Handover.install(mod, app);

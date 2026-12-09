@@ -21,7 +21,7 @@ case "$id" in ''|*[!0-9]*) exit 1 ;; esac
 #   pct=<0~100>  step=<단계>/<STEPS>  took=<시작부터 이 줄을 쓸 때까지 초, 부팅 뒤 초로 잼. 못 읽으면 줄 없음>
 # 단계(stage)와 그 시작 %는 아래 본문에 있다. 단계마다 시작을 서비스 기록(diag.log)에 부팅 뒤 초와 함께 남겨, 차의 진단 기록으로
 # 단계별 걸린 시간을 보고 % 나눔을 고칠 수 있게 한다
-STEPS=8
+STEPS=7
 step=0; pct=0
 # 부팅 뒤 초(UPTIME 파일의 정수 부분, svc/lib.sh boot_secs와 같음). 시계가 바뀌어도 걸린 시간이 틀리지 않게 시각 대신 쓴다. 못 읽으면 빈 값
 upsec() {
@@ -545,7 +545,7 @@ diag_micom() {
 # 진단 기록의 순정 파일(stock/, 2026-12-08 사용자 결정): 순정 바이너리를 차의 경로 그대로 stock/<경로>에 복사한다. 저장소의 md5 목록
 # (svc/stock-md5.txt: PC의 순정 파일 모음에 이미 있는 것)에 든 파일은 복사하지 않고 list.txt에 md5와 경로만 적는다. 펌웨어가 바뀌어
 # md5가 다르면 다시 모은다. 사본은 내비의 /data(작업 폴더)를 거치지 않고 USB의 임시 폴더($part, 고정한 USB 폴더 기준 상대 경로)에
-# 바로 쓴다(framework 전부를 처음 모을 때 45MB쯤이라 /data에 두 번 쓰지 않게). md5를 셀 busybox가 없으면 거르지 못하므로 모두 복사하고
+# 바로 쓴다(/data에 두 번 쓰지 않게). md5를 셀 busybox가 없으면 거르지 못하므로 모두 복사하고
 # md5 칸은 -로 둔다(no-md5.txt). 파일마다 md5 한 번이고, 목록과 견주는 것은 셸 case라 외부 명령이 없다
 #   list.txt     줄마다 "<md5> <있음|모음|실패> <차의 경로>". 있음은 목록에 있어 복사하지 않음, 모음은 복사함(커널 설정 /proc/config.gz와
 #                onebin의 featurexml.cfg는 전처럼 dongle/config.gz·featurexml-<onebin>.cfg에 둠), 실패는 복사하지 못함(덜 쓴 사본은 지움)
@@ -554,7 +554,7 @@ STOCK_MD5=${NX4_STOCK_MD5:-$INST/svc/stock-md5.txt}
 stock_init() {
   sk_dir=$1; sk_bb=; sk_known=' '; sk_new=0; sk_old=0; sk_bad=0
   mkdir -p "$sk_dir" || { log "진단 기록: stock/ 폴더를 만들지 못함"; return 1; }
-  echo "순정 내비 파일(라이브러리·앱·framework)의 사본입니다. 공개 이슈나 저장소에 올리지 마세요(#90, #126). 진단 기록을 올릴 때는 이 stock 폴더를 빼 주세요. 이미 모은 파일(svc/stock-md5.txt)은 복사하지 않고 list.txt에 md5와 경로만 적습니다." > "$sk_dir/README.txt" || return 1
+  echo "순정 내비 파일(라이브러리·앱·설정)의 사본입니다. 공개 이슈나 저장소에 올리지 마세요(#90, #126). 진단 기록을 올릴 때는 이 stock 폴더를 빼 주세요. 이미 모은 파일(svc/stock-md5.txt)은 복사하지 않고 list.txt에 md5와 경로만 적습니다." > "$sk_dir/README.txt" || return 1
   : > "$sk_dir/list.txt" || return 1
   if [ -n "$2" ] && bbok $2 md5sum; then
     sk_bb=$2
@@ -591,51 +591,11 @@ stock_take() {
     stock_note "$_km" 실패 "$_kp"
   fi
 }
-# 진단 기록의 순정 framework 파일과 텔레매틱스 앱(stock/, 2026-12-08 사용자 결정): /system/framework의 odex·jar 전부(PC에서 앱 odex를
-# 풀 때 boot classpath로 씀. 전에는 HSCAN·계기판 리스너가 든 odex만 골랐음, #126 선택지 B)와 텔레매틱스 앱의 apk·odex(뒷좌석 버클
-# 값을 읽는 com.hkmc.telematics 앱의 실제 처리를 보려고, #127)를 stock_take로 모은다. 텔레매틱스 앱은 /system/app·/system/priv-app에서
-# 이름에 telematics·valet가 든 것(대소문자 가리지 않음)과, odex에 com.hkmc.telematics 패키지의 타입 이름(Lcom/hkmc/telematics/)이
-# 든 것과 같은 이름의 apk다(그 패키지를 쓰기만 하는 앱도 걸림). odex마다 busybox grep 한 번(-q라 처음 찾으면 멈춤). 읽기만 하고
-# 진단 버튼을 누를 때 한 번만 돈다. $1 busybox(없으면 빈 값: 텔레매틱스 앱은 이름으로만 고름)
-#   framework-ls.txt, app-ls.txt  /system/framework, /system/app·/system/priv-app의 이름·크기(ls -l, 복사하지 않은 것도)
-#   no-grep.txt   busybox grep이 없어 텔레매틱스 앱을 이름으로만 골랐다는 것
-TM_TYPE='Lcom/hkmc/telematics/'
-tm_name() { case "${1##*/}" in *[Tt][Ee][Ll][Ee][Mm][Aa][Tt][Ii][Cc][Ss]*|*[Vv][Aa][Ll][Ee][Tt]*) return 0 ;; esac; return 1; }
-diag_stock() {
-  ls -l $ROOT/system/framework > "$sk_dir/framework-ls.txt" 2>&1
-  ls -l $ROOT/system/app $ROOT/system/priv-app > "$sk_dir/app-ls.txt" 2>&1
-  _fn=0
-  for _f in $ROOT/system/framework/*.odex $ROOT/system/framework/*.jar; do
-    [ -f "$_f" ] || continue
-    _fn=$((_fn+1))
-    stock_take "$_f"
-  done
-  _gok=
-  if [ -n "$1" ] && echo a | $1 grep -q -F a 2>/dev/null; then _gok=1; fi
-  # 타입 이름이 든 odex의 이름(확장자를 뗀 경로)을 _tm에 모은다. 같은 이름의 apk도 함께 고른다
-  _tm=' '
-  if [ -n "$_gok" ]; then
-    for _f in $ROOT/system/app/*.odex $ROOT/system/priv-app/*.odex; do
-      [ -f "$_f" ] || continue
-      if $1 grep -q -F "$TM_TYPE" "$_f" 2>/dev/null; then _tm="$_tm${_f%.odex} "; fi
-    done
-  else
-    echo "busybox grep이 없어 텔레매틱스 앱을 이름(telematics·valet)으로만 고름" > "$sk_dir/no-grep.txt"
-    log "진단 기록: busybox grep이 없어 텔레매틱스 앱을 이름으로만 고름(stock/no-grep.txt)"
-  fi
-  _tn=0
-  for _f in $ROOT/system/app/*.apk $ROOT/system/app/*.odex $ROOT/system/priv-app/*.apk $ROOT/system/priv-app/*.odex; do
-    [ -f "$_f" ] || continue
-    # /system/app의 iAP2 앱은 diag_iap2가 이미 봄
-    case "$_f" in "$ROOT"/system/app/*) ! iap2_name "$_f" || continue ;; esac
-    case "$_tm" in *" ${_f%.*} "*) ;; *) tm_name "$_f" || continue ;; esac
-    _tn=$((_tn+1))
-    stock_take "$_f"
-  done
-  log "진단 기록: 순정 framework odex·jar ${_fn}개와 텔레매틱스 앱 파일 ${_tn}개를 봄"
+# 순정 파일을 다 본 뒤 센 수를 남긴다. 복사하지 못한 순정 파일이 있으면(USB가 꽉 찬 때 등) collection-errors.txt에 적어 결과를
+# partial로 알린다(관리 앱이 완료 대신 부분 완료로 "모으지 못한 기록이 있습니다"와 노란 띠 "일부 기록만 USB에 저장했습니다…"를 보임,
+# PR #158 리뷰 1·4)
+stock_done() {
   log "진단 기록: 순정 파일 새로 ${sk_new}개를 모으고(stock/), 이미 모은 ${sk_old}개는 목록에만 적음(stock/list.txt)"
-  # 복사하지 못한 순정 파일이 있으면(USB가 꽉 차 framework 사본이 빠진 때 등) collection-errors.txt에 적어 결과를 partial로 알린다
-  # (관리 앱이 완료 대신 부분 완료로 "모으지 못한 기록이 있습니다"와 노란 띠 "일부 기록만 USB에 저장했습니다…"를 보임, PR #158 리뷰 1·4)
   [ $sk_bad = 0 ] || missing "순정 파일 ${sk_bad}개를 복사하지 못함(stock/list.txt의 실패)"
 }
 # busybox $2(md5sum·sha256sum)로 센 값만(파일 이름 없이). 못 세면 빈 값
@@ -688,7 +648,7 @@ collect_text() (
 )
 collect() {
   mkdir -p "$_d/logs" || return 1
-  # 2~7단계의 시작 %는 어림값(2026-12-03). 단계마다 diag.log에 남는 부팅 뒤 초로 차에서 걸린 시간을 보고 고친다
+  # 2~6단계의 시작 %는 어림값(2026-12-03). 단계마다 diag.log에 남는 부팅 뒤 초로 차에서 걸린 시간을 보고 고친다
   stage 2 2 "내비 상태를 모으고 있습니다."
   lcat_take $work
   _bb=$(diag_bb)
@@ -731,9 +691,8 @@ collect() {
   [ ! -d $_d/iap2 ] || diag_logcat $_d/iap2 $work
   stage 5 45 "순정 차량 서비스 값을 모으고 있습니다."
   diag_micom $_d/micom-dumpsys.txt
-  stage 6 55 "순정 framework 파일과 텔레매틱스 앱을 모으고 있습니다."
-  diag_stock "$_bb"
-  stage 7 65 "HMG-API 상태와 기록을 모으고 있습니다."
+  stock_done
+  stage 6 65 "HMG-API 상태와 기록을 모으고 있습니다."
   if [ -x $HMGAPID ] && [ -d $HMGDATA ] && $HMGAPID ping >/dev/null 2>&1; then
     $HMGAPID engine status > $_d/hmgapi-status.txt 2>&1
     $HMGAPID engine report > $_d/car-report.txt 2>&1 || missing "Car Report 생성 실패 (car-report.txt)" || return 1
@@ -848,10 +807,10 @@ trap 'rm -rf "$work" "./$part"' EXIT
 echo "nx4-diag-v1 $$ $id $part" > "$part/.nx4-diag-job" || fail "USB에 진단 작업 정보를 저장하지 못했습니다."
 trap 'fail "진단 수집이 중단됐습니다. 다시 시도해 주세요."' HUP INT TERM
 collect || fail "내비에서 진단 기록을 모으지 못했습니다."
-# 8단계 USB 저장(75→100%). 모은 것을 항목(파일·폴더)마다 USB의 임시 폴더로 복사하며 막대를 올리고(75→95%), sync로 다 쓴 뒤
+# 7단계 USB 저장(75→100%). 모은 것을 항목(파일·폴더)마다 USB의 임시 폴더로 복사하며 막대를 올리고(75→95%), sync로 다 쓴 뒤
 # 이름을 바꾸고 작업 표시를 지운 다음 한 번 더 sync한다. 완료(done·partial)는 그 뒤에야 알린다: 관리 앱이 완료를 보이면
 # "이제 USB를 빼도 됩니다"이므로, 완료 뒤에는 USB에 쓰는 일이 남지 않게 한다(2026-12-03 저장 도중 USB를 뺀 일)
-stage 8 75 "USB에 저장하고 있습니다."
+stage 7 75 "USB에 저장하고 있습니다."
 _n=0
 for _e in "$_d"/* "$_d"/.[!.]*; do [ -e "$_e" ] && _n=$((_n+1)); done
 _i=0

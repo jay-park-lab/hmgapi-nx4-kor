@@ -6,9 +6,6 @@
 1fd51a10a44ae9ff77fa9ecc94192026  /proc/config.gz
 fde208439f993986a60396e759797a01  /system/app/Iap2ServerApp.apk
 ca4df8f1034fa3991b4ea7c38d3e10c7  /system/app/Iap2ServerApp.odex
-b85f28ec6dbe81b9efeffb01ca47bbc4  /system/framework/automotive.odex
-2f7dbb82d4b3d12c0a35e68b377e59e8  /system/framework/com.hkmc.ext.hcan.odex
-bb5ec5652b127a8fdcf1b7468b8058bd  /system/framework/com.infobank.odex
 fe2e69fe933cf4f3c297a89b1fe54c5a  /system/lib/libIap2Acc.so
 28b2ef844eae568b1f655c618a4edae3  /system/lib/libIap2Ea.so
 f50a09bcb3b09d4fbb9f26f1ce44abff  /system/lib/libiap2DB.so
