@@ -1,14 +1,11 @@
-# 이미 모은 순정 파일의 md5(진단 svc/diag.sh의 stock_take, 2026-12-08 사용자 결정). 진단은 md5가 여기 있는 순정 파일을 USB에 복사하지
-# 않고 stock/list.txt에 md5와 경로만 적는다. 펌웨어가 바뀌어 md5가 다르면 다시 모은다. 파일 자체는 저장소에 두지 않는다(순정 바이너리).
+# 이미 모은 순정 파일의 md5(진단 svc/diag.sh의 stock_take, 2026-12-08 사용자 결정). 모을 대상은 diag.sh의 STOCK_FILES이고 2026-12-09부터
+# 비어 있다. 대상을 더하면 진단은 md5가 여기 있는 순정 파일을 USB에 복사하지 않고 stock/list.txt에 md5와 경로만 적는다. 펌웨어가 바뀌어 md5가 다르면 다시 모은다. 파일 자체는 저장소에 두지 않는다(순정 바이너리).
 # 새로 모은 파일을 PC의 순정 파일 모음에 옮긴 뒤 그 md5를 여기 더한다. 줄마다 "<md5>  <차의 경로>"이고 진단은 md5만 본다.
 # 빈 파일의 md5(d41d8cd98f00b204e9800998ecf8427e)는 넣지 않는다(/proc/config.gz를 못 읽어 빈 사본이 된 것을 이미 모은 것으로 보지 않게).
 # 내비 260902(KVT49L) NX4 하이브리드, 2026-11-28~12-08 진단 기록 14개에서 모음
 1fd51a10a44ae9ff77fa9ecc94192026  /proc/config.gz
 fde208439f993986a60396e759797a01  /system/app/Iap2ServerApp.apk
 ca4df8f1034fa3991b4ea7c38d3e10c7  /system/app/Iap2ServerApp.odex
-b85f28ec6dbe81b9efeffb01ca47bbc4  /system/framework/automotive.odex
-2f7dbb82d4b3d12c0a35e68b377e59e8  /system/framework/com.hkmc.ext.hcan.odex
-bb5ec5652b127a8fdcf1b7468b8058bd  /system/framework/com.infobank.odex
 fe2e69fe933cf4f3c297a89b1fe54c5a  /system/lib/libIap2Acc.so
 28b2ef844eae568b1f655c618a4edae3  /system/lib/libIap2Ea.so
 f50a09bcb3b09d4fbb9f26f1ce44abff  /system/lib/libiap2DB.so

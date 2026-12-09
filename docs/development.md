@@ -66,12 +66,12 @@ area_end
 
 | 영역 | 코드 경로 | 걸리는 시간(혼자 돌 때: `sh tests/mod-test.sh <영역>`)·필요한 것 |
 |---|---|---|
-| `static` | `mod/mod.json`, `hooks/src/`(소스 검사), `tests/tools/`의 작은 JVM 테스트(`TbtGate`·`TrapBar`·`BeltLog`·`RearBelt`·`Iap2Handover`·`Iap2Lanes`·`CpKeyFrame`·`ReconnectTool`), `app/`의 `Report`(`ReportTest`), 저장소의 셸 파일 전체(구문, 맨 `printf`, 고정 `/tmp`, `$VAR` 뒤 한글), 이 테스트 규칙(`tests/`) | 몇 초, `javac` 없으면 JVM 테스트는 skip |
+| `static` | `mod/mod.json`, `hooks/src/`(소스 검사), `tests/tools/`의 작은 JVM 테스트(`TbtGate`·`TrapBar`·`Iap2Handover`·`Iap2Lanes`·`CpKeyFrame`·`ReconnectTool`), `app/`의 `Report`(`ReportTest`), 저장소의 셸 파일 전체(구문, 맨 `printf`, 고정 `/tmp`, `$VAR` 뒤 한글), 이 테스트 규칙(`tests/`) | 몇 초, `javac` 없으면 JVM 테스트는 skip |
 | `install` | `usb/troubleShooter`, `mod/svc/launch.sh`, `mod/svc/env.sh`, `mod/bin/uninstall.sh` | 1분 안 |
 | `diag` | `mod/svc/diag.sh` | 1분 안 |
 | `status` | `mod/scripts/preun.sh`, `mod/bin/status.sh`의 판정, `mod/svc/lib.sh`, `app/`의 `StatusActivity`가 읽는 판정 | 30초 남짓 |
 | `statusguard` | `mod/bin/status.sh`의 HMG-API 부팅 보호 판정 | 10초 안 |
-| `statustake` | `mod/bin/status.sh --take`(관리 앱의 재부팅·무선 다시 붙이기·뒷좌석 버클 테스트 요청), `mod/svc/req.sh` | 20초 안 |
+| `statustake` | `mod/bin/status.sh --take`(관리 앱의 재부팅·무선 다시 붙이기 요청), `mod/svc/req.sh` | 20초 안 |
 | `nochip` | `mod/svc/nochip.sh` | 20초 안 |
 | `dongle` | `mod/svc/dongle.sh` 부팅 때 일(드라이버 걸기, 포트 끄고 켜기, AP 띄우기, 동글 찾기, 순정 자리) | 30초 안 |
 | `donglestock` | `mod/svc/dongle.sh` 부팅 때 먼저 올라 있는 `bcmdhd`(순정·이 모드의 다른 드라이버) 내리기 | 20초 안 |
