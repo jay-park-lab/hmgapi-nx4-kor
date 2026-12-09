@@ -1,5 +1,5 @@
 #!/bin/sh
-# 차 커널 설정이 드라이버 빌드의 커널 설정과 같은지 PC에서 본다(#48). USB 진단 기록의 dongle/config.txt(/proc/config.gz를 푼 것)를
+# 차 커널 설정이 드라이버 빌드의 커널 설정과 같은지 PC에서 본다(#48). PC 순정 파일 모음의 proc/config.txt(차 /proc/config.gz를 푼 것, 2026-12-08 전 진단 기록의 dongle/config.txt)를
 # 주면 그 값(lib.sh kconfig_sum)과 inputs.sh의 KCONFIG_SUM을 견준다. 다르면 빌드의 커널 설정을 그 차 것에 맞춰야 한다
 # (drivers/README.md "커널 준비").
 #   sh drivers/config-sum.sh <config.txt>

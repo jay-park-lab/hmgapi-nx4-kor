@@ -17,12 +17,14 @@ mkdir -p $R/system/app $R/system/etc
 printf 'iap2session\000lane\n' > $R/system/lib/libiap2session.so
 printf 'dex\000Iap2InitInformationMsg\n' > $R/system/app/Iap2ServerApp.odex; echo settings > $R/system/app/Settings.apk
 echo carplay > $R/system/etc/carplay_conf.xml
-# 순정 framework 파일과 텔레매틱스 앱(2026-12-09부터 모으지 않음): 차에 있어도 stock/에 들지 않아야 한다
+# 순정 framework 파일과 텔레매틱스 앱(2026-12-09부터 모으지 않음): 사본 대상(STOCK_FILES)에 없으니 stock/에 들지 않아야 한다
 mkdir -p $R/system/framework $R/system/priv-app
 printf 'dex\000Lcom/hkmc/telematics/hscan/tm_interface/ITM_HSCANService;\000' > $R/system/framework/com.hkmc.ext.hcan.odex
 printf 'dex\000Lcom/hkmc/telematics/service/TMService;\000' > $R/system/app/TMService.odex; echo valet > $R/system/priv-app/ValetMode.apk
 mkdir -p $R/system/onebin/ax1_kr; echo "-/system/etc/permissions/ax1.xml" > $R/system/onebin/ax1_kr/featurexml.cfg
-# 이미 모은 순정 파일 목록(svc/stock-md5.txt를 대신함): Iap2ServerApp.odex, ax1_kr의 featurexml.cfg. 주석·틀린 줄은 무시
+# 이미 모은 순정 파일 목록(svc/stock-md5.txt를 대신함): Iap2ServerApp.odex, ax1_kr의 featurexml.cfg. 주석·틀린 줄은 무시.
+# 사본 대상은 비어 있는 것(제품 기본)으로 돌리고, 사본 모으기는 SKF로 대상을 준 회에서 본다
+SKF=
 m5() { md5sum < "$1" | cut -d" " -f1; }
 { echo "# 이미 모은 것"; echo "$(m5 $R/system/app/Iap2ServerApp.odex)  /system/app/Iap2ServerApp.odex"
   echo "$(m5 $R/system/onebin/ax1_kr/featurexml.cfg)  /system/onebin/ax1_kr/featurexml.cfg"; echo "nothex  /x"; echo "abc  /short"; } > $T/stock-md5
@@ -113,7 +115,7 @@ collect_usb() {
   echo 123 > "$R/data/data/io.github.jayparklab.nx4kor/files/diag.req"
   echo "test $U vfat rw 0 0" > "$R/proc/mounts"
   : > "$T/calls"; : > "$T/pubs"; : > "$T/order"; : > "$T/tb-sleep.pids"; echo "500.00 1.00" > $T/dguptime
-  env $TSX PATH=$T/tb:$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$U" BOOT_ID=$T/bootid UPTIME=$T/dguptime NX4_STOCK_MD5=$T/stock-md5 sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
+  env $TSX PATH=$T/tb:$P0 ROOT=$R HMGAPID=$T/bin/hmgapid NX4_USB_DIRS="$U" BOOT_ID=$T/bootid UPTIME=$T/dguptime NX4_STOCK_MD5=$T/stock-md5 NX4_STOCK_FILES="$SKF" sh "$B/mod/svc/diag.sh" > "$T/diag.log" 2>&1
   echo $? > "$T/ts.rc"
 }
 # $T/pubs(진단 결과를 쓸 때마다의 내용)를 한 번에 한 줄 "상태 pct 단계 took"으로(값이 없으면 -)
@@ -144,27 +146,25 @@ check "  끝 차례: 96% 마무리 → sync → 이름 바꾸기 → sync → do
   '[ "$(tail -n 5 $T/order | tr "\n" " ")" = "PUB running 96 SYNC REN SYNC PUB done 100 " ] && [ "$(grep -c "^PUB done" $T/order)" = 1 ]' || cat $T/order
 check "  단계마다 시작을 diag.log에 부팅 뒤 초와 함께 남김(차의 기록으로 단계별 걸린 시간을 보고 %를 고치려고), 끝도 남김" \
   '[ "$(grep -c "^진단 단계 " $T/diag.log)" = 7 ] && grep -qx "진단 단계 1/7(0%): USB를 확인하고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 2/7(2%): 내비 상태를 모으고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 6/7(65%): HMG-API 상태와 기록을 모으고 있습니다. (부팅 뒤 500초)" $T/diag.log && grep -qx "진단 단계 7/7(75%): USB에 저장하고 있습니다. (부팅 뒤 560초)" $T/diag.log && grep -q "^진단 끝: NX4/diag/[0-9-]* (부팅 뒤 560초)$" $T/diag.log' || grep "^진단" $T/diag.log
-check "관리 앱 진단 수집: 순정 기능(pm list features), /system/etc/permissions 목록, onebin마다 featurexml.cfg 사본" \
-  'grep -qx "feature:com.hkmc.software.wifi.module" $(dg)/features.txt && grep -q "com.hkmc.software.wifi.module.xml" $(dg)/permissions-ls.txt && grep -q "wifihotspot.xml" $(dg)/featurexml-nx4hev_kr.cfg' || ls $(dg)
+check "관리 앱 진단 수집: 순정 기능(pm list features), /system/etc/permissions 목록, onebin의 featurexml.cfg 사본은 없음(2026-12-09)" \
+  'grep -qx "feature:com.hkmc.software.wifi.module" $(dg)/features.txt && grep -q "com.hkmc.software.wifi.module.xml" $(dg)/permissions-ls.txt && ! ls $(dg)/featurexml-*.cfg >/dev/null 2>&1' || ls $(dg)
 rm -f $T/features
 CORE5=$(md5sum < $R/system/lib/libCarPlayCore.so | cut -d" " -f1)
 check "관리 앱 진단 수집: NX4/diag/<시각>/에 /system/lib 아래 모든 파일(하위 폴더·링크 포함)의 md5와 경로, ls -lR" \
   '[ "$(ls $K/diag | wc -l)" -eq 1 ] && grep -q "^$CORE5  .*/system/lib/libCarPlayCore.so$" $(dg)/system-lib-md5.txt && grep -q "^$CORE5  .*/system/lib/liblink.so$" $(dg)/system-lib-md5.txt && grep -q "  .*/system/lib/hw/gralloc.so$" $(dg)/system-lib-md5.txt && [ "$(wc -l < $(dg)/system-lib-md5.txt)" -eq 5 ] && grep -q "liblink.so -> libCarPlayCore.so" $(dg)/system-lib-ls.txt' || cat $(dg)/system-lib-md5.txt
-check "관리 앱 진단 수집(#90): 이름에 iap2가 든 순정 라이브러리·앱만 stock/<차의 경로>에 그대로 복사(libiap2session.so), 이미 모은 것(Iap2ServerApp.odex)은 복사하지 않고 stock/list.txt에 md5와 있음, iap2/에는 공개하지 말라는 README.txt와 iap2·carplay 파일 목록(files.txt)" \
-  'S=$(dg)/stock; cmp -s $R/system/lib/libiap2session.so $S/system/lib/libiap2session.so && [ ! -e $S/system/app/Iap2ServerApp.odex ] && grep -qx "$(m5 $R/system/lib/libiap2session.so) 모음 /system/lib/libiap2session.so" $S/list.txt && grep -qx "$(m5 $R/system/app/Iap2ServerApp.odex) 있음 /system/app/Iap2ServerApp.odex" $S/list.txt && [ "$(ls $(dg)/iap2 | wc -l)" -eq 3 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $(dg)/iap2/README.txt && grep -qx /system/lib/libiap2session.so $(dg)/iap2/files.txt && grep -qx /system/app/Iap2ServerApp.odex $(dg)/iap2/files.txt && grep -qx /system/lib/libCarPlayCore.so $(dg)/iap2/files.txt && grep -qx /system/etc/carplay_conf.xml $(dg)/iap2/files.txt && ! grep -q Settings.apk $(dg)/iap2/files.txt && [ ! -f $(dg)/iap2/none.txt ] && grep -q "이름에 iap2가 든 순정 라이브러리·앱 2개를 봄" $T/diag.log' || { ls -la $(dg)/iap2; cat $(dg)/iap2/files.txt $(dg)/stock/list.txt; }
+check "관리 앱 진단 수집(#90): 이름에 iap2가 든 순정 라이브러리·앱은 사본 없이 이름만 iap2/files.txt에(2026-12-09), iap2/에는 공개하지 말라는 README.txt와 iap2·carplay 파일 목록" \
+  '[ ! -e $(dg)/stock ] && ! ls -R $(dg) | grep -q -e "^libiap2session.so$" -e "^Iap2ServerApp.odex$" && [ "$(ls $(dg)/iap2 | wc -l)" -eq 3 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $(dg)/iap2/README.txt && ! grep -q "stock 폴더" $(dg)/iap2/README.txt && grep -qx /system/lib/libiap2session.so $(dg)/iap2/files.txt && grep -qx /system/app/Iap2ServerApp.odex $(dg)/iap2/files.txt && grep -qx /system/lib/libCarPlayCore.so $(dg)/iap2/files.txt && grep -qx /system/etc/carplay_conf.xml $(dg)/iap2/files.txt && ! grep -q Settings.apk $(dg)/iap2/files.txt && [ ! -f $(dg)/iap2/none.txt ] && grep -q "이름에 iap2가 든 순정 라이브러리·앱 2개가 있음(iap2/files.txt, 사본은 모으지 않음)" $T/diag.log' || { ls -laR $(dg); cat $(dg)/iap2/files.txt; }
 check "관리 앱 진단 수집(#90): 순정 iAP2 로그(logcat)의 iAP2·길안내·차선 줄만 iap2/logcat-iap2.txt에, 다른 앱 줄은 뺌, 일련번호·MAC 꼴이 든 iAP2 줄은 시각·태그만(5204가 들면 그렇다고), 버퍼 머리줄은 세지 않고 전체·남긴·내용을 뺀 줄 수와 첫·끝 줄의 날짜·시각, 거르지 않은 logcat은 USB에 남기지 않음" \
   'LG=$(dg)/iap2/logcat-iap2.txt; grep -Fxq "$LC_RG" $LG && grep -Fxq "$LC_CMD" $LG && grep -Fxq "$LC_LANE" $LG && [ "$(grep -vc "^#" $LG)" = 6 ] && ! grep -q -e ActivityManager -e SERIALX -e 00:11:22 -e a1b2c3 -e beginning $LG && grep -Fxq "12-03 09:26:03.000   900   910 D Iap2Identification: (일련번호·MAC 꼴이 있어 내용을 뺌)" $LG && grep -Fxq "12-03 09:26:04.000   900   910 D iAP2Bt: (일련번호·MAC 꼴이 있어 내용을 뺌)" $LG && grep -Fxq "12-03 09:26:05.000   900   910 D libiap2session: (일련번호·MAC 꼴이 있어 내용을 뺌, 5204가 듦)" $LG && grep -qx "# 전체 7줄 중 6줄(그중 일련번호·MAC 꼴이라 내용을 뺀 줄 3)" $LG && grep -qx "# 첫 줄 시각: 12-03 09:26:01.400" $LG && grep -qx "# 끝 줄 시각: 12-03 09:26:05.000" $LG && ! grep -rq "Start proc com.example.app" $(dg) && grep -q "순정 iAP2 로그를 모음(iap2/logcat-iap2.txt)" $T/diag.log' || cat $(dg)/iap2/logcat-iap2.txt
 check "관리 앱 진단 수집(#126 A): 순정 차량 서비스 4개(com.hkmc.micom.usm·bcm·datc·hev)의 dumpsys에서 \"이름: 숫자\" 꼴의 줄만 micom-dumpsys.txt에(배열 이름·16진·탭 들여쓰기 포함), 글자 값·전화번호 꼴·기호가 든 이름은 뺌, 10진 10자리·16진 9자리 이상인 값은 빼고 그 줄 수를 적음(9·8자리는 남김), 서비스가 없으면 그렇다고 적음" \
   'MD=$(dg)/micom-dumpsys.txt; grep -qx "== com.hkmc.micom.usm: 전체 13줄 중 숫자 줄 6, 긴 숫자 값 3줄은 뺌" $MD && grep -Fxq "ASSISTANCE_WARNINGVOLUME : 2" $MD && grep -Fxq "mRearBelt[0]=1" $MD && grep -Fxq "SeatBeltReminder = 0x1F" $MD && grep -Fxq "seatBelt[2]: 0" $MD && grep -Fxq "odoMeter: 123456789" $MD && grep -Fxq "flags = 0xFFFFFFFF" $MD && ! grep -q -e VINX -e 010-1234 -e Odo -e 356938 -e 01012345678 -e 0x0011 $MD && grep -q "^== com.hkmc.micom.bcm: 서비스가 없음" $MD && grep -qx "== com.hkmc.micom.hev: 전체 2줄 중 숫자 줄 1" $MD && grep -qx "SOC: 55" $MD && grep -q "순정 차량 서비스 4개의 숫자 줄을 모음(micom-dumpsys.txt)" $T/diag.log' || cat $(dg)/micom-dumpsys.txt
 check "관리 앱 진단 수집(#126 A, PR #129 리뷰 9): 끝나지 않는 dumpsys는 NX4_DSYS_WAIT초(차에서 10초)만 기다리고 죽인 뒤 받은 데까지 거름(진단 전체가 37초를 기다리지 않음, 멈춘 프로세스가 남지 않음), 시간 안에 끝나지 않았다고 적음" \
   'MD=$(dg)/micom-dumpsys.txt; [ "$(cat $T/ts.rc)" = 0 ] && [ $_dt -lt 30 ] && grep -qx "== com.hkmc.micom.datc: 1초 안에 끝나지 않아 기다리지 않음. 받은 2줄 중 숫자 줄 1" $MD && grep -qx "TEMP: 22" $MD && [ "$(grep -vc -e "^#" -e "^==" $MD)" = 8 ] && grep -q "순정 차량 서비스 덤프 1개가 1초 안에 끝나지 않아 기다리지 않음" $T/diag.log && tbsleep_ran 37 && ! tbsleep_alive 37' || { echo "걸린 시간 ${_dt}초"; cat $(dg)/micom-dumpsys.txt; }
-check "관리 앱 진단 수집(stock/, 2026-12-09): 순정 framework 파일과 텔레매틱스 앱은 모으지 않음(stock/에도 list.txt에도 없음, framework·앱 목록 파일도 없음), 공개하지 말라는 README.txt, 전의 framework/ 폴더는 없음" \
-  'S=$(dg)/stock; [ ! -e $S/system/framework ] && [ ! -e $S/system/priv-app ] && [ ! -e $S/system/app/TMService.odex ] && ! grep -q -e /system/framework/ -e TMService -e ValetMode $S/list.txt && [ ! -e $S/framework-ls.txt ] && [ ! -e $S/app-ls.txt ] && [ ! -e $(dg)/framework ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $S/README.txt && [ ! -f $S/no-grep.txt ] && [ ! -f $S/no-md5.txt ] && ! grep -q " 실패 " $S/list.txt && ! grep -q -e "framework odex" -e 텔레매틱스 $T/diag.log' || { ls -laR $(dg)/stock; cat $(dg)/stock/list.txt; }
+check "관리 앱 진단 수집(stock/, 2026-12-09): 사본 대상(STOCK_FILES)이 비어 있으면 stock/ 폴더를 만들지 않고 순정 파일을 하나도 복사하지 않음(framework·텔레매틱스 앱·featurexml.cfg·커널 설정 포함), 전의 framework/ 폴더도 없음, 기록에 순정 파일 줄 없음" \
+  '[ ! -e $(dg)/stock ] && [ ! -e $(dg)/framework ] && [ ! -e $(dg)/dongle/config.gz ] && [ ! -e $(dg)/dongle/config.txt ] && ! ls -R $(dg) | grep -q -e "\.odex$" -e "\.apk$" -e "^featurexml" && ! grep -q -e "순정 파일" -e "framework odex" -e 텔레매틱스 $T/diag.log && grep -qx "STOCK_FILES=\${NX4_STOCK_FILES-}" $B/mod/svc/diag.sh' || { ls -laR $(dg); grep "순정 파일" $T/diag.log; }
 _bad5=$(grep -v "^#" $B/mod/svc/stock-md5.txt | grep -vcE "^[0-9a-f]{32}  /[^ ]+$")
 check "  저장소의 이미 모은 순정 파일 목록(mod/svc/stock-md5.txt): 줄마다 \"<md5 32자>  <차의 경로>\", 빈 파일의 md5와 이제 모으지 않는 framework 파일은 없음, 설치된 모드의 svc/에 들어가고 진단은 그것을 기본으로 읽음" \
   '[ "$_bad5" = 0 ] && ! grep -q "^d41d8cd98f00b204e9800998ecf8427e" $B/mod/svc/stock-md5.txt && grep -q "^fc7cb675b46a44bd893a1edc054c5e71  /system/lib/libiap2session.so$" $B/mod/svc/stock-md5.txt && ! grep -q " /system/framework/" $B/mod/svc/stock-md5.txt && cmp -s $B/mod/svc/stock-md5.txt $HD/mods/nx4-kor/svc/stock-md5.txt && grep -qx "STOCK_MD5=\${NX4_STOCK_MD5:-\$INST/svc/stock-md5.txt}" $B/mod/svc/diag.sh' || echo "틀린 줄 ${_bad5}개"
-check "  이미 모은 featurexml.cfg(ax1_kr)는 복사하지 않고 list.txt에 있음, 커널 설정은 새것이라 dongle/에 두고 모음, 합계를 기록에(새로 3개, 이미 2개), 목록의 주석·틀린 줄은 무시" \
-  'S=$(dg)/stock; [ ! -e $(dg)/featurexml-ax1_kr.cfg ] && grep -qx "$(m5 $R/system/onebin/ax1_kr/featurexml.cfg) 있음 /system/onebin/ax1_kr/featurexml.cfg" $S/list.txt && grep -qx "$(m5 $R/proc/config.gz) 모음 /proc/config.gz" $S/list.txt && [ "$(wc -l < $S/list.txt)" -eq 5 ] && grep -q "순정 파일 새로 3개를 모으고(stock/), 이미 모은 2개는 목록에만 적음(stock/list.txt)" $T/diag.log' || { cat $(dg)/stock/list.txt; grep "순정 파일" $T/diag.log; }
 check "관리 앱 진단 수집: info.txt(판·공식 무선 모드 판·getprop·내비 busybox 유무·wifi_ap_on), HMG-API 상태·Car Report 복사, 이 모드와 HMG-API 기록(설치·Wi-Fi 지기·log.log와 넘긴 .1)" \
   'grep -qx "installed_mod: $V" $(dg)/info.txt && grep -qx "usb_mod: $V" $(dg)/info.txt && grep -qx "installed_wireless: $WV" $(dg)/info.txt && grep -qx "usb_wireless: $WV" $(dg)/info.txt && grep -q "^ro.build.product: NX4.KOR" $(dg)/info.txt && grep -qx "system_busybox: yes" $(dg)/info.txt && grep -qx "md5_busybox: $R/system/bin/busybox" $(dg)/info.txt && grep -qx "wifi_ap_on: 1" $(dg)/info.txt && grep -qx "hmgapid engine status" $T/calls && [ -f $(dg)/hmgapi-status.txt ] && grep -q "^saved: " $(dg)/car-report.txt && [ -f $(dg)/car-report-test.json ] && [ -f $(dg)/car-report-test.md ] && grep -qx aplog $(dg)/logs/ap.log && grep -qx svclog $(dg)/logs/service/ap.log && grep -qx hmgapi-install $(dg)/logs/hmgapi-install.log && grep -qx hmgapiwifi $(dg)/logs/hmgapi-wifi.log && grep -qx hmgapilog $(dg)/logs/hmgapi-log.log && grep -qx hmgapilog1 $(dg)/logs/hmgapi-log.log.1 && grep -qx mapcar $(dg)/logs/map-car.txt && grep -qx status $(dg)/logs/nx4-kor-status.txt && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || cat $(dg)/info.txt
 check "관리 앱 진단 수집: 비밀번호가 든 파일(softap.conf, 백업 폴더)은 넣지 않음(이 회는 설치기가 아무것도 바꾸지 않음)" '! grep -rq SECRETPW $K/diag && ! engcalls'
@@ -172,8 +172,8 @@ DG=$(dg)/dongle
 check "관리 앱 진단 수집(동글 준비, #48): kernel.txt(커널 판·modules_disabled·sig_enforce·cfg80211·vbus 매개변수·boot_id), /proc/modules" \
   'grep -qx "osrelease: 3.18.24-tcc" $DG/kernel.txt && grep -q "^version: Linux version 3.18.24-tcc" $DG/kernel.txt && grep -qx "modules_disabled: 0" $DG/kernel.txt && grep -qx "sig_enforce: N" $DG/kernel.txt && grep -qx "cfg80211: yes" $DG/kernel.txt && grep -qx "tcc_dwc_otg/parameters/vbus_control_enable: 1" $DG/kernel.txt && grep -qx "boot_id: test-boot-id" $DG/kernel.txt && grep -q "^bcmdhd " $DG/modules.txt' || cat $DG/kernel.txt
 KCG5=$(md5sum < $R/proc/config.gz | cut -d" " -f1); KCS=$(sha256sum < $T/kconfig | cut -d" " -f1)
-check "관리 앱 진단 수집(동글 준비): 차 커널 설정(/proc/config.gz) 사본과 푼 것, gz의 md5와 푼 것의 sha256" \
-  'cmp -s $R/proc/config.gz $DG/config.gz && cmp -s $T/kconfig $DG/config.txt && grep -qx "config.gz md5: $KCG5" $DG/config-sum.txt && grep -qx "config.txt sha256: $KCS" $DG/config-sum.txt' || cat $DG/config-sum.txt
+check "관리 앱 진단 수집(동글 준비): 차 커널 설정(/proc/config.gz)은 사본 없이(2026-12-09) gz의 md5와 푼 것의 md5·sha256만, 잠깐 쓴 사본은 작업 폴더에서 지움" \
+  '[ ! -e $DG/config.gz ] && [ ! -e $DG/config.txt ] && grep -qx "config.gz md5: $KCG5" $DG/config-sum.txt && grep -qx "config.txt md5: $(m5 $T/kconfig)" $DG/config-sum.txt && grep -qx "config.txt sha256: $KCS" $DG/config-sum.txt && ! find $R/data/nx4-kor/diag-jobs -name "config.*" | grep -q .' || cat $DG/config-sum.txt
 KO5=$(md5sum < $R/system/wifi/bcmdhd.ko | cut -d" " -f1)
 check "관리 앱 진단 수집(동글 준비): /system/wifi 목록·md5, 순정 bcmdhd.ko의 vermagic, HAL·hostapd의 드라이버 문자열(관계없는 줄은 뺌)" \
   'grep -q "fw_bcmdhd.bin" $DG/system-wifi-ls.txt && grep -qx "$KO5  /system/wifi/bcmdhd.ko" $DG/system-wifi-md5.txt && grep -q "^/system/wifi/bcmdhd.ko: vermagic=3.18.24-tcc SMP preempt mod_unload ARMv7 p2v8" $DG/ko-vermagic.txt && grep -qx "== /system/lib/libhardware_legacy.so" $DG/wifi-strings.txt && grep -qx "iface_name=" $DG/wifi-strings.txt && grep -qx "/system/wifi/bcmdhd.ko" $DG/wifi-strings.txt && grep -qx "driver=nl80211" $DG/wifi-strings.txt && ! grep -q "unrelated" $DG/wifi-strings.txt' || cat $DG/wifi-strings.txt $DG/ko-vermagic.txt
@@ -200,8 +200,8 @@ echo "old-boot-id com.hkmc.micom.usm" >> $_st; echo 38 > $T/ddumps/com.hkmc.mico
 rm -rf $K/diag; _dt0=$(date +%s)
 TSX="NX4_DMESG=$T/ddmesg NX4_LOGCAT=$T/dlogcat NX4_DUMPSYS=$T/ddumps NX4_DSYS_WAIT=1"; collect_usb; TSX=
 _dt=$(( $(date +%s) - _dt0 ))
-check "관리 앱 진단 수집(#126 A, PR #129 리뷰 11): 끝나지 않은 서비스는 부팅 id와 함께 적어 두고, 같은 부팅의 다음 진단에서는 그 서비스만 덤프하지 않음(건너뛰었다고 적음), 다른 서비스와 나머지 진단(iap2·stock)은 그대로 모음, 지난 부팅 줄은 보지 않고 새로 적을 때 뺌" \
-  'MD=$(dg)/micom-dumpsys.txt; [ "$_st1" = "test-boot-id com.hkmc.micom.datc" ] && [ "$(cat $T/ts.rc)" = 0 ] && [ $_dt -lt 30 ] && grep -qx "== com.hkmc.micom.datc: 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀(서비스 쪽 dump()가 아직 묶여 있을 수 있음, 재부팅 뒤 다시 모음)" $MD && ! grep -qx "TEMP: 22" $MD && grep -qx "== com.hkmc.micom.usm: 전체 13줄 중 숫자 줄 6, 긴 숫자 값 3줄은 뺌" $MD && grep -qx "== com.hkmc.micom.hev: 1초 안에 끝나지 않아 기다리지 않음. 받은 2줄 중 숫자 줄 1" $MD && [ "$(wc -l < $_st)" -eq 2 ] && grep -qx "test-boot-id com.hkmc.micom.datc" $_st && grep -qx "test-boot-id com.hkmc.micom.hev" $_st && ! grep -q old-boot-id $_st && grep -q "순정 차량 서비스 1개는 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀" $T/diag.log && [ -f $(dg)/stock/system/lib/libiap2session.so ] && [ -f $(dg)/iap2/logcat-iap2.txt ] && tbsleep_ran 38 && ! tbsleep_alive 37 38' || { echo "걸린 시간 ${_dt}초, 처음 적힌 줄: $_st1"; cat $(dg)/micom-dumpsys.txt; cat $_st; }
+check "관리 앱 진단 수집(#126 A, PR #129 리뷰 11): 끝나지 않은 서비스는 부팅 id와 함께 적어 두고, 같은 부팅의 다음 진단에서는 그 서비스만 덤프하지 않음(건너뛰었다고 적음), 다른 서비스와 나머지 진단(iap2)은 그대로 모음, 지난 부팅 줄은 보지 않고 새로 적을 때 뺌" \
+  'MD=$(dg)/micom-dumpsys.txt; [ "$_st1" = "test-boot-id com.hkmc.micom.datc" ] && [ "$(cat $T/ts.rc)" = 0 ] && [ $_dt -lt 30 ] && grep -qx "== com.hkmc.micom.datc: 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀(서비스 쪽 dump()가 아직 묶여 있을 수 있음, 재부팅 뒤 다시 모음)" $MD && ! grep -qx "TEMP: 22" $MD && grep -qx "== com.hkmc.micom.usm: 전체 13줄 중 숫자 줄 6, 긴 숫자 값 3줄은 뺌" $MD && grep -qx "== com.hkmc.micom.hev: 1초 안에 끝나지 않아 기다리지 않음. 받은 2줄 중 숫자 줄 1" $MD && [ "$(wc -l < $_st)" -eq 2 ] && grep -qx "test-boot-id com.hkmc.micom.datc" $_st && grep -qx "test-boot-id com.hkmc.micom.hev" $_st && ! grep -q old-boot-id $_st && grep -q "순정 차량 서비스 1개는 이번 부팅에서 전에 덤프가 끝나지 않아 건너뜀" $T/diag.log && [ -f $(dg)/iap2/files.txt ] && [ -f $(dg)/iap2/logcat-iap2.txt ] && tbsleep_ran 38 && ! tbsleep_alive 37 38' || { echo "걸린 시간 ${_dt}초, 처음 적힌 줄: $_st1"; cat $(dg)/micom-dumpsys.txt; cat $_st; }
 rm -f $_st $T/ddumps/com.hkmc.micom.datc.sleep $T/ddumps/com.hkmc.micom.hev.sleep
 # 차의 툴박스 ls처럼 링크 대상을 못 읽으면 아무것도 찍지 않는 경우(거절, PR #84 리뷰 3): 999의 이름공간 링크만 그렇게 흉내 낸다
 printf '#!/bin/sh\nfor a; do case "$a" in */proc/999/ns/mnt) exit 1 ;; esac; done\nexec /bin/ls "$@"\n' > $T/bin/ls; chmod +x $T/bin/ls
@@ -217,8 +217,8 @@ check "관리 앱 진단 수집(동글 준비): busybox에 gunzip·sha256sum·st
 # gunzip은 있고 sha256sum만 없으면 sha256 줄에 까닭을 적음
 printf '#!/bin/sh\ncase "$1" in sha256sum) exit 127 ;; esac\ncommand -v "$1" >/dev/null 2>&1 || exit 127\nexec "$@"\n' > $R/system/bin/busybox
 rm -rf $K/diag; collect_usb; DG=$(dg)/dongle
-check "관리 앱 진단 수집(동글 준비): sha256sum만 없으면 config.txt와 md5는 남기고 sha256 줄에 까닭을 적음" \
-  'cmp -s $T/kconfig $DG/config.txt && grep -q "^config.txt md5: " $DG/config-sum.txt && grep -qx "config.txt sha256: busybox에 sha256sum이 없음(PC에서 셈)" $DG/config-sum.txt && grep -q "vermagic=3.18.24-tcc" $DG/ko-vermagic.txt' || cat $DG/config-sum.txt
+check "관리 앱 진단 수집(동글 준비): sha256sum만 없으면 푼 것의 md5는 남기고 sha256 줄에 까닭을 적음" \
+  '[ ! -e $DG/config.txt ] && grep -qx "config.txt md5: $(m5 $T/kconfig)" $DG/config-sum.txt && grep -qx "config.txt sha256: busybox에 sha256sum이 없음" $DG/config-sum.txt && grep -q "vermagic=3.18.24-tcc" $DG/ko-vermagic.txt' || cat $DG/config-sum.txt
 cp $T/bin/bb $R/system/bin/busybox
 # md5를 셀 busybox: 내비에 없으면 설치된 모드의 것. 모두 없으면 그렇다고 적음
 rm $R/system/bin/busybox; cp $T/bin/bb $HD/mods/nx4-kor/bin/busybox
@@ -229,16 +229,17 @@ rm -rf $K/diag $HD/mods/nx4-kor/bin/busybox; cp $T/bin/bb $K/install/payload/bin
 sha256sum < "$T/bin/bb" | cut -d' ' -f1 > "$HD/mods/nx4-kor/bin/diag-busybox.sha256"
 collect_usb
 check "USB에만 배포 busybox가 있어도 시스템 라이브러리 md5, 커널 설정·해시, 모듈 vermagic을 수집" \
-  'grep -q "^$CORE5  .*/system/lib/libCarPlayCore.so$" $(dg)/system-lib-md5.txt && cmp -s "$T/kconfig" $(dg)/dongle/config.txt && grep -q "$KCS" $(dg)/dongle/config-sum.txt && grep -q "vermagic=3.18.24-tcc" $(dg)/dongle/ko-vermagic.txt && [ ! -e $(dg)/busybox ]'
-# 이미 모은 커널 설정(md5가 목록에 있음, 2026-12-08)
-cp $T/stock-md5 $T/stock-md5.bak; echo "$KCG5  /proc/config.gz" >> $T/stock-md5
-rm -rf $K/diag; collect_usb; mv $T/stock-md5.bak $T/stock-md5
-check "관리 앱 진단 수집(동글 준비, 2026-12-08): 이미 모은 커널 설정(md5가 목록에 있음)은 dongle/에 복사하지도 풀지도 않고 config-sum.txt에 md5와 그렇다는 것, stock/list.txt에 있음" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && [ ! -e $(dg)/dongle/config.gz ] && [ ! -e $(dg)/dongle/config.txt ] && grep -qx "config.gz md5: $KCG5" $(dg)/dongle/config-sum.txt && grep -qx "config.gz: 이미 모은 것과 같아 복사하지 않음(svc/stock-md5.txt)" $(dg)/dongle/config-sum.txt && grep -qx "$KCG5 있음 /proc/config.gz" $(dg)/stock/list.txt' || cat $(dg)/dongle/config-sum.txt
+  'grep -q "^$CORE5  .*/system/lib/libCarPlayCore.so$" $(dg)/system-lib-md5.txt && grep -qx "config.txt md5: $(m5 $T/kconfig)" $(dg)/dongle/config-sum.txt && grep -q "$KCS" $(dg)/dongle/config-sum.txt && grep -q "vermagic=3.18.24-tcc" $(dg)/dongle/ko-vermagic.txt && [ ! -e $(dg)/busybox ]'
+# 사본 대상(STOCK_FILES)을 주면 그 경로(글롭)만 stock/<차의 경로>에 모으고, md5가 이미 모은 목록에 있으면 list.txt에만 적는다.
+# 없는 경로·맞는 것이 없는 글롭은 건너뛴다. 이 뒤 회들도 같은 대상을 쓴다(libIAP2bad.so는 대문자 이름이라 둘째 글롭)
+SKF='/system/lib/lib*ap2*.so /system/lib/libIAP2*.so /system/app/Iap2*.odex /system/onebin/*/featurexml.cfg /proc/config.gz /system/lib/nothere.so'
+rm -rf $K/diag; collect_usb
+check "관리 앱 진단 수집(stock/, STOCK_FILES): 대상의 새 파일만 stock/<차의 경로>에 복사(libiap2session.so, nx4hev_kr featurexml.cfg, config.gz), 이미 모은 것(Iap2ServerApp.odex, ax1_kr featurexml.cfg)은 복사하지 않고 list.txt에 있음, 대상이 아닌 것(TMService.odex, framework)은 없음, 합계를 기록에(새로 3개, 이미 2개), 목록의 주석·틀린 줄은 무시" \
+  'S=$(dg)/stock; [ "$(cat $T/ts.rc)" = 0 ] && cmp -s $R/system/lib/libiap2session.so $S/system/lib/libiap2session.so && cmp -s $R/system/onebin/nx4hev_kr/featurexml.cfg $S/system/onebin/nx4hev_kr/featurexml.cfg && cmp -s $R/proc/config.gz $S/proc/config.gz && [ ! -e $S/system/app/Iap2ServerApp.odex ] && [ ! -e $S/system/onebin/ax1_kr ] && [ ! -e $S/system/app/TMService.odex ] && [ ! -e $S/system/framework ] && grep -qx "$(m5 $R/system/lib/libiap2session.so) 모음 /system/lib/libiap2session.so" $S/list.txt && grep -qx "$(m5 $R/system/app/Iap2ServerApp.odex) 있음 /system/app/Iap2ServerApp.odex" $S/list.txt && grep -qx "$(m5 $R/system/onebin/ax1_kr/featurexml.cfg) 있음 /system/onebin/ax1_kr/featurexml.cfg" $S/list.txt && grep -qx "$KCG5 모음 /proc/config.gz" $S/list.txt && [ "$(wc -l < $S/list.txt)" -eq 5 ] && grep -q "공개 이슈나 저장소에 올리지 마세요" $S/README.txt && [ ! -f $S/no-md5.txt ] && ! ls $(dg)/featurexml-*.cfg >/dev/null 2>&1 && [ ! -e $(dg)/dongle/config.gz ] && grep -q "순정 파일 새로 3개를 모으고(stock/), 이미 모은 2개는 목록에만 적음(stock/list.txt)" $T/diag.log && grep -q "^123 done NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || { ls -laR $(dg)/stock; cat $(dg)/stock/list.txt; grep "순정 파일" $T/diag.log; }
 # 이미 모은 순정 파일 목록이 없으면(설치된 모드에 svc/stock-md5.txt가 없음) 모두 모음
 mv $T/stock-md5 $T/stock-md5.off; rm -rf $K/diag; collect_usb; mv $T/stock-md5.off $T/stock-md5
-check "  이미 모은 순정 파일 목록이 없으면 그렇다고 기록에 남기고 모두 모음(Iap2ServerApp.odex·ax1_kr featurexml.cfg도 복사, 있음 줄 없음)" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/stock/system/app/Iap2ServerApp.odex && [ -f $(dg)/featurexml-ax1_kr.cfg ] && ! grep -q " 있음 " $(dg)/stock/list.txt && grep -qF "이미 모은 순정 파일 목록($T/stock-md5)이 없어 모두 모음" $T/diag.log' || cat $(dg)/stock/list.txt
+check "  이미 모은 순정 파일 목록이 없으면 그렇다고 기록에 남기고 대상을 모두 모음(Iap2ServerApp.odex·ax1_kr featurexml.cfg도 복사, 있음 줄 없음)" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && cmp -s $R/system/app/Iap2ServerApp.odex $(dg)/stock/system/app/Iap2ServerApp.odex && [ -f $(dg)/stock/system/onebin/ax1_kr/featurexml.cfg ] && ! grep -q " 있음 " $(dg)/stock/list.txt && grep -qF "이미 모은 순정 파일 목록($T/stock-md5)이 없어 모두 모음" $T/diag.log' || cat $(dg)/stock/list.txt
 rm -rf $K/diag
 echo '# changed' >> "$K/install/payload/bin/busybox"
 collect_usb
@@ -264,10 +265,10 @@ check "관리 앱 진단 수집: md5를 셀 busybox가 없으면 그렇다고 �
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -qx "md5_busybox: none" $(dg)/info.txt && grep -q "busybox가 없음" $(dg)/system-lib-md5.txt && grep -q "libCarPlayCore.so" $(dg)/system-lib-ls.txt && grep -q "busybox가 없어" $T/diag.log'
 check "관리 앱 진단 수집(#90): 이름에 iap2가 든 라이브러리·앱이 없으면 iap2/none.txt에 적고(README.txt는 그대로) 설치기는 그대로 끝남" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "apk·odex가 없음" $(dg)/iap2/none.txt && [ -f $(dg)/iap2/README.txt ] && [ ! -f $(dg)/iap2/failed.txt ] && grep -q "이름에 iap2가 든 순정 라이브러리·앱이 없음(iap2/none.txt)" $T/diag.log'
-check "관리 앱 진단 수집(동글 준비): busybox가 없어도 커널 설정(config.gz)은 복사하고, md5·문자열이 빠졌다고 적음" \
-  'cmp -s $R/proc/config.gz $(dg)/dongle/config.gz && [ ! -f $(dg)/dongle/config.txt ] && grep -q "busybox가 없음" $(dg)/dongle/config-sum.txt && grep -q "busybox가 없어" $(dg)/dongle/system-wifi-md5.txt && grep -q "0bda:b812" $(dg)/dongle/usb.txt'
-check "관리 앱 진단 수집(stock/): busybox가 없으면 md5로 거르지 못해 모두 복사하고(md5 칸은 -, no-md5.txt), 덤프가 없으면 비었다고 적음" \
-  'S=$(dg)/stock; [ "$(cat $T/ts.rc)" = 0 ] && [ -f $(dg)/featurexml-ax1_kr.cfg ] && grep -qxe "- 모음 /system/onebin/ax1_kr/featurexml.cfg" $S/list.txt && [ ! -e $S/system/priv-app ] && [ ! -e $S/system/framework ] && [ ! -f $S/no-grep.txt ] && grep -q "거르지 못하고" $S/no-md5.txt && grep -q "순정 파일을 거르지 못하고 모두 모음(stock/no-md5.txt)" $T/diag.log && grep -qx "== com.hkmc.micom.usm: 덤프가 비어 있음" $(dg)/micom-dumpsys.txt' || { ls -laR $(dg)/stock; cat $(dg)/stock/list.txt; }
+check "관리 앱 진단 수집(동글 준비): busybox가 없으면 커널 설정의 md5·문자열이 빠졌다고 적음(사본은 dongle/에 두지 않음)" \
+  '[ ! -e $(dg)/dongle/config.gz ] && [ ! -f $(dg)/dongle/config.txt ] && grep -q "busybox가 없음" $(dg)/dongle/config-sum.txt && grep -q "busybox가 없어" $(dg)/dongle/system-wifi-md5.txt && grep -q "0bda:b812" $(dg)/dongle/usb.txt'
+check "관리 앱 진단 수집(stock/): busybox가 없으면 md5로 거르지 못해 대상을 모두 복사하고(md5 칸은 -, no-md5.txt), 덤프가 없으면 비었다고 적음" \
+  'S=$(dg)/stock; [ "$(cat $T/ts.rc)" = 0 ] && [ -f $S/system/onebin/ax1_kr/featurexml.cfg ] && grep -qxe "- 모음 /system/onebin/ax1_kr/featurexml.cfg" $S/list.txt && [ ! -e $S/system/priv-app ] && [ ! -e $S/system/framework ] && [ ! -f $S/no-grep.txt ] && grep -q "거르지 못하고" $S/no-md5.txt && grep -q "순정 파일을 거르지 못하고 모두 모음(stock/no-md5.txt)" $T/diag.log && grep -qx "== com.hkmc.micom.usm: 덤프가 비어 있음" $(dg)/micom-dumpsys.txt' || { ls -laR $(dg)/stock; cat $(dg)/stock/list.txt; }
 # PR #95 리뷰 4·6: 도중에 실패한 순정 파일 복사(USB가 꽉 찬 때 등)는 덜 쓴 사본을 지우고 stock/list.txt(실패)와 기록에 남김.
 # 이 회만 가짜 cp가 libIAP2bad.so(대문자 이름) 복사에서 사본을 반쯤 쓰고 실패한다. 다른 복사는 진짜 cp로 넘긴다
 echo bad > $R/system/lib/libIAP2bad.so
@@ -285,7 +286,7 @@ check "관리 앱 진단 수집(동글 준비): /proc/config.gz가 없으면 그
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -q "config.gz 없음" $(dg)/dongle/config-sum.txt && grep -q "/proc/config.gz가 없음" $T/diag.log'
 check "관리 앱 진단 수집(#90): 도중에 실패한 복사(대문자 이름 libIAP2bad.so)는 덜 쓴 사본을 지우고 stock/list.txt에 실패·기록에 적고(none.txt 없음), collection-errors.txt에 적어 결과를 완료가 아닌 partial로 알림(PR #158 리뷰 1·4)" \
   '[ "$(cat $T/ts.rc)" = 0 ] && grep -qxe "- 실패 /system/lib/libIAP2bad.so" $(dg)/stock/list.txt && [ ! -e $(dg)/stock/system/lib/libIAP2bad.so ] && [ ! -f $(dg)/iap2/none.txt ] && grep -q "순정 파일 1개를 복사하지 못함(stock/list.txt의 실패)" $T/diag.log && grep -qx "순정 파일 1개를 복사하지 못함(stock/list.txt의 실패)" $(dg)/collection-errors.txt && grep -q "^123 partial NX4/diag/" "$HD/public/nx4-kor-diag.txt"' || { ls -laR $(dg)/stock; cat $(dg)/stock/list.txt "$HD/public/nx4-kor-diag.txt"; }
-rm -f $R/system/lib/libIAP2bad.so
+rm -f $R/system/lib/libIAP2bad.so; SKF=
 # Interrupted jobs, unrelated directories and completed reports on the same stick.
 oldpart=.20000101-000000-77.partial
 mkdir -p "$K/diag/$oldpart" "$K/diag/.user.partial" "$K/diag/20000101-000000" "$R/data/nx4-kor/diag-jobs/999999-77"

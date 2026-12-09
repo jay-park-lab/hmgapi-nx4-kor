@@ -144,10 +144,10 @@ USB 진단의 `dongle/dmesg-usb-wifi.txt`에서 `rtl8831bu: role-stop` 줄을 �
 
 ### 우리 차와 같은지
 
-- 위 3의 차 설정 값은 같은 내비 플랫폼(tcc803x) 차에서 꺼낸 `/proc/config.gz`입니다. 우리 차(NX4HEV 260902)의 것은 USB 진단 기록 `dongle/config.txt`로 받아 PC에서 견줍니다.
+- 위 3의 차 설정 값은 같은 내비 플랫폼(tcc803x) 차에서 꺼낸 `/proc/config.gz`입니다. 우리 차(NX4HEV 260902)의 것은 USB 진단 기록으로 받아 PC 순정 파일 모음(진단 백업 옆 `usb-diag-stock/proc/config.txt`, gz md5 `1fd51a10a44ae9ff77fa9ecc94192026`)에 두었고, 그것으로 견줍니다. 진단은 2026-12-09부터 사본을 USB에 두지 않고 `dongle/config-sum.txt`에 md5만 적습니다. 그 md5가 위 값과 다르면 커널이 바뀐 것이니 `mod/svc/diag.sh`의 `STOCK_FILES`에 `/proc/config.gz`를 더해 다시 모읍니다([`docs/design.md`](../docs/design.md) "진단 기록").
 
   ```sh
-  sh drivers/config-sum.sh <진단 기록>/dongle/config.txt
+  sh drivers/config-sum.sh <PC 순정 파일 모음>/proc/config.txt
   ```
 
   "같음"(0)이면 그대로 씁니다. "다름"(3)이면 다른 줄을 보고 `prepare.sh`의 조정과 `KCONFIG_SUM`을 우리 차 것에 맞춥니다(#48). `sha256sum`이 없는 PC는 `shasum -a 256`으로 세고, 둘 다 없거나 설정 파일이 아니면 견주지 않고 멈춥니다(1).
@@ -261,7 +261,7 @@ docker context use colima
 ## 차에서 확인할 것
 
 [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)(2026-12-07 닫음) 체크리스트에서 왔습니다. 결과는 그 항목을 맡은 이슈에 적고(닫힌 이슈면 그 이슈에 댓글로), 맡은 이슈가 없으면 `차 확인` 라벨로 새 이슈를 엽니다. 차에서 문제가 다시 나면 맡은 이슈를 다시 열고, 맡은 이슈가 없는 문제는 `bug` 라벨로 새 이슈를 엽니다([`docs/design.md`](../docs/design.md) "차에서 확인할 것"). 이 빌드에 걸린 것:
-- 우리 차 커널 설정이 빌드의 설정과 같은지(`sh drivers/config-sum.sh dongle/config.txt`)
+- 우리 차 커널 설정이 빌드의 설정과 같은지(`sh drivers/config-sum.sh <PC 순정 파일 모음>/proc/config.txt`, 진단의 `dongle/config-sum.txt` gz md5가 모음의 것과 같은지)
 - 빌드한 `.ko`의 vermagic이 순정 모듈의 것과 같은지(`dongle/ko-vermagic.txt`)
 - HAL이 올릴 때 dmesg에 `Unknown symbol`이 없는지(두 드라이버, 빌드의 커널 심볼 확인이 못 잡는 설정 차이)
 - 순정 HAL이 주는 insmod 인자와 `bcmdhd` 매개변수 이름(`dongle/wifi-strings.txt`)

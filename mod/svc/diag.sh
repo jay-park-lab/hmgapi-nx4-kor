@@ -92,8 +92,8 @@ diag_file() { CLASSPATH="$INST/hooks.jar" app_process /system/bin io.github.jayp
 #   kernel.txt          커널 판(osrelease, /proc/version), 모듈 적재 조건(modules_disabled, sig_enforce), cfg80211,
 #                       USB 포트 전원 매개변수(vbus*), boot_id(시동 끄고 켜기가 새 부팅인지 견줌), Wi-Fi 속성
 #   modules.txt         /proc/modules(지금 올라온 모듈)
-#   config.gz, config.txt, config-sum.txt  차 커널 설정(/proc/config.gz)과 그 md5·sha256. 드라이버 빌드의 커널 설정과
-#                       같은지 PC에서 견준다(sh drivers/config-sum.sh config.txt)
+#   config-sum.txt      차 커널 설정(/proc/config.gz)의 md5와 푼 것의 md5·sha256(사본은 2026-12-09부터 모으지 않음). 드라이버
+#                       빌드의 커널 설정과 같은지 PC 순정 파일 모음의 config.txt로 견준다(sh drivers/config-sum.sh config.txt)
 #   system-wifi-ls.txt, system-wifi-md5.txt, ko-vermagic.txt  /system/wifi(순정 bcmdhd.ko 등)와 순정 모듈의 vermagic
 #   wifi-strings.txt    순정 HAL(libhardware_legacy.so)·hostapd·wpa_supplicant·netd의 드라이버 관련 문자열(모듈 이름,
 #                       insmod 인자, nl80211 등). 동글 드라이버를 HAL이 올리는 bcmdhd 자리에 맞추는 데 쓴다
@@ -229,42 +229,30 @@ diag_dongle() {
     for _p in wifi.interface wlan.driver.status ro.board.platform; do echo "$_p: $(getprop $_p 2>/dev/null)"; done
   } > $_o/kernel.txt 2>&1
   cat $ROOT/proc/modules > $_o/modules.txt 2>&1
-  # 커널 설정: /proc 파일은 cp가 크기 0으로 볼 수 있어 cat으로 옮긴다. 이미 모은 것(svc/stock-md5.txt)과 md5가 같으면 사본을 지우고
-  # md5와 그렇다는 것만 적는다(stock/list.txt에도, 2026-12-08)
-  _cm=
+  # 커널 설정: 사본은 남기지 않고(2026-12-09 사용자 결정: 이 차의 것은 이미 모음, docs/design.md "진단 기록" dongle/) gz의 md5와
+  # 푼 것의 md5·sha256만 config-sum.txt에 적는다. /proc 파일은 cp가 크기 0으로 볼 수 있어 cat으로 작업 폴더에 잠깐 옮기고 지운다
   if [ -f $ROOT/proc/config.gz ]; then
-    cat $ROOT/proc/config.gz > $_o/config.gz 2>/dev/null
-    [ -z "$_b" ] || _cm=$(dsum $_b md5sum $_o/config.gz)
-  fi
-  if [ -n "$_cm" ] && stock_known "$_cm"; then
-    rm -f $_o/config.gz
-    stock_note "$_cm" 있음 /proc/config.gz
-    {
-      echo "busybox: $_b"
-      echo "config.gz md5: $_cm"
-      echo "config.gz: 이미 모은 것과 같아 복사하지 않음(svc/stock-md5.txt)"
-    } > $_o/config-sum.txt 2>&1
-  elif [ -f $ROOT/proc/config.gz ]; then
-    stock_note "$_cm" 모음 /proc/config.gz
     if [ -n "$_b" ]; then
+      cat $ROOT/proc/config.gz > $work/config.gz 2>/dev/null
       _gz=1
-      $_b gunzip -c $_o/config.gz > $_o/config.txt 2>/dev/null || { rm -f $_o/config.txt; _gz=; }
+      $_b gunzip -c $work/config.gz > $work/config.txt 2>/dev/null || _gz=
       {
         echo "busybox: $_b"
-        echo "config.gz md5: $_cm"
+        echo "config.gz md5: $(dsum $_b md5sum $work/config.gz)"
         if [ -z "$_gz" ]; then
-          echo "config.txt: busybox로 풀지 못함(gunzip이 없거나 실패, config.gz는 PC에서 풂)"
+          echo "config.txt: busybox로 풀지 못함(gunzip이 없거나 실패)"
         else
-          echo "config.txt md5: $(dsum $_b md5sum $_o/config.txt)"
+          echo "config.txt md5: $(dsum $_b md5sum $work/config.txt)"
           if bbok $_b sha256sum; then
-            echo "config.txt sha256: $(dsum $_b sha256sum $_o/config.txt)"
+            echo "config.txt sha256: $(dsum $_b sha256sum $work/config.txt)"
           else
-            echo "config.txt sha256: busybox에 sha256sum이 없음(PC에서 셈)"
+            echo "config.txt sha256: busybox에 sha256sum이 없음"
           fi
         fi
       } > $_o/config-sum.txt 2>&1
+      rm -f $work/config.gz $work/config.txt
     else
-      echo "md5를 셀 busybox가 없음: config.gz만 복사" > $_o/config-sum.txt
+      echo "md5를 셀 busybox가 없음: 커널 설정의 md5를 적지 못함" > $_o/config-sum.txt
     fi
   else
     echo "/proc/config.gz 없음(커널이 설정을 내보내지 않음)" > $_o/config-sum.txt
@@ -328,24 +316,21 @@ diag_dongle() {
 }
 # 진단 기록의 iAP2 파일(#90, 2026-11-27): 아이폰은 차가 CarPlay 연결 정보(iAP2 identification)에서 차선 안내를 받는다고
 # 알려야 차선 안내를 보내는 것으로 보인다. 그 정보를 만드는 순정 파일을 PC에서 읽는다. 읽기만 한다. $1 폴더.
-# 파일 사본은 2026-12-08부터 순정 파일 폴더(stock/<차의 경로>)에 두고, 이미 모은 것(svc/stock-md5.txt)은 복사하지 않는다(stock_take)
-#   (stock/) lib…iap2….so, *iap2*.apk·.odex  /system/lib의 .so와 /system/app의 apk·odex 중 이름에 iap2가 든 것(대소문자 가리지
-#                       않음). 네이티브 직렬화기(libiap2session.so: 공식 모드의 carplay-identification-fc7 패치가 고치려다 이 차에서
-#                       실패함)와 Java 쪽 연결 정보 메시지(Iap2ServerApp.odex의 com.tcc.iap2server.Iap2InitInformationMsg,
-#                       HMG-API 훅 지점 iap2.init_info. PR #95 리뷰 3). 복사하지 못하면 덜 쓴 사본을 지우고 stock/list.txt에 실패로 적음
+# 그 파일(/system/lib의 .so와 /system/app의 apk·odex 중 이름에 iap2가 든 것, 대소문자 가리지 않음: libiap2session.so,
+# Iap2ServerApp.odex 등, PR #95 리뷰 3)의 사본은 2026-12-09부터 모으지 않는다(이 차의 것은 이미 모음. 다시 모으려면 STOCK_FILES에 적음).
+# .so의 md5는 system-lib-md5.txt에 남는다
 #   files.txt           /system 아래 몇 폴더(두 단계까지)에서 이름에 iap2·carplay가 든 파일의 경로(이름만, 복사하지 않음)
 #   README.txt          순정 로그(logcat-iap2.txt)이므로 공개 이슈·저장소에 올리지 말라는 안내. 폴더와 함께 다니게 둔다(PR #95 리뷰 2)
 #   none.txt            이름이 맞는 파일이 하나도 없을 때
 iap2_name() { case "${1##*/}" in *[Ii][Aa][Pp]2*) return 0 ;; esac; return 1; }
 diag_iap2() {
   if ! mkdir -p $1; then log "진단 기록: iap2/ 폴더를 만들지 못해 iAP2 파일을 모으지 못함"; return 0; fi
-  echo "순정 iAP2 로그와 iAP2 파일 목록입니다. 공개 이슈나 저장소에 올리지 마세요(#90). 진단 기록을 올릴 때는 이 iap2 폴더를 빼 주세요. 순정 iAP2 라이브러리·앱 사본은 stock 폴더에 있습니다." > $1/README.txt
+  echo "순정 iAP2 로그와 iAP2 파일 목록입니다. 공개 이슈나 저장소에 올리지 마세요(#90). 진단 기록을 올릴 때는 이 iap2 폴더를 빼 주세요." > $1/README.txt
   _n=0
   for _f in $ROOT/system/lib/*.so $ROOT/system/app/*.apk $ROOT/system/app/*.odex; do
     [ -f "$_f" ] || continue
     iap2_name "$_f" || continue
     _n=$((_n+1))
-    stock_take "$_f"
   done
   for _dir in app priv-app framework lib bin etc vendor; do
     for _f in $ROOT/system/$_dir/* $ROOT/system/$_dir/*/*; do
@@ -354,7 +339,7 @@ diag_iap2() {
     done
   done > $1/files.txt 2>/dev/null
   if [ $_n -gt 0 ]; then
-    log "진단 기록: 이름에 iap2가 든 순정 라이브러리·앱 ${_n}개를 봄(새로 모은 것과 이미 모은 것은 stock/list.txt)"
+    log "진단 기록: 이름에 iap2가 든 순정 라이브러리·앱 ${_n}개가 있음(iap2/files.txt, 사본은 모으지 않음)"
   else
     echo "이름에 iap2가 든 /system/lib의 .so와 /system/app의 apk·odex가 없음" > $1/none.txt
     log "진단 기록: 이름에 iap2가 든 순정 라이브러리·앱이 없음(iap2/none.txt)"
@@ -547,9 +532,14 @@ diag_micom() {
 # md5가 다르면 다시 모은다. 사본은 내비의 /data(작업 폴더)를 거치지 않고 USB의 임시 폴더($part, 고정한 USB 폴더 기준 상대 경로)에
 # 바로 쓴다(/data에 두 번 쓰지 않게). md5를 셀 busybox가 없으면 거르지 못하므로 모두 복사하고
 # md5 칸은 -로 둔다(no-md5.txt). 파일마다 md5 한 번이고, 목록과 견주는 것은 셸 case라 외부 명령이 없다
-#   list.txt     줄마다 "<md5> <있음|모음|실패> <차의 경로>". 있음은 목록에 있어 복사하지 않음, 모음은 복사함(커널 설정 /proc/config.gz와
-#                onebin의 featurexml.cfg는 전처럼 dongle/config.gz·featurexml-<onebin>.cfg에 둠), 실패는 복사하지 못함(덜 쓴 사본은 지움)
+#   list.txt     줄마다 "<md5> <있음|모음|실패> <차의 경로>". 있음은 목록에 있어 복사하지 않음, 모음은 복사함, 실패는 복사하지
+#                못함(덜 쓴 사본은 지움)
 #   README.txt   순정 바이너리이므로 공개하지 말라는 안내
+# 사본을 모을 대상은 STOCK_FILES 하나에 차의 경로로 적는다(빈칸으로 나눔, 글롭 됨, 경로에 빈칸은 못 씀). 2026-12-09부터 비어 있다:
+# 전에 모으던 iAP2 라이브러리·앱(#90), onebin의 featurexml.cfg, /proc/config.gz, /system/framework 전부·텔레매틱스 앱(#126·#127)은
+# 이미 PC에 모아 뺐다(사용자 결정). 필요한 순정 파일이 생기면 여기 경로만 더하면 다음 진단부터 모으고, md5가 stock-md5.txt에 있으면
+# 건너뛴다. 비어 있으면 stock/ 폴더도 만들지 않는다. NX4_STOCK_FILES는 테스트용
+STOCK_FILES=${NX4_STOCK_FILES-}
 STOCK_MD5=${NX4_STOCK_MD5:-$INST/svc/stock-md5.txt}
 stock_init() {
   sk_dir=$1; sk_bb=; sk_known=' '; sk_new=0; sk_old=0; sk_bad=0
@@ -578,12 +568,12 @@ stock_note() {
   case "$2" in 있음) sk_old=$((sk_old+1)) ;; 모음) sk_new=$((sk_new+1)) ;; *) sk_bad=$((sk_bad+1)) ;; esac
   echo "${1:--} $2 $3" >> "$sk_dir/list.txt"
 }
-# 순정 파일 $1(ROOT가 붙은 경로)을 stock/<차의 경로>(또는 $2)에 복사한다. md5가 목록에 있으면 복사하지 않고 적기만 한다
+# 순정 파일 $1(ROOT가 붙은 경로)을 stock/<차의 경로>에 복사한다. md5가 목록에 있으면 복사하지 않고 적기만 한다
 stock_take() {
   _kp=${1#$ROOT}; _km=
   [ -z "$sk_bb" ] || _km=$(dsum $sk_bb md5sum "$1")
   if [ -n "$_km" ] && stock_known "$_km"; then stock_note "$_km" 있음 "$_kp"; return 0; fi
-  _kd=${2:-$sk_dir$_kp}
+  _kd=$sk_dir$_kp
   if mkdir -p "${_kd%/*}" && cp "$1" "$_kd" 2>/dev/null; then
     stock_note "$_km" 모음 "$_kp"
   else
@@ -667,17 +657,22 @@ collect() {
     for _s in wifi_on wifi_ap_on; do echo "$_s: $(settings get global $_s 2>/dev/null)"; done
   } > $_d/info.txt 2>&1 || return 1
   ls -lR $ROOT/system/lib > $_d/system-lib-ls.txt 2>&1
-  # 순정 기능(Wi-Fi 칩 전원은 핫스팟 기능 com.hkmc.software.wifihotspot에 달림): 지금 켜진 기능, 권한 파일 목록, 기능을 지우는 featurexml.cfg
+  # 순정 기능(Wi-Fi 칩 전원은 핫스팟 기능 com.hkmc.software.wifihotspot에 달림): 지금 켜진 기능, 권한 파일 목록(기능을 지우는
+  # onebin의 featurexml.cfg 사본은 2026-12-09부터 모으지 않음: 이 차의 것은 이미 모음)
   pm list features > $_d/features.txt 2>&1
   ls -l $ROOT/system/etc/permissions > $_d/permissions-ls.txt 2>&1
-  # 순정 파일(stock/)은 USB의 임시 폴더에 바로 쓴다. 그 폴더를 못 만들면 USB에 쓸 수 없는 것이라 멈춘다
-  stock_init "$part/stock" "$_bb" || return 1
-  # featurexml.cfg는 이미 모은 것이면 복사하지 않는다(stock/list.txt에 적음)
-  for _f in $ROOT/system/onebin/*/featurexml.cfg; do
-    [ -f "$_f" ] || continue
-    _o=${_f%/featurexml.cfg}; _o=${_o##*/}
-    stock_take "$_f" $_d/featurexml-$_o.cfg
-  done
+  # 순정 파일 사본(stock/, STOCK_FILES): USB의 임시 폴더에 바로 쓴다. 그 폴더를 못 만들면 USB에 쓸 수 없는 것이라 멈춘다.
+  # 대상이 없으면 아무것도 하지 않는다(지금은 비어 있음)
+  if [ -n "$STOCK_FILES" ]; then
+    stock_init "$part/stock" "$_bb" || return 1
+    for _p in $STOCK_FILES; do
+      for _f in $ROOT$_p; do
+        [ -f "$_f" ] || continue
+        stock_take "$_f"
+      done
+    done
+    stock_done
+  fi
   if [ -n "$_bb" ]; then
     { $_bb find $ROOT/system/lib -type f; $_bb find $ROOT/system/lib -type l; } 2>/dev/null | $_bb sort | $_bb xargs $_bb md5sum > $_d/system-lib-md5.txt 2>&1
   else
@@ -691,7 +686,6 @@ collect() {
   [ ! -d $_d/iap2 ] || diag_logcat $_d/iap2 $work
   stage 5 45 "순정 차량 서비스 값을 모으고 있습니다."
   diag_micom $_d/micom-dumpsys.txt
-  stock_done
   stage 6 65 "HMG-API 상태와 기록을 모으고 있습니다."
   if [ -x $HMGAPID ] && [ -d $HMGDATA ] && $HMGAPID ping >/dev/null 2>&1; then
     $HMGAPID engine status > $_d/hmgapi-status.txt 2>&1
