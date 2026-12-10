@@ -1,13 +1,14 @@
 > 🧪 **실험 중인 프로젝트입니다.** 일반 차주가 쓰기를 권하지 않습니다.
-> - **2.1.2를 정식으로 냈습니다**(2026-11-27, [릴리스](https://github.com/jay-park-lab/hmgapi-nx4-kor/releases/tag/v2.1.2)). 2.1.1에 다음을 더한 판입니다. 구조는 아래 "[2.1.0 구조](#210-구조)"를 보세요([#38](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/38)).
->   - 한국 카플레이 계기판·HUD 길안내([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)): 모든 회전에 화살표, 회전 600 m 전부터 큰 그림과 거리 막대. 길안내를 시작할 때 공식 모드 그림이 끼지 않게 했습니다.
->   - Wi-Fi 칩이 없는 내비에서 HMG-API가 무선 연결용 Wi-Fi를 부팅 내내 다시 켜려는 것을 멈춤
->   - NEMESIS가 깔린 차에서는 USB 설치기가 아무것도 하지 않음([#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75))
->   - 관리 앱: 한국 길안내 훅이 도는지 보임, 재부팅 안내에서 "3분 후"를 뺌, 앱 안 왼쪽 위 `<`를 뺌(차 화면 시스템 줄의 `<`로 닫음)
+> - **2.2.0을 정식으로 냈습니다**(2026-12-10, [릴리스](https://github.com/jay-park-lab/hmgapi-nx4-kor/releases/tag/v2.2.0)). 2.1.2에 다음을 더한 판입니다. 구조는 아래 "[2.1.0 구조](#210-구조)"를 보세요([#38](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/38)).
+>   - USB Wi-Fi 동글(RTL8831BU·RTL88x2BU)로 무선 카플레이([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)): 내비에 Wi-Fi 칩이 없어도 동글로 무선을 씁니다. 동글을 꽂은 채 시동을 켜거나, 부팅 뒤 꽂거나 뺐다 다시 꽂으면 이 모드가 알아서 켭니다. 테스트한 차(NX4HEV 260902)에서 RTL8831BU로 무선 카플레이가 동작했습니다.
+>   - 관리 앱 [무선 다시 붙이기]([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122), [#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60)): 동글 차면 동글을 켜고, 그 밖이면 블루투스와 무선 연결용 Wi-Fi를 껐다 켭니다.
+>   - 한국 카플레이 계기판·HUD 길안내: 아이콘·HUD 목록·다시 보내기·차선 그림을 새로 씀([#146](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/146)). 첫 거리가 올 때까지 큰 그림을 두고([#109](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/109)), 같은 회전에서 종류나 번호만 바뀌어도 거리 막대를 이어 갑니다([#108](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/108)).
+>   - USB 묶음에 함께 넣는 HMG-API와 공식 무선 모드를 정식판(HMG-API 1.1.0, 공식 무선 모드 2.2.0)으로 올림
+>   - 관리 앱 [USB 진단 기록 모으기]: 설치 화면과 같은 진행 화면, 누르기 전 확인 창, HMG-API 기록과 동글 기록을 함께 모음
+> - 2.1.2(2026-11-27)는 2.1.1에 한국 카플레이 계기판·HUD 길안내([#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)), Wi-Fi 칩이 없는 내비에서 HMG-API의 Wi-Fi 다시 켜기 멈춤, NEMESIS가 깔린 차에서 설치하지 않음([#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75)), 관리 앱 정리를 더한 판입니다.
 > - 2.1.1(2026-11-26)은 2.1.0에 HMG-API 1.1.0-rc.10과 NEMESIS 1.17 경고를 더한 판입니다.
 > - 2.1.0은 2026-11-25에 태그(`v2.1.0`)만 달렸고 릴리스 묶음은 없습니다. 묶음을 만들기 전에 HMG-API가 rc.8 릴리스를 지워, 빌드가 HMG-API USB 묶음을 받지 못하고 멈췄습니다(배포 키는 쓰이지 않음).
 > - 2.0.x는 정식으로 내지 않고 끝냈습니다. 베타 묶음(`v2.0.0-beta.*`~`v2.0.4-beta.1`)은 릴리스에 그대로 둡니다.
-> - **무선 카플레이는 2.2.0 베타에서 USB Wi-Fi 동글(RTL8831BU)로 차에서 동작했습니다**(2026-11-30 2.2.0-beta.4에서 처음, 12-07 2.2.0-beta.7에서는 동글을 뺐다 꽂아도 돌아옴, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). 테스트한 차(NX4HEV 260902)는 내비에 Wi-Fi 칩이 없어 무선은 동글로만 씁니다. 동글 지원(관리 앱에서 동글 켜기 포함, [#60](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/60))은 2.2.0에 들어가고 정식 2.1.2에는 없습니다. 무선 안드로이드 오토는 차에서 아직 확인하지 못했습니다.
 > - 구성, 설치 방법, 판 번호가 예고 없이 바뀔 수 있습니다.
 > - ⚠️ **NEMESIS 1.17이 깔린 차에서는 HMG-API를 1.1.0-rc.10 이상으로 올리기 전에 지우지 마세요**([Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)).
 >   - rc.8 이하를 지우면 재부팅 한두 번 뒤 Android가 뜨지 않을 수 있습니다.
