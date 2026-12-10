@@ -27,7 +27,7 @@ MOBIS_TREE_SHA256=14aa37f780731ddd1193ec87fa23ff0e55133a3672c33f95db79deeb15ec66
 # 커널 설정: 모비스 커널 소스의 defconfig(모비스 빌드 스크립트 mobis_widenew_kernel_build.sh가 쓰는 것). 차의 /proc/config.gz와는
 # USB 네트워크 드라이버 3개(CDC NCM, CDC subset, NET1080)만 달라 그것을 끄고, gcc 4.7에 없는 -fstack-protector-strong을
 # REGULAR로 바꾼다(drivers/kernel/prepare.sh). 그 결과의 값(lib.sh kconfig_sum: 값이 있는 CONFIG_ 줄을 정렬한 것의 sha256,
-# STRONG은 REGULAR로 봄)이 차 설정의 값과 같아야 한다. 우리 차 것은 USB 진단 기록 dongle/config.txt로 견준다
+# STRONG은 REGULAR로 봄)이 차 설정의 값과 같아야 한다. 우리 차 것은 PC 순정 파일 모음의 proc/config.txt로 견준다
 # (sh drivers/config-sum.sh config.txt)
 MOBIS_DEFCONFIG=tcc803x_wide_pe_common_defconfig
 KCONFIG_SUM=b2d522679fd9dc31121e8b9c7608e148860556b12818a13097484fa8a7f06ba3

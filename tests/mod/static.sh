@@ -180,37 +180,13 @@ check "hooks 소스(#96, PR #98 리뷰 2·3·5): KorTbt가 모드 끔·비켜 �
 if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/trapbar
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/trapbar $(find $B/tests/tools/trapbar -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/dipo/PhoneBarOut.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java $HK/Iap2Lanes.java $HK/CpKeyFrame.java $HK/KeyFrameGate.java > $T/trapbar.err 2>&1
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/dipo/PhoneBarOut.java $HK/Iap2Handover.java $HK/Iap2Lanes.java $HK/CpKeyFrame.java $HK/KeyFrameGate.java > $T/trapbar.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/trapbar io.github.jayparklab.nx4kor.hook.TrapBarTest > $T/trapbar.out 2>&1
   check "TrapBar(#96, 곧 회전 게이지) $(grep -c '^ok ' $T/trapbar.out)개: 순정 내비의 단속 정보 프레임 두 판에 훅, kor_tbt를 끄면 아무것도 안 함, 폰 안내 중 막대 칸만 폰 막대(카메라 칸 그대로), 200ms 간격, NONE·3분 끊김·폰 안내 끝이면 순정 막대, 끼어든 순정 호출, 로그 30줄, 모드를 끄면 순정 그대로·방송은 NONE, 처음 방송·처음 순정 호출 한 줄씩, DiPO PhoneBarOut과 이름·값·간격이 같고 방송 이름으로 끝에서 끝까지 닿음" \
     'tail -n 1 $T/trapbar.out | grep -qx ok && ! grep -q "^FAIL" $T/trapbar.out' || cat $T/trapbar.err $T/trapbar.out
 else
   skip "TrapBar 테스트(javac 없음)"
 fi
-# #126(2026-12-03 사용자 요청): 뒷좌석 벨트 버클·SBR 매트를 조회할 때 로그를 남긴다. 판단(BeltLog)은 PC에서 javac로 돌리고,
-# 훅(RearBelt)은 읽기만 하는지와 거는 자리를 소스로 본다(컴파일은 fit 영역의 hooks.jar 빌드·NearFitTest가 android.jar로 함)
-if command -v javac >/dev/null 2>&1; then
-  mkdir -p $T/belt
-  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/belt $HK/BeltLog.java $B/tests/tools/BeltLogTest.java > $T/belt.err 2>&1
-  java -cp $T/belt io.github.jayparklab.nx4kor.hook.BeltLogTest > $T/belt.out 2>&1
-  check "BeltLog(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/belt.out)개: Tilepad의 뒷좌석 버클 3개·SBR 매트 2개 조회와 rear·belt가 든 get/is 이름만 훅(앞좌석·문·set·콜백은 아님), 줄은 처음 조회·값이 바뀔 때·같으면 1분에 한 번(그사이 조회 수), 프로세스마다 200줄·메서드-호출자 64쌍까지. #127 테스트 값은 버클 3개만, 파일의 belt= 줄(1·0, 그 밖은 끔), 조회의 형(byte·int·short·long·boolean)으로" \
-    'tail -n 1 $T/belt.out | grep -qx ok && ! grep -q "^FAIL" $T/belt.out' || cat $T/belt.err $T/belt.out
-  # RearBelt를 TrapBar 테스트 틀(HMG-API·안드로이드 가짜, Binder·Parcel·Process 더함)과 AIDL 모양의 가짜 HSCAN(tests/tools/rearbelt/fakehscan)으로
-  # 돌린다. Nx4KorHooks.zygoteInit·appLoaded로 들어가(NX4의 HSCAN은 boot classpath 밖 공유 라이브러리라 가짜 Points가 그 앱의 클래스로더에만
-  # 클래스를 줌, PR #129 리뷰 1) 서비스 쪽(Stub.onTransact)과 부르는 쪽(Stub$Proxy) 호출을 훅이 걸린 순정처럼 부른다
-  mkdir -p $T/rearbelt
-  javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/rearbelt $(find $B/tests/tools/trapbar/stubs $B/tests/tools/rearbelt -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java $HK/Iap2Lanes.java $HK/CpKeyFrame.java $HK/KeyFrameGate.java > $T/rearbelt.err 2>&1
-  java -Dfile.encoding=UTF-8 -cp $T/rearbelt io.github.jayparklab.nx4kor.hook.RearBeltTest > $T/rearbelt.out 2>&1
-  check "RearBelt(#126, 뒷좌석 벨트 조회 기록) $(grep -c '^ok ' $T/rearbelt.out)개: zygote의 boot 클래스로더로 못 찾으면 까닭을 적은 한 줄(지점 없음·클래스 없음), HSCAN 라이브러리가 있는 앱에서만 프로세스마다 한 번 찾아 걸고(없는 앱은 줄 없음, boot에 있으면 zygote에서 한 번), 뒷좌석 조회가 없으면 한 줄만(있는 벨트 이름), 있으면 onTransact와 Proxy의 뒷좌석 5개에만 훅, 같은 바인더 스레드의 중첩 호출은 바깥 조회를 건드리지 않음, 서비스 쪽은 부른 pid·uid와 응답에서 읽은 값(응답 위치·내용 그대로, 예외 머리면 null), 부르는 쪽은 순정 결과 그대로 숫자로, 같은 값 1분에 한 줄, HMG-API 앱에서 모드를 끄면 기록 없음. #127 테스트 값: 파일이 없으면 순정, 체결(1)이 남아 있으면 첫 조회에서 한 번 읽어 시작 줄과 함께 버클 3개에 1(매트·서비스 쪽은 그대로), 방송 없이는 파일을 다시 읽지 않고 방송이 오면 다시 읽어 바뀐 줄, 미체결(0)·끔, 같은 파일로 방송이 또 와도 줄 없음, 모드를 끄면 순정, 수신기를 못 걸어도 시작 때 읽은 값, 값이 꺼져 있어도 앱 context가 없거나 수신기를 못 걸면 그 까닭을 시작 줄로" \
-    'tail -n 1 $T/rearbelt.out | grep -qx ok && ! grep -q "^FAIL" $T/rearbelt.out' || cat $T/rearbelt.err $T/rearbelt.out
-else
-  skip "BeltLog·RearBelt 테스트(javac 없음)"
-fi
-check "뒷좌석 버클 테스트(#127): 공개 파일 경로·방송 이름·요청 파일 이름이 훅(RearBelt)·root(lib.sh)·관리 앱(Report·StatusActivity)에서 같음" \
-  'grep -q "testFile = \"/data/hmgapi/public/nx4-kor-belt.txt\";" $HK/RearBelt.java && grep -q "BT_FILE = \"/data/hmgapi/public/nx4-kor-belt.txt\";" $B/app/java/io/github/jayparklab/nx4kor/Report.java && grep -q "^BTPUB=\${BTPUB:-\$HMGDATA/public/nx4-kor-belt.txt}$" $B/mod/svc/lib.sh && grep -q "^HMGDATA=\${HMGDATA:-/data/hmgapi}$" $B/mod/svc/lib.sh && grep -q "TEST_ACTION = \"io.github.jayparklab.nx4kor.BELT_TEST\";" $HK/RearBelt.java && grep -q "^BTACT=io.github.jayparklab.nx4kor.BELT_TEST$" $B/mod/svc/lib.sh && grep -q "BT_NAME = \"belt.req\";" $B/app/java/io/github/jayparklab/nx4kor/StatusActivity.java && grep -q "^BTREQ=\${NX4_BTREQ:-/data/data/io.github.jayparklab.nx4kor/files/belt.req}$" $B/mod/svc/lib.sh'
-check "hooks 소스(#126·#127): 진입 클래스가 zygoteInit와 appLoaded(kor_tbt와 상관없이 맨 앞)에서 RearBelt를 검(못 걸면 한 줄), RearBelt는 기록은 읽기만(setThrowable·인자 대입 없음, 응답 위치를 되돌림)이고 바꾸는 것은 부르는 쪽 뒷좌석 버클 3개의 테스트 값 한 곳뿐(setResult 하나, 테스트 값이 있을 때만), 순정 HSCAN(framework.hscan_service)을 boot 클래스로더와 앱 클래스로더로 찾아 Stub.onTransact와 Stub.Proxy에 이름으로 검" \
-  'grep -q "public void zygoteInit(ModContext mod)" $HK/Nx4KorHooks.java && grep -q "RearBelt.zygote(mod);" $HK/Nx4KorHooks.java && grep -A2 "public void appLoaded(ModContext mod, LoadedApp app)" $HK/Nx4KorHooks.java | grep -q "RearBelt.app(mod, app);" && ! grep -qE "setThrowable|args\[[0-9]+\] *=[^=]" $HK/RearBelt.java && [ "$(grep -c setResult $HK/RearBelt.java)" = 1 ] && grep -q "if (put != null) p.setResult(put);" $HK/RearBelt.java && grep -q "int t = buckle ? testValue() : BeltLog.TEST_OFF;" $HK/RearBelt.java && grep -q "clientHook(i, BeltLog.buckle(nm\[i\]))" $HK/RearBelt.java && grep -q "r.setDataPosition(end);" $HK/RearBelt.java && grep -q "\"onTransact\", int.class, Parcel.class, Parcel.class, int.class, serverHook()" $HK/RearBelt.java && grep -q "Stub.Proxy\", false, cl)" $HK/RearBelt.java && grep -q "POINT = \"framework.hscan_service\"" $HK/RearBelt.java && grep -q "Points.cls(null, POINT)" $HK/RearBelt.java && grep -q "Points.cls(app.classLoader, POINT)" $HK/RearBelt.java'
 # #131(2026-12-03): 공식 무선 모드가 iAP2를 카플레이 채널(component 5)로 넘길 때(세션마다 한 번: 기본은 카플레이 채널로 iAP2가 처음 들어올 때,
 # 그 전에 블루투스가 끊기면 그때) 순정 iAP2 서버의 receive_connect(5)가
 # 던지면(InitSupportLanguage 경합) 같은 호출을 0.3·1·3초 뒤 다시 부른다. TrapBar 테스트 틀(가짜 Param이 원래 메서드의 예외를 받고, 가짜
@@ -218,7 +194,7 @@ check "hooks 소스(#126·#127): 진입 클래스가 zygoteInit와 appLoaded(kor
 if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/iap2h
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/iap2h $(find $B/tests/tools/trapbar/stubs $B/tests/tools/iap2handover -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java $HK/Iap2Lanes.java $HK/CpKeyFrame.java $HK/KeyFrameGate.java > $T/iap2h.err 2>&1
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/Iap2Handover.java $HK/Iap2Lanes.java $HK/CpKeyFrame.java $HK/KeyFrameGate.java > $T/iap2h.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/iap2h io.github.jayparklab.nx4kor.hook.Iap2HandoverTest > $T/iap2h.out 2>&1
   check "Iap2Handover(#131, 카플레이 채널 넘기기 다시 부르기) $(grep -c '^ok ' $T/iap2h.out)개: iAP2 서버(com.tcc.iap2server)에서만 kor_tbt와 상관없이 한 번 걸고(receive_disconnect를 먼저), 넘기기가 되면 줄 없음, 남의 receive_connect(5)가 던지면 같은 서비스에 0.3·1·3초 뒤(최대 3번, 4.3초) 다시 부르고 순정 예외·몇 번째인지·첫 실패부터 걸린 시간을 적음, 우리 호출은 남의 호출로 치지 않음, 그사이 receive_disconnect(5)·다른 receive_connect(공식 re-attach, USB)면 그만둠(공식과 둘이 붙이지 않음), 그사이 다시 던지면 새로 셈, component 4·receive_disconnect(4)는 건드리지 않음, HMG-API 앱에서 끄면 부르지 않음, 프로세스마다 60줄" \
     'tail -n 1 $T/iap2h.out | grep -qx ok && ! grep -q "^FAIL" $T/iap2h.out' || cat $T/iap2h.err $T/iap2h.out
@@ -232,7 +208,7 @@ check "hooks 소스(#131): 진입 클래스가 iAP2 서버에서 kor_tbt를 보�
 if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/iap2lanes
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/iap2lanes $(find $B/tests/tools/trapbar/stubs $B/tests/tools/iap2lanes -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java $HK/Iap2Lanes.java $HK/CpKeyFrame.java $HK/KeyFrameGate.java > $T/iap2lanes.err 2>&1
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/Iap2Handover.java $HK/Iap2Lanes.java $HK/CpKeyFrame.java $HK/KeyFrameGate.java > $T/iap2lanes.err 2>&1
   java -Dfile.encoding=UTF-8 -Djava.io.tmpdir=$T/iap2lanes -cp $T/iap2lanes io.github.jayparklab.nx4kor.hook.Iap2LanesTest > $T/iap2lanes.out 2>&1
   check "Iap2Lanes(#90, 카플레이 차선 들이기) $(grep -c '^ok ' $T/iap2lanes.out)개: iAP2 서버에서만 런타임 load·load_library를 걸고 라이브러리가 올라온 뒤 한 번만 봄, 이 차 라이브러리(md5)·HMG-API 앱에서 켜짐·kor_tbt·kor_tbt_lanes일 때만, 여섯 곳이 모두 라이브러리 자리(코드 읽기+실행, 데이터 읽기+쓰기)에 있고 순정 바이트일 때만 씀(아니면 하나도 안 쓰고 까닭 한 줄), 파일 위치를 메모리 주소로 바꿈(데이터는 0x1000 뒤), 코드는 HMG-API 쓰개로·데이터는 그냥 저장으로, 차선 줄(0x5202 → 0x5204)은 맨 끝(중간에 못 쓰면 그대로), 다 쓴 뒤 읽어 확인, 이미 바뀌었으면 그대로, 던지지 않음" \
     'tail -n 1 $T/iap2lanes.out | grep -qx ok && ! grep -q "^FAIL" $T/iap2lanes.out' || cat $T/iap2lanes.err $T/iap2lanes.out
@@ -246,7 +222,7 @@ check "hooks 소스(#90): 진입 클래스가 iAP2 서버에서 Iap2Handover 다
 if command -v javac >/dev/null 2>&1; then
   mkdir -p $T/keyframe
   javac --release 8 -Xlint:-options -nowarn -encoding UTF-8 -d $T/keyframe $(find $B/tests/tools/trapbar/stubs $B/tests/tools/keyframe -name '*.java') \
-    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/RearBelt.java $HK/BeltLog.java $HK/Iap2Handover.java $HK/Iap2Lanes.java $HK/CpKeyFrame.java $HK/KeyFrameGate.java > $T/keyframe.err 2>&1
+    $HK/Nx4KorHooks.java $HK/TrapBar.java $HK/PhoneBar.java $HK/TrapArgs.java $HK/Iap2Handover.java $HK/Iap2Lanes.java $HK/CpKeyFrame.java $HK/KeyFrameGate.java > $T/keyframe.err 2>&1
   java -Dfile.encoding=UTF-8 -cp $T/keyframe io.github.jayparklab.nx4kor.hook.CpKeyFrameTest > $T/keyframe.out 2>&1
   check "CpKeyFrame(#122, 카플레이 그림 멈춤 복구) $(grep -c '^ok ' $T/keyframe.out)개: DiPO에서만 kor_tbt와 상관없이 한 번 걸고(cp_key_frame을 끄면 한 줄만, 세 지점 중 하나라도 map에 없으면 아무것도 걸지 않음), 디코더 실패(종류 1~3)·화면 시간 초과면 그 서비스에 forceKeyFrame()을 콜백 스레드가 아닌 이 부분의 스레드(처음 불릴 때 띄움)에서 부르고, 마지막 요청 2초 안이면 부르지 않음, 주기 요청 없음, 종류 0(초기화)·모르는 종류는 부르지 않음, 부를 때마다 한 줄(결과·예외·횟수), 그런 줄은 프로세스마다 100줄(실패가 아닌 것은 10줄)까지이고 그 뒤에도 요청은 함, HMG-API 앱에서 끄면 부르지 않음, 인자·결과를 바꾸지 않음" \
     'tail -n 1 $T/keyframe.out | grep -qx ok && ! grep -q "^FAIL" $T/keyframe.out' || cat $T/keyframe.err $T/keyframe.out

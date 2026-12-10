@@ -1,8 +1,9 @@
 package hmgapi.hook;
 // From StopDragon/HMG-API korea-build ebca56f3824a2234e48b336abda927d7a635e243, mods/wireless-carplay-aa/tools/trapbar/stubs/hmgapi/hook/Hooks.java
 // (Korea Projection, AGPL-3.0): a PC test stub for TrapBarTest (#96).
-// Modified by NX4 KOR, 2026-12-03 (#126, RearBeltTest): call() keeps the original method's result in Param, as HMG-API
-//   does, so an after hook sees it (TrapBar's hooked methods return void: no change for TrapBarTest).
+// Modified by NX4 KOR, 2026-12-03 (#126, first for RearBeltTest, which was taken out on 2026-12-09): call() keeps the
+//   original method's result in Param, as HMG-API does, so an after hook sees it (TrapBar's hooked methods return void:
+//   no change for TrapBarTest).
 
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;

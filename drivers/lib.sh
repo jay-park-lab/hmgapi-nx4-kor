@@ -7,7 +7,7 @@ sha_ok() { [ "$(sha256sum "$2" | cut -d' ' -f1)" = "$1" ]; }
 
 # 커널 설정의 값: 값이 있는 CONFIG_ 줄(꺼진 것은 "# ... is not set"이라 빠짐)을 정렬한 것의 sha256. 머리말·빈 줄·줄 차례와
 # 상관없이 설정 값이 같으면 같다. 차의 /proc/config.gz는 -fstack-protector-strong(STRONG)이고 빌드는 gcc 4.7에 맞춰 REGULAR로
-# 바꾸므로, STRONG=y는 REGULAR=y로 보고 센다. 빌드한 설정(prepare.sh)과 차 설정(USB 진단 기록 dongle/config.txt)을 견주는 데 쓴다
+# 바꾸므로, STRONG=y는 REGULAR=y로 보고 센다. 빌드한 설정(prepare.sh)과 차 설정(PC 순정 파일 모음의 proc/config.txt)을 견주는 데 쓴다
 kconfig_sum() {
   sed -e 's/^CONFIG_CC_STACKPROTECTOR_STRONG=y$/CONFIG_CC_STACKPROTECTOR_REGULAR=y/' "$1" \
     | grep -E '^CONFIG_[A-Za-z0-9_]+=' | LC_ALL=C sort -u | sha256sum | cut -d' ' -f1

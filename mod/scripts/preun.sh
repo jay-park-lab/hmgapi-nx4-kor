@@ -32,6 +32,8 @@ rm -rf $W
 rm -f /data/local/tmp/nx4-kor-status.txt /data/local/tmp/nx4-kor-status.txt.tmp
 # #82 전 판의 감시자가 쓰던 끝 시각 파일
 rm -f /data/local/tmp/nx4-kor-watch.txt /data/local/tmp/nx4-kor-watch.txt.tmp
+# 2.2.0-beta.9~10의 뒷좌석 버클 테스트 값(#127, 2026-12-09 뺌, PR #159 리뷰 1). 읽는 곳이 없어 업데이트 때도 지운다
+rm -f "$HMGDATA/public/nx4-kor-belt.txt" "$HMGDATA/public/nx4-kor-belt.txt.tmp"
 rm -f $HINT $HINT.tmp
 # 동글 켜기(#60, 예전 판의 [동글 켜기]) 결과(누르기 전·뒤 기록은 위 작업 폴더 ${W}에 있어 함께 지워짐), [무선 다시 붙이기](#122) 결과
 rm -f $DGRES $DGRES.tmp $RCRES $RCRES.tmp
@@ -52,8 +54,7 @@ if ko_on && [ "$_KO" != other ]; then
   if ko_umount; then echo "USB Wi-Fi 동글 드라이버($_KO)를 순정 자리에서 풂"
   else echo "USB Wi-Fi 동글 드라이버($_KO)를 순정 자리에서 풀지 못함(재부팅하면 풀림)"; fi
 fi
-# 뒷좌석 버클 테스트 값(#127)도 지운다: 모드가 지워지면 HMG-API가 훅을 끄므로 값은 쓰이지 않지만, 다시 깔았을 때 잊힌 값이 살아나지 않게
-rm -f $DONGLE $DONGLE.tmp "$HMGDATA/public/nx4-kor-diag.txt" "$BTPUB" "$BTPUB.tmp"
+rm -f $DONGLE $DONGLE.tmp "$HMGDATA/public/nx4-kor-diag.txt"
 modmsg=""
 # HMG-API를 먼저 지웠는가: hmgapid 명령도, 설치 기록(installed.txt, HMG-API 삭제가 지운다)도 없다.
 # 그때 HMG-API 삭제가 이 모드의 앱·서비스를 이미 내렸다(남은 모드 폴더·앱은 uninstall.sh가 지운다).
