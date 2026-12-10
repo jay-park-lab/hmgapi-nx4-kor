@@ -1,0 +1,43 @@
+nx4-role-stop: PHL이 장치 제거를 이미 알면 역할 정지 명령을 내지 않고 소프트웨어 정리만 한다(이 저장소, GPL-2.0, #117).
+대상: hyeondg/rtl8831bu fed914c8에 0001~0005를 넣은 것(0004의 nx4_log_role_stop을 씀). drivers/README.md "RTL8831BU 분리 경고 (#117)".
+동글을 뽑으면 0001이 네트워크 장치를 내리기 전에 surprise removed를 두고, 이것이 rtw_phl_dev_terminate_ntf로 디스패처를
+SHALL_STOP으로 만든다. 그래서 뒤이은 rtw_phl_wifi_role_free의 역할 정지 명령은 dispr_send_msg가 제출 단계에서
+UNEXPECTED_ERROR(12)로 거절하고, 원본은 그때마다 rtw_warn_on 스택을 남겼다(2026-12-03 차 기록 "role=0 stage=submit phl=12
+usb=0 removing=1 surprise=1 unloading=0 disp=2239": disp 0x8BF는 STARTED·SHALL_STOP이 켜지고 CANNOT_IO는 꺼짐).
+이 상태(RTW_DEV_SURPRISE_REMOVAL)면 명령을 내지 않고 "rtl8831bu: role-stop ... stage=skipped phl=-1" 한 줄을 남긴 뒤
+원래대로 station·MLD·역할 소프트웨어 정리를 한다. 지금도 이 명령은 돌지 않으므로 하는 일은 같고 경고만 없어진다.
+장치를 꽂은 채 모듈을 내리면 이 표시가 없어 지금처럼 명령을 내고, 실패하면 0004의 줄과 경고가 그대로 남는다.
+디스패처를 쓰는 빌드(CONFIG_CMD_DISP)에서만 건너뛴다. 디스패처가 없으면 역할 정지가 거절되지 않고 바로 돌아 위 전제가
+맞지 않고, 0004의 nx4_log_role_stop도 그 빌드에만 있다(PR #130 리뷰 2).
+
+--- a/phl/phl_role.c
++++ b/phl/phl_role.c
+@@ -1860,6 +1860,7 @@
+ 	struct phl_info_t *phl_info = (struct phl_info_t *)phl;
+ 	struct rtw_phl_com_t *phl_com = phl_info->phl_com;
+ 	struct rtw_wifi_role_t *wrole = NULL;
++	bool skip_stop = false;
+ 
+ 	if (role_idx >= MAX_WIFI_ROLE_NUMBER) {
+ 		PHL_ERR("%s invalid role index :%d\n", __func__, role_idx);
+@@ -1868,7 +1869,19 @@
+ 
+ 	wrole = &phl_com->wifi_roles[role_idx];
+ 
+-	if (phl_wifi_role_stop(phl_info, wrole) != RTW_PHL_STATUS_SUCCESS) {
++#if defined(CONFIG_CMD_DISP) && defined(CONFIG_USB_HCI) && defined(PLATFORM_LINUX) && defined(MODULE)
++	/* nx4-role-stop: PHL이 장치 제거를 이미 알면(rtw_phl_dev_terminate_ntf. 0001이 뽑힌 장치를 네트워크 장치를 내리기
++	 * 전에 알리거나 I/O 오류) 디스패처가 SHALL_STOP이라 역할 정지 명령은 제출 단계에서 거절된다(dispr_send_msg,
++	 * UNEXPECTED_ERROR). 어차피 돌지 않는 명령이므로 내지 않고 한 줄만 남긴 뒤 아래 소프트웨어 정리로 간다. 스캔 중단도
++	 * 같은 상태에서 소프트웨어 자원만 정리한다(phl_cmd_scan.c). 장치를 꽂은 채 내리면 이 표시가 없어 지금처럼 명령을
++	 * 내고, 실패하면 0004의 줄과 경고가 남는다(#117) */
++	if (TEST_STATUS_FLAG(phl_com->dev_state, RTW_DEV_SURPRISE_REMOVAL)) {
++		nx4_log_role_stop(phl_info, HW_BAND_0, wrole->id, "skipped", -1);
++		skip_stop = true;
++	}
++#endif
++
++	if (!skip_stop && phl_wifi_role_stop(phl_info, wrole) != RTW_PHL_STATUS_SUCCESS) {
+ 		PHL_ERR("%s role_stop failed :%d\n", __func__, role_idx);
+ 		_os_warn_on(1);
+ 	}

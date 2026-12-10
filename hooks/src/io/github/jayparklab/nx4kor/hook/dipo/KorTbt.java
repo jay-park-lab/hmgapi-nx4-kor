@@ -1,7 +1,7 @@
 package io.github.jayparklab.nx4kor.hook.dipo;
 // NX4 KOR (jay-park-lab/hmgapi-nx4-kor), 2026-11-25 (#67). The route guidance listener, its thread,
 // the 1-second refresh and the Stop/Start restart follow the official Wireless CarPlay + Android Auto
-// mod's Dipo.java (Open-HMG/hmgapi-wireless-cp-aa v2.2.0-rc.9, VysseCodes, AGPL-3.0) and Korea
+// mod's Dipo.java (Open-HMG/hmgapi-wireless-cp-aa v2.2.0, VysseCodes, AGPL-3.0) and Korea
 // Projection's (StopDragon/HMG-API korea-build 6258357, AGPL-3.0). The cluster override is NX4 KOR's.
 // Modified by NX4 KOR, 2026-11-26 (2.1.2-beta.4, #67): an official mod's call this mod has nothing for yet waits
 //   briefly for this mod's thread (TbtGate.held), so a start no longer shows the official mod's first set;
@@ -39,8 +39,8 @@ import hmgapi.hook.ModContext;
  * runs Android Auto's turn-by-turn).
  *
  * 1. Its own iAP2 listener for route guidance (type 4096, name NX4KOR_RG) gets the phone's
- *    120/121/122 next to the official mod's, and Korea Projection's CpTurnsFit (with
- *    HMG-Seogaemo's lane glyphs) works out what the cluster and HUD show, on a thread of its own,
+ *    120/121/122 next to the official mod's, and Korea Projection's CpTurnsFit (its icons, lane
+ *    glyphs and resend this mod's own since #146) works out what the cluster and HUD show, on a thread of its own,
  *    resending every second while guidance is on. The official mod stops at a maneuver its
  *    table has no icon for, or whose 121 it missed (#67); CpTurnsFit doesn't.
  * 2. The cluster calls in DiPO (framework.navigation_cluster.*, hooked "change": HMG-API keeps
@@ -61,7 +61,9 @@ import hmgapi.hook.ModContext;
  *    the phone sends again meanwhile: the official mod asks again with Stop and Start (a source
  *    change, its watchdog), and only DiPO's own Stop (CarPlay ends) is followed by silence.
  * 4. The mod turned off in the HMG-API app while DiPO runs: its hooks pass (HMG-API), and this
- *    part stops feeding and resending (mod.enabled()), so only the official mod draws.
+ *    part stops feeding and resending (mod.enabled()), so only the official mod draws. It also sends
+ *    the gauge bar NONE once (#96), so the car navigation's TrapBar puts the stock bar back; TrapBar's
+ *    name hooks have no HMG-API guard and check mod.enabled() themselves.
  * The decisions of 2 and 3 are in TbtGate (the PC tests run them).
  */
 public final class KorTbt {
@@ -159,6 +161,7 @@ public final class KorTbt {
             }
         });
         turns.debug = m.settingBoolean("kor_tbt_log", false);   // off by default from 2.1.2-beta.2 (#77)
+        turns.farBig = m.settingBoolean("kor_tbt_far_big", true);   // #89: far turns as the picture too, on by default
         turns.onActive = new Runnable() {
             @Override
             public void run() {
@@ -207,6 +210,7 @@ public final class KorTbt {
 
             @Override
             public void onServiceDisconnected(ComponentName name) {
+                listener.queueLaneSessionEnd();
                 iap2 = null;
                 log("CarPlay (NX4 KOR): iAP2 server gone");
             }
@@ -282,7 +286,10 @@ public final class KorTbt {
 
     static void noteActive() {
         int t = gate.setActive(turns.active());
-        if (t < 0) log("CarPlay (NX4 KOR): guidance off: the official mod's cluster calls pass again");
+        if (t < 0) {
+            endLaneSession();
+            log("CarPlay (NX4 KOR): guidance off: the official mod's cluster calls pass again");
+        }
         else if (t > 0) log("CarPlay (NX4 KOR): guidance on: the official mod's cluster calls get ours");
     }
 
@@ -297,6 +304,8 @@ public final class KorTbt {
                 turns.reset();
                 turns.shown = false;
                 turns.hudShown = false;
+                // #96 (PR #98 review 2): the car navigation's TrapBar puts the stock gauge bar back now, not 3 minutes later
+                turns.barOut.send(turns.context, PhoneBarOut.NONE, SystemClock.elapsedRealtime());
                 wasOff = true;
                 noteActive();
                 refreshing = false;
@@ -308,6 +317,9 @@ public final class KorTbt {
             if (yielding && !yieldLogged) {
                 yieldLogged = true;
                 log("CarPlay (NX4 KOR): this listener hears nothing while the official mod sends: giving way until it hears again");
+                // #96 (PR #98 review 3): no turn() while giving way, so no bar either: the stock gauge bar goes back
+                // (hearing again, turn() sends the bar at once: PhoneBarOut sees it changed from NONE)
+                turns.barOut.send(turns.context, PhoneBarOut.NONE, now);
             } else if (!yielding) {
                 yieldLogged = false;
             }
@@ -360,19 +372,43 @@ public final class KorTbt {
         }
     }
 
+    // Session boundaries and parse results run on the guidance handler in callback order.
+    static LaneSession laneSession;
+    static int nextSession;
+
+    static void endLaneSession() {
+        if (laneSession != null) laneSession.summary("end");
+        laneSession = null;
+    }
+
+    static LaneSession recordGuidanceCallback(int what, boolean missingBody) {
+        if (laneSession == null) laneSession = new LaneSession(++nextSession, KorTbt::log);
+        laneSession.callback(what == RG_LANES, missingBody);
+        return laneSession;
+    }
+
     /** this mod's iAP2 listener for route guidance: everything goes to CpTurnsFit on its thread */
     static final class Listener extends IIap2Listener.Stub {
+        private long laneArrivals;
+
+        synchronized void queueLaneSessionEnd() {
+            post(new Runnable() {
+                public void run() { endLaneSession(); }
+            });
+        }
+
         @Override
         public void connected(int component, String serial) {}
 
         @Override
-        public void disconnected(int component) {
+        public synchronized void disconnected(int component) {
             // as the official mod's listener: component 2 isn't a session.
             // (The official mod also skips its wireless bridge's own sessions; this mod can't see those.)
             if (component == 2) return;
             post(new Runnable() {
                 @Override
                 public void run() {
+                    endLaneSession();
                     turns.disconnected();
                     // the next connection's held calls get log lines of their own (PR #85 review 6)
                     gate.heldLogsReset();
@@ -381,12 +417,24 @@ public final class KorTbt {
         }
 
         @Override
-        public void notify(final int what, int a1, int a2, final Iap2NotiMsg msg) {
-            if ((what != RG_UPDATE && what != RG_MANEUVER && what != RG_LANES) || msg == null) return;
+        public synchronized void notify(final int what, int a1, int a2, final Iap2NotiMsg msg) {
+            if (what != RG_UPDATE && what != RG_MANEUVER && what != RG_LANES) return;
             // turned off in the HMG-API app: the official mod's turn-by-turn alone (its calls already pass).
             // What's missed meanwhile is asked for again when it's back on
             if (!mod.enabled()) {
                 wasOff = true;
+                return;
+            }
+            final boolean trace = turns.debug;
+            if (trace && what == RG_LANES) {
+                laneArrivals++;
+                if ((laneArrivals & (laneArrivals - 1)) == 0)
+                    log("CarPlay lane 122: listener received total=" + laneArrivals);
+            }
+            if (msg == null) {
+                if (trace) post(new Runnable() {
+                    public void run() { recordGuidanceCallback(what, true); }
+                });
                 return;
             }
             final long seq = gate.heard(SystemClock.elapsedRealtime());
@@ -413,9 +461,10 @@ public final class KorTbt {
             post(new Runnable() {
                 @Override
                 public void run() {
+                    LaneSession session = trace ? recordGuidanceCallback(what, false) : null;
                     if (what == RG_UPDATE) turns.routeGuidance(msg);
                     else if (what == RG_MANEUVER) turns.maneuver(msg);
-                    else turns.lanes(msg);
+                    else turns.lanes(msg, session);
                 }
             }, seq);
         }

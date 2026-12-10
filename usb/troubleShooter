@@ -22,7 +22,7 @@
 # 설치 순서(설치·업데이트·같은 판 모두 같다. 이미 된 단계는 건너뛴다):
 #   0. 시작 전 확인(멈추면 아무것도 바꾸지 않음): 스틱의 묶음, NEMESIS(있으면 멈춤, NMS_MSG, #75),
 #      원본 Korea Projection 패키지(있으면 멈춤, KORPROJ_MSG, #13),
-#      HMG-API가 있으면 응답할 때까지 기다림(부팅 직후에 눌러도 됨, hmg_ready) → 진단 기록 묻기,
+#      HMG-API가 있으면 응답할 때까지 기다림(부팅 직후에 눌러도 됨, hmg_ready),
 #      HMG-API(없거나 낮으면 스틱의 HMG-API 설치기로 넘김), 2.0.x 기록. 같은 판이면 그 뒤 관리 앱을 먼저 연다
 #   1. 시작 전 계획 확인: HMG-API에 다른 모드의 적용하지 않은 변경이 있으면 아무것도 바꾸지 않고 멈춘다(끝에서 적용할 수 없으므로)
 #   2. 옛 NX4 KOR 2.0.x(mod.json "conflicts"에 wireless-carplay-aa: 공식 모드와 함께 설 수 없음)를 끝까지 되돌린다(old_revert).
@@ -44,9 +44,6 @@
 #   끝의 state·stage(상태 판정 status.sh가 문구로 가름): reboot "$DONE_REBOOT_MSG", done "$DONE_MSG",
 #   fail "$OTHERPLAN_MSG"·"$HOOKS_MSG"·"$APPLYFAIL_MSG"·"$NOMAP_MSG"·"$MAPFAIL_MSG"·"$WFAIL_MSG"·"$INSTFAIL_MSG"·"$OLDFAIL_MSG"(아래 값)
 # 한 일은 NX4/install.log에 남는다. 누를 때마다 그 아래에 이어 쓴다(앞의 시도 기록을 덮지 않음). HMG-API 명령의 출력도 함께 남긴다.
-# 누를 때마다(HMG-API를 기다린 뒤, 그 앞의 시작 전 확인에서 멈추면 멈추기 전에) 진단 기록을 모을지 화면에서 묻고(관리 앱의 확인 창), [모으기]를 고르면 NX4/diag/<시각>/에 모은다
-# (아래 ask_diag·diag: /system/lib 파일 이름·md5, HMG-API Car Report, 이 모드의 기록).
-# 툴박스와 mksh만 쓴다. busybox는 진단 기록의 md5에만 쓴다(diag_bb).
 # ROOT·NX4_USB_DIRS·HMGAPID·NX4_APP_WAIT·NX4_DIAG_WAIT·NX4_DIAG_SHOWN·BOOT_ID·UPTIME: PC 테스트용.
 # NX4_HMG_POLL·NX4_HMG_WAIT·NX4_HMG_TRY·NX4_TOAST_EVERY·NX4_GUARD_DELAY·NX4_DMESG·HOOKDIR: HMG-API 기다리기의 PC 테스트용(아래).
 export PATH=/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin${PATH:+:$PATH}
@@ -64,13 +61,13 @@ MOD=nx4-kor
 # 공식 무선 모드(Open-HMG/hmgapi-wireless-cp-aa)
 WMOD=wireless-carplay-aa
 APP_ID=io.github.jayparklab.nx4kor
-# 이 설치기가 요구하는 HMG-API 최소 판(nx4-kor mod.json "hmgapi"와 같다. 공식 무선 모드 2.2.0-rc.9는 rc.8 이상).
-# 2.1.1부터 rc.10(2026-11-25·26 사용자 결정): rc.8 이하는 app_process를 스크립트로 바꾸는 LivePatch가 깔린 차에서 지우면 재부팅
+# 이 설치기가 요구하는 HMG-API 최소 판(nx4-kor mod.json "hmgapi"와 같다. 공식 무선 모드 2.2.0이 요구하는 1.1.0 이상).
+# 2.2.0부터 1.1.0 정식판(2026-11-30 사용자 결정). 2.1.1~2.1.2는 rc.10(2026-11-25·26 사용자 결정): rc.8 이하는 app_process를 스크립트로 바꾸는 LivePatch가 깔린 차에서 지우면 재부팅
 # 한두 번 뒤 Android가 뜨지 않고, 업데이트도 zygote 래퍼를 실제로 바꾸지 못한다. rc.9는 그런 차에 예전에 FORCE로 설치한
 # HMG-API를 올리면 마지막 순정 파일을 덮어써 Android가 뜨지 않는다. rc.10이 둘 다 고쳤다(Open-HMG/HMG-API#397, docs/design.md
-# "다른 패키지·모드와 함께 쓸 때"). rc.10보다 낮은 차는 아래 "HMG-API 확인"이 스틱의 HMG-API로 먼저 올린다.
+# "다른 패키지·모드와 함께 쓸 때"). 1.1.0은 rc.10과 같은 코드다. 1.1.0보다 낮은 차(rc.10 포함)는 아래 "HMG-API 확인"이 스틱의 HMG-API로 먼저 올린다.
 # 스틱의 두 모드가 더 높은 판을 요구하면 그 판을 쓴다(need_hmg). release.yml이 이 줄을 읽는다
-HMG_MIN=1.1.0-rc.10
+HMG_MIN=1.1.0
 # 이 차의 map(HMG-API engine map-car --write가 쓴다)과 확인 결과(verify-map이 쓴다)
 LOCALMAP=$HMGDATA/state/local-map.json
 MAPCHK=$HMGDATA/state/map-check.json
@@ -277,9 +274,22 @@ need_hmg() {
   for _c in "$@"; do
     [ -n "$_c" ] || continue
     vlt "$_n" "$_c"
-    case $? in 0) _n=$_c ;; 2) log "HMG-API 최소 판 $_c를 $_n과 비교하지 못함: 빼고 봄" ;; esac
+    case $? in 0) _n=$_c ;; 2) log "HMG-API 최소 판 ${_c}를 ${_n}과 비교하지 못함: 빼고 봄" ;; esac
   done
   echo "$_n"
+}
+
+# HMG-API 판 $1이 설치기의 바닥(HMG_MIN)과 두 모드의 요구를 모두 채우는지(채우면 0, 낮으면 1, hmg_meets가 비교하지 못하면 2). 모드의 요구(hmgapi ">=X")는
+# HMG-API 엔진의 규칙대로 꼬리를 떼고 보므로(rc.8은 ">=1.1.0"을 채움), 공식 무선 모드 2.2.0처럼 꼬리 없는 요구가 최소 판을 1.1.0으로 올리면
+# rc.8·rc.9가 통과해 버린다. HMG_MIN(꼬리까지 엄격히)은 따로 본다: LivePatch가 깔린 차에서 rc.9 이하를 올리거나 지우면 위험하다(Open-HMG/HMG-API#397)
+hmg_ok() {
+  hmg_meets "$1" "$2"
+  _hr=$?
+  if [ $_hr = 0 ]; then
+    vlt "$1" "$HMG_MIN"
+    [ $? = 0 ] && _hr=1
+  fi
+  return $_hr
 }
 
 # --- HMG-API 계획 읽기 ---
@@ -563,361 +573,6 @@ old_revert() {
   return 0
 }
 
-# --- 진단 기록 --- 공식 무선 모드를 이 차에서 테스트하기 전에 알아 둘 것(#38)을 스틱의 NX4/diag/<시각>/에 모은다.
-# Car Report가 map 만들기와 같은 분석(1~2분)을 돌리므로 먼저 화면에서 묻는다(ask_diag). [모으기]를 고른 때만, 아무것도
-# 바꾸기 전에 새 폴더에 모은다. 묻지 못하면(관리 앱이 없거나 확인 창이 없는 예전 판) 모으지 않는다.
-#   info.txt            모드·공식 무선 모드·HMG-API 판, 내비 판(getprop 몇 개), /system/bin/busybox가 있는지, Wi-Fi 설정값
-#   system-lib-md5.txt  /system/lib 아래(하위 폴더 포함) 모든 파일과 링크의 md5와 경로. 공식 모드 레시피가 이 차의
-#                       라이브러리에 맞는지 PC에서 견준다. md5를 셀 busybox가 없으면 그 사실만 적는다
-#   system-lib-ls.txt   같은 폴더의 이름·크기·링크 대상(ls -lR, busybox 없이)
-#   features.txt, permissions-ls.txt, featurexml-<onebin>.cfg  지금 켜진 순정 기능(pm list features), /system/etc/permissions
-#                       목록, 기능을 지우는 순정 설정. Wi-Fi 칩 전원이 달린 핫스팟 기능이 켜졌는지 본다
-#   hmgapi-status.txt   HMG-API가 바꾼 파일마다 순정·기대·지금 md5(hmgapid engine status). 모드가 적용된 뒤에도 순정 md5를 안다
-#   car-report*         HMG-API Car Report(hmgapid engine report: 이 차에서 찾은 훅 지점, map 확인, 기능, 오류).
-#                       HMG-API가 VIN·일련번호를 넣지 않고 기록 줄을 가린다
-#   logs/               이 모드의 기록(ap.log, 서비스 기록, map 만들기·확인·계획·적용 결과, 상태 파일)과 HMG-API 설치 기록,
-#                       HMG-API Wi-Fi 지기 기록(hmgapi-wifi.log: 프로젝션 AP를 띄웠는지·다시 시도하는지·깨어났는지)
-#   dongle/             USB Wi-Fi 동글 드라이버를 이 차 커널에 맞춰 빌드하고 순정 HAL에 잇는 데 필요한 것(#48, 아래 diag_dongle)
-# HMG-API 명령은 HMG-API가 응답할 때만 돌린다. 비밀번호가 든 Wi-Fi 설정 파일(softap.conf·hostapd-nx4.conf·
-# wpa_supplicant.conf)과 이 모드의 백업 폴더($NX4_ROOT/backup)는 넣지 않는다. 못 모은 것은 기록만 하고 넘어간다.
-DIAGBB=$ROOT/data/local/tmp/nx4-kor-diag-busybox
-# 확인 창(앱 DiagActivity)이 쓰는 답 파일(앱 개인 폴더, "<id> <답>" 한 줄: shown·yes·no·timeout). 앱의 ANS_NAME과 같아야 한다
-DIAG_ANS=$ROOT/data/data/$APP_ID/files/diag.ans
-# 답 파일에서 이번 id의 답. 다른 id(지난 시도)거나 없으면 빈 값
-diag_ans() {
-  _a=; _w=
-  [ -f $DIAG_ANS ] && read -r _a _w < $DIAG_ANS
-  [ "$_a" = "$1" ] && echo "$_w"
-}
-# 진단을 돌릴지 화면에서 묻는다. [모으기]면 0. 앱이 없거나, 창이 NX4_DIAG_SHOWN초(기본 15) 안에 뜨지 않거나(확인 창이 없는
-# 예전 판 앱. 그 뒤에 늦게 뜬 창은 until을 보고 스스로 닫힘), [건너뛰기]·뒤로, 고르지 않음(창이 NX4_DIAG_WAIT초 뒤 스스로
-# 닫힘, 기본 60)이면 1
-ask_diag() {
-  if ! app_installed; then log "진단 기록: 관리 앱이 없어 묻지 못함(모으지 않음)"; return 1; fi
-  _id=$(date +%s)$$
-  _wait=${NX4_DIAG_WAIT:-60}
-  _shown=${NX4_DIAG_SHOWN:-15}
-  rm -f $DIAG_ANS
-  # until: 창이 뜨기를 기다리는 마지막 시각. 그 뒤에 늦게 열린 창은 아무도 답을 읽지 않으므로 앱이 쓰지 않고 바로 닫는다
-  _until=$(( $(date +%s) + _shown ))
-  _o=$(am start -n $APP_ID/.DiagActivity --es id $_id --ei wait $_wait --el until $_until 2>&1)
-  case "$_o" in
-    *rror*) log "진단 기록: 확인 창을 열지 못함(예전 판 앱일 수 있음, 모으지 않음): $_o"; return 1 ;;
-  esac
-  _i=0; _seen=
-  while [ $_i -lt $((_wait + _shown * 2)) ]; do
-    case "$(diag_ans $_id)" in
-      yes) log "진단 기록: [모으기]를 고름"; return 0 ;;
-      no) log "진단 기록: [건너뛰기]를 고름(모으지 않음)"; return 1 ;;
-      timeout) log "진단 기록: ${_wait}초 안에 고르지 않아 건너뜀"; return 1 ;;
-      shown) _seen=1 ;;
-    esac
-    if [ -z "$_seen" ] && [ $_i -ge $_shown ]; then
-      log "진단 기록: 확인 창이 뜨지 않음(예전 판 앱일 수 있음, 모으지 않음)"
-      return 1
-    fi
-    sleep 1
-    _i=$((_i+1))
-  done
-  log "진단 기록: 답이 없어 건너뜀"
-  return 1
-}
-# md5를 셀 busybox: 내비의 것, 설치된 모드의 것, 스틱의 것(/data로 복사해서: 스틱은 실행이 막혀 있을 수 있다) 중 실행되는 첫 것
-diag_bb() {
-  for _b in $ROOT/system/bin/busybox $INST/bin/busybox; do
-    [ -f $_b ] && $_b true >/dev/null 2>&1 && { echo $_b; return 0; }
-  done
-  [ -f $PAY/bin/busybox ] || return 1
-  cp $PAY/bin/busybox $DIAGBB 2>/dev/null || return 1
-  chmod 755 $DIAGBB
-  $DIAGBB true >/dev/null 2>&1 || return 1
-  echo $DIAGBB
-}
-# 진단 기록의 동글 준비 정보(#48 1단계). 읽기만 한다. $1 폴더, $2 busybox(없으면 빈 값: md5·압축 풀기·문자열은 빠짐)
-#   kernel.txt          커널 판(osrelease, /proc/version), 모듈 적재 조건(modules_disabled, sig_enforce), cfg80211,
-#                       USB 포트 전원 매개변수(vbus*), boot_id(시동 끄고 켜기가 새 부팅인지 견줌), Wi-Fi 속성
-#   modules.txt         /proc/modules(지금 올라온 모듈)
-#   config.gz, config.txt, config-sum.txt  차 커널 설정(/proc/config.gz)과 그 md5·sha256. 드라이버 빌드에 쓰고,
-#                       Korea Projection 빌드의 설정(sha256 d35af8a0…, 출처 저장소가 404)과 견준다
-#   system-wifi-ls.txt, system-wifi-md5.txt, ko-vermagic.txt  /system/wifi(순정 bcmdhd.ko 등)와 순정 모듈의 vermagic
-#   wifi-strings.txt    순정 HAL(libhardware_legacy.so)·hostapd·wpa_supplicant·netd의 드라이버 관련 문자열(모듈 이름,
-#                       insmod 인자, nl80211 등). 동글 드라이버를 HAL이 올리는 bcmdhd 자리에 맞추는 데 쓴다
-#   usb.txt, usb-ls.txt, usb-drivers.txt  USB 장치(ID·속도·전력·종류·제품 이름, 일련번호는 넣지 않음), 버스·컨트롤러 경로,
-#                       드라이버에 붙은 인터페이스
-#   net-ls.txt          네트워크 장치 이름과 경로(MAC은 넣지 않음)
-#   dmesg-usb-wifi.txt  커널 로그 중 USB·Wi-Fi 줄(SerialNumber 줄과 MAC이 든 줄은 뺌)
-#   mount.txt           두 동글 드라이버 중 하나를 순정 bcmdhd.ko 자리에 bind mount하는 안(#80)을 차에서 가르는 값. SELinux 모드,
-#                       init·이 설치기·system_server(Wi-Fi HAL이 insmod하는 곳)·이름에 hmgapi가 든 프로세스 모두(데몬 표시)의
-#                       ppid·시작 시각(부팅 뒤 초)·mount 이름공간·SELinux 도메인, init과 이름공간이 다른 프로세스 목록,
-#                       init·설치기·system_server·HMG-API 데몬의 /·/system·/data mountinfo 줄(전파 표시 shared·master),
-#                       커널 기록의 avc: 줄. busybox 없이 /proc와 커널 기록만 읽는다(diag_mount)
-# busybox에 gunzip·sha256sum·strings·grep이 없으면 빈 값 대신 그 까닭을 적는다(bbok)
-# mount 이름공간 이름(ls -l의 링크 대상, 예: mnt:[4026531840]). readlink가 없는 툴박스에서도 되게 ls로 읽는다.
-# 링크 대상을 못 읽으면 링크가 없는 것과 거절(SELinux 포함)을 가른다(PR #84 리뷰 3):
-# - 차의 툴박스 ls(KitKat toolbox/ls.c)는 readlink가 실패하면 아무것도 찍지 않는다. 커널(3.18 fs/proc/namespaces.c)은 ns 링크의
-#   readlink에만 ptrace 권한을 보고 lstat은 막지 않으므로, 거절이면 링크는 있는데(-L, lstat) 대상을 못 읽는다
-# - 링크가 없으면 ls가 lstat 오류 문구(No such file …)를 찍는다. 그 문구를 그대로 적는다
-diag_ns() {
-  _nl=$(ls -l "$1" 2>&1)
-  case "$_nl" in
-    *' -> '*) echo "${_nl##* -> }" ;;
-    *) if [ -L "$1" ]; then echo "읽지 못함(링크는 있음, 대상을 못 읽음: 거절일 수 있음)"
-       elif [ -n "$_nl" ]; then echo "읽지 못함($_nl)"
-       else echo "없음"; fi ;;
-  esac
-}
-# /proc/<pid>/stat에서 ppid(4번째 칸)를 _sp에, 부팅 뒤 시작 시각(22번째 칸 starttime, 1/100초 USER_HZ)을 _st에 둔다. 못 읽으면 ?.
-# 2번째 칸 (comm)에는 공백·글롭 문자가 들 수 있어 마지막 ") " 뒤(3번째 칸 state부터)만 나눈다(PR #84 리뷰 4).
-# 순정 bcmdhd가 부팅 약 9.7초에 올라가므로(#80), 부팅 서비스를 띄우는 HMG-API 데몬이 그보다 늦는지 본다
-diag_stat() {
-  _sp=?; _st=?
-  _sl=; read -r _sl 2>/dev/null < "$1/stat" || return 0
-  case "$_sl" in *") "*) _sl=${_sl##*") "} ;; *) return 0 ;; esac
-  set -- $_sl
-  [ $# -ge 20 ] || return 0
-  case "$2" in ''|*[!0-9]*) ;; *) _sp=$2 ;; esac
-  shift 19
-  case "$1" in ''|*[!0-9]*) ;; *) _st="$(($1 / 100)).$(($1 / 10 % 10))s" ;; esac
-  return 0
-}
-# 프로세스 한 줄: 이름(comm), ppid, 시작 시각, mount 이름공간, SELinux 도메인(attr/current, 못 읽으면 ?). $1 꼬리표, $2 pid(self 포함).
-# HMG-API 데몬(comm hmgapid이고 ppid 1)에는 "데몬"을 붙인다
-diag_proc() {
-  _pc=; read -r _pc 2>/dev/null < $ROOT/proc/$2/comm
-  diag_stat $ROOT/proc/$2
-  _pa=; read -r _pa 2>/dev/null < $ROOT/proc/$2/attr/current
-  _pk=; [ "$_pc" = hmgapid ] && [ "$_sp" = 1 ] && _pk=" 데몬"
-  echo "proc $1: pid=$2 comm=${_pc:-?} ppid=$_sp start=$_st ns=$(diag_ns $ROOT/proc/$2/ns/mnt) se=${_pa:-?}$_pk"
-}
-# mountinfo에서 마운트 지점이 /·/system·/data인 줄
-diag_mi() {
-  [ -f "$1" ] || { echo "(mountinfo 없음)"; return 0; }
-  while read -r _m1 _m2 _m3 _m4 _m5 _mr; do
-    case "$_m5" in /|/system|/data) echo "$_m1 $_m2 $_m3 $_m4 $_m5 $_mr" ;; esac
-  done < "$1"
-}
-# #80 차 확인 값(mount.txt). 프로세스는 /proc/<pid>/comm(이름)으로 찾는다(명령줄은 NUL 처리가 셸마다 달라 보지 않음).
-# - init·이 설치기·system_server 한 줄씩, 이름에 hmgapi가 든 프로세스는 모두 한 줄씩 적는다(PR #84 리뷰 1). /proc 글롭은 사전 순이고
-#   차에는 데몬(comm hmgapid, ppid 1) 말고도 그 요청 worker·클라이언트(hmgapid), 차량 서비스(hmgapi.vehicle)가 있어 하나만
-#   고르면 데몬이 아닌 것을 고를 수 있다. 부팅 서비스(start boot)는 데몬이 띄우므로 데몬의 시작 시각이 그 시각에 가장 가깝다
-# - init과 mount 이름공간이 다른 프로세스를 모두 적는다(앱마다 이름공간을 나누는지. 순정 bcmdhd를 system_server가 아닌 곳이
-#   올렸을 수도 있어서, PR #84 리뷰 2). 앞 ${DIAG_NS_MAX:-100}줄만
-# - 커널 기록의 avc: 줄(SELinux 거절·허용 기록, 도메인마다 enforcing이 다를 수 있음). 앞 ${DIAG_AVC_MAX:-50}줄만, MAC·일련번호
-#   꼴이 든 줄은 뺀다(dmesg-usb-wifi.txt와 같은 규칙)
-diag_mount() {
-  _ss=; _dm=; _hgs=
-  for _pd in $ROOT/proc/[0-9]*; do
-    [ -f $_pd/comm ] || continue
-    read -r _cm 2>/dev/null < $_pd/comm || continue
-    case "$_cm" in
-      system_server) [ -n "$_ss" ] || _ss=${_pd##*/} ;;
-      *hmgapi*) _hgs="$_hgs ${_pd##*/}" ;;
-    esac
-  done
-  _ins=$(diag_ns $ROOT/proc/1/ns/mnt)
-  _h='[0-9a-fA-F][0-9a-fA-F]'
-  {
-    _se=$(getenforce 2>/dev/null) || _se=
-    echo "selinux_getenforce: ${_se:-없음}"
-    if [ -f $ROOT/sys/fs/selinux/enforce ]; then echo "selinux_enforce: $(cat $ROOT/sys/fs/selinux/enforce 2>/dev/null)"; else echo "selinux_enforce: 없음"; fi
-    diag_proc init 1
-    diag_proc self self
-    if [ -n "$_ss" ]; then diag_proc system_server $_ss; else echo "proc system_server: 프로세스 없음"; fi
-    if [ -z "$_hgs" ]; then echo "proc hmgapi: 프로세스 없음"; fi
-    for _p in $_hgs; do
-      diag_proc hmgapi $_p
-      [ -z "$_dm" ] && [ "$_pc" = hmgapid ] && [ "$_sp" = 1 ] && _dm=$_p
-    done
-    echo "== mount 이름공간이 init($_ins)과 다른 프로세스"
-    _n=0
-    for _pd in $ROOT/proc/[0-9]*; do
-      [ -f $_pd/comm ] || continue
-      _pn=$(diag_ns $_pd/ns/mnt)
-      [ "$_pn" = "$_ins" ] && continue
-      _n=$((_n + 1))
-      [ $_n -le ${DIAG_NS_MAX:-100} ] || continue
-      _cm=; read -r _cm 2>/dev/null < $_pd/comm
-      echo "pid=${_pd##*/} comm=${_cm:-?} ns=$_pn"
-    done
-    [ $_n -le ${DIAG_NS_MAX:-100} ] || echo "(… $((_n - ${DIAG_NS_MAX:-100}))개 더)"
-    echo "== mountinfo init(1)"; diag_mi $ROOT/proc/1/mountinfo
-    echo "== mountinfo self"; diag_mi $ROOT/proc/self/mountinfo
-    if [ -n "$_ss" ]; then echo "== mountinfo system_server($_ss)"; diag_mi $ROOT/proc/$_ss/mountinfo; fi
-    if [ -n "$_dm" ]; then echo "== mountinfo hmgapid 데몬($_dm)"; diag_mi $ROOT/proc/$_dm/mountinfo; else echo "== mountinfo hmgapid 데몬: 없음(comm hmgapid이고 ppid 1인 프로세스 없음)"; fi
-    echo "== avc(커널 기록, 앞 ${DIAG_AVC_MAX:-50}줄)"
-    kmsg 2>/dev/null | {
-      _n=0
-      while IFS= read -r _l; do
-        case "$_l" in
-          *SerialNumber*|*[Mm][Aa][Cc]=*|*$_h:$_h:$_h:$_h:$_h:$_h*|*$_h-$_h-$_h-$_h-$_h-$_h*|*$_h$_h$_h$_h$_h$_h*) ;;
-          *avc:*) _n=$((_n + 1)); [ $_n -le ${DIAG_AVC_MAX:-50} ] && echo "$_l" ;;
-        esac
-      done
-      [ $_n -le ${DIAG_AVC_MAX:-50} ] || echo "(… $((_n - ${DIAG_AVC_MAX:-50}))줄 더)"
-      [ $_n -gt 0 ] || echo "(avc 줄 없음)"
-    }
-  } > "$1" 2>&1
-}
-diag_dongle() {
-  _o=$1; _b=$2
-  mkdir -p $_o || { log "진단 기록: 동글 준비 정보 폴더를 만들지 못함"; return 0; }
-  {
-    echo "osrelease: $(cat $ROOT/proc/sys/kernel/osrelease 2>/dev/null)"
-    echo "version: $(cat $ROOT/proc/version 2>/dev/null)"
-    echo "modules_disabled: $(cat $ROOT/proc/sys/kernel/modules_disabled 2>/dev/null)"
-    echo "sig_enforce: $(cat $ROOT/sys/module/module/parameters/sig_enforce 2>/dev/null)"
-    if [ -e $ROOT/sys/module/cfg80211 ]; then echo "cfg80211: yes"; else echo "cfg80211: no"; fi
-    for _v in $ROOT/sys/module/*/parameters/vbus*; do
-      [ -f "$_v" ] && echo "${_v#$ROOT/sys/module/}: $(cat $_v 2>/dev/null)"
-    done
-    echo "boot_id: $(cat $BOOT_ID 2>/dev/null)"
-    for _p in wifi.interface wlan.driver.status ro.board.platform; do echo "$_p: $(getprop $_p 2>/dev/null)"; done
-  } > $_o/kernel.txt 2>&1
-  cat $ROOT/proc/modules > $_o/modules.txt 2>&1
-  # 커널 설정: /proc 파일은 cp가 크기 0으로 볼 수 있어 cat으로 옮긴다
-  if [ -f $ROOT/proc/config.gz ]; then
-    cat $ROOT/proc/config.gz > $_o/config.gz 2>/dev/null
-    if [ -n "$_b" ]; then
-      _gz=1
-      $_b gunzip -c $_o/config.gz > $_o/config.txt 2>/dev/null || { rm -f $_o/config.txt; _gz=; }
-      {
-        echo "busybox: $_b"
-        echo "config.gz md5: $(dsum $_b md5sum $_o/config.gz)"
-        if [ -z "$_gz" ]; then
-          echo "config.txt: busybox로 풀지 못함(gunzip이 없거나 실패, config.gz는 PC에서 풂)"
-        else
-          echo "config.txt md5: $(dsum $_b md5sum $_o/config.txt)"
-          if bbok $_b sha256sum; then
-            echo "config.txt sha256: $(dsum $_b sha256sum $_o/config.txt)"
-          else
-            echo "config.txt sha256: busybox에 sha256sum이 없음(PC에서 셈)"
-          fi
-        fi
-      } > $_o/config-sum.txt 2>&1
-    else
-      echo "md5를 셀 busybox가 없음: config.gz만 복사" > $_o/config-sum.txt
-    fi
-  else
-    echo "/proc/config.gz 없음(커널이 설정을 내보내지 않음)" > $_o/config-sum.txt
-    log "진단 기록: /proc/config.gz가 없음(동글 드라이버 빌드에 쓸 커널 설정을 못 모음)"
-  fi
-  ls -l $ROOT/system/wifi > $_o/system-wifi-ls.txt 2>&1
-  if [ -n "$_b" ]; then
-    for _f in $ROOT/system/wifi/*; do
-      [ -f "$_f" ] && echo "$(dsum $_b md5sum $_f)  ${_f#$ROOT}"
-    done > $_o/system-wifi-md5.txt 2>&1
-  fi
-  # vermagic·문자열은 busybox의 strings와 grep(-m, -E)이 있어야 한다. 없으면 빈 결과와 "문자열이 없음"이 구분되지 않으므로
-  # 그렇다고 적는다
-  if [ -z "$_b" ]; then
-    echo "busybox가 없어 vermagic을 못 읽음" > $_o/ko-vermagic.txt
-    echo "busybox가 없어 문자열을 못 읽음" > $_o/wifi-strings.txt
-  elif ! bbok $_b strings /dev/null || ! echo a | $_b grep -m 1 -E 'a|b' >/dev/null 2>&1; then
-    echo "busybox($_b)에 strings나 grep -m·-E가 없어 vermagic을 못 읽음" > $_o/ko-vermagic.txt
-    echo "busybox($_b)에 strings나 grep -m·-E가 없어 문자열을 못 읽음" > $_o/wifi-strings.txt
-    log "진단 기록: busybox($_b)에 strings·grep이 없어 동글 준비 정보의 vermagic·문자열은 빠짐"
-  else
-    for _f in $ROOT/system/wifi/*.ko $ROOT/system/lib/modules/*.ko; do
-      [ -f "$_f" ] && echo "${_f#$ROOT}: $($_b strings $_f 2>/dev/null | $_b grep -m 1 '^vermagic=')"
-    done > $_o/ko-vermagic.txt 2>&1
-    for _f in $ROOT/system/lib/libhardware_legacy.so $ROOT/system/bin/hostapd $ROOT/system/bin/wpa_supplicant $ROOT/system/bin/netd; do
-      [ -f "$_f" ] || continue
-      echo "== ${_f#$ROOT}"
-      # module_info·module_version·/proc/modules: HAL이 올린 모듈을 무엇으로 확인하는지(바꾼 .ko를 거절하는지, #80)
-      $_b strings $_f 2>/dev/null | $_b grep -E 'bcmdhd|\.ko|iface_name|firmware_path|nvram_path|/system/wifi|nl80211|wlan0|add_ie|wifi\.interface|wlan\.driver|DRIVER_|insmod|rmmod|init_module|module_info|module_version|/proc/modules'
-    done > $_o/wifi-strings.txt 2>&1
-  fi
-  [ -n "$_b" ] || echo "busybox가 없어 md5·vermagic·문자열은 빠짐(이름·크기는 system-wifi-ls.txt)" > $_o/system-wifi-md5.txt
-  ls -l $ROOT/sys/bus/usb/devices > $_o/usb-ls.txt 2>&1
-  for _u in $ROOT/sys/bus/usb/devices/*; do
-    [ -f $_u/idVendor ] || continue
-    echo "${_u##*/} $(cat $_u/idVendor 2>/dev/null):$(cat $_u/idProduct 2>/dev/null) speed=$(cat $_u/speed 2>/dev/null) maxpower=$(cat $_u/bMaxPower 2>/dev/null) class=$(cat $_u/bDeviceClass 2>/dev/null) manufacturer=$(cat $_u/manufacturer 2>/dev/null) product=$(cat $_u/product 2>/dev/null)"
-  done > $_o/usb.txt 2>&1
-  for _r in $ROOT/sys/bus/usb/drivers/*; do
-    [ -d "$_r" ] || continue
-    echo "== ${_r##*/}"
-    ls $_r
-  done > $_o/usb-drivers.txt 2>&1
-  ls -l $ROOT/sys/class/net > $_o/net-ls.txt 2>&1
-  diag_mount $_o/mount.txt
-  # 일련번호와 MAC이 든 줄은 뺀다(bcmdhd "Broadcom Dongle Host Driver mac=…", Realtek "rtw_macaddr_cfg MAC Address = …",
-  # "hwaddr …", 그 밖에 xx:xx:xx:xx:xx:xx·xx-xx-…·구분자 없는 12자리 꼴, PR #66 리뷰 1·3). 12자리 꼴은 같은 길이의 다른
-  # 16진수·숫자 줄도 빼지만, 기록을 공개 이슈에 올리므로 덜 남기는 쪽을 고른다. mksh case 패턴이라 busybox가 필요 없다
-  _h='[0-9a-fA-F][0-9a-fA-F]'
-  kmsg 2>/dev/null | while IFS= read -r _l; do
-    case "$_l" in
-      *SerialNumber*|*[Mm][Aa][Cc]=*|*[Mm][Aa][Cc]\ [Aa]ddr*|*[Mm][Aa][Cc][Aa]ddr*|*[Hh][Ww][Aa]ddr*|*$_h:$_h:$_h:$_h:$_h:$_h*|*$_h-$_h-$_h-$_h-$_h-$_h*|*$_h$_h$_h$_h$_h$_h*) ;;
-      *usb*|*USB*|*ehci*|*ohci*|*dwc*|*otg*|*dhd*|*DHD*|*wlan*|*cfg80211*|*80211*|*rtw*|*RTW*|*rtl*|*8822*|*88x2*|*8851*|*firmware*) echo "$_l" ;;
-    esac
-  done > $_o/dmesg-usb-wifi.txt
-  log "진단 기록: 동글 준비 정보를 모음(dongle/)"
-}
-# busybox $2(md5sum·sha256sum)로 센 값만(파일 이름 없이). 못 세면 빈 값
-dsum() { _s=$($1 $2 < $3 2>/dev/null); echo "${_s%% *}"; }
-# busybox $1에 애플릿 $2가 있어 도는가(입력은 /dev/null, 나머지 인자는 그대로)
-bbok() { _bb1=$1; shift; $_bb1 "$@" < /dev/null > /dev/null 2>&1; }
-diag() {
-  _d=$K/diag/$(date '+%Y%m%d-%H%M%S')
-  [ -e $_d ] && _d=$_d-$$
-  if ! mkdir -p $_d/logs; then log "진단 기록: 스틱에 폴더를 만들지 못함"; return 0; fi
-  toast "NX4 KOR: 진단 기록을 USB에 모으는 중입니다(1~2분). USB를 빼지 마세요..."
-  _bb=$(diag_bb)
-  {
-    echo "time: $(date '+%Y-%m-%d %H:%M:%S')"
-    echo "usb_mod: $(modver $PAY/mod.json)"
-    echo "installed_mod: $(modver $INST/mod.json)"
-    echo "usb_wireless: $(modver $WJ)"
-    echo "installed_wireless: $(modver $HMGDATA/mods/$WMOD/mod.json)"
-    echo "hmgapi: $(hmgver)"
-    for _p in ro.build.product ro.build.display.id ro.build.version.release ro.board.platform ro.hardware; do
-      echo "$_p: $(getprop $_p 2>/dev/null)"
-    done
-    if [ -e $ROOT/system/bin/busybox ]; then echo "system_busybox: yes"; else echo "system_busybox: no"; fi
-    echo "md5_busybox: ${_bb:-none}"
-    for _s in wifi_on wifi_ap_on; do echo "$_s: $(settings get global $_s 2>/dev/null)"; done
-  } > $_d/info.txt 2>&1
-  ls -lR $ROOT/system/lib > $_d/system-lib-ls.txt 2>&1
-  # 순정 기능(Wi-Fi 칩 전원은 핫스팟 기능 com.hkmc.software.wifihotspot에 달림): 지금 켜진 기능, 권한 파일 목록, 기능을 지우는 featurexml.cfg
-  pm list features > $_d/features.txt 2>&1
-  ls -l $ROOT/system/etc/permissions > $_d/permissions-ls.txt 2>&1
-  for _f in $ROOT/system/onebin/*/featurexml.cfg; do
-    [ -f "$_f" ] || continue
-    _o=${_f%/featurexml.cfg}; _o=${_o##*/}
-    cp "$_f" $_d/featurexml-$_o.cfg
-  done
-  if [ -n "$_bb" ]; then
-    { $_bb find $ROOT/system/lib -type f; $_bb find $ROOT/system/lib -type l; } 2>/dev/null | $_bb sort | $_bb xargs $_bb md5sum > $_d/system-lib-md5.txt 2>&1
-  else
-    echo "md5를 셀 busybox가 없음(내비·설치된 모드·스틱 모두): 이름·크기는 system-lib-ls.txt" > $_d/system-lib-md5.txt
-    log "진단 기록: md5를 셀 busybox가 없어 /system/lib는 이름·크기만 모음"
-  fi
-  diag_dongle $_d/dongle "$_bb"
-  rm -f $DIAGBB
-  if [ -x $HMGAPID ] && [ -d $HMGDATA ] && $HMGAPID ping >/dev/null 2>&1; then
-    $HMGAPID engine status > $_d/hmgapi-status.txt 2>&1
-    $HMGAPID engine report > $_d/car-report.txt 2>&1 || log "진단 기록: hmgapid engine report가 실패함(car-report.txt)"
-    # 보고서 파일(HMG-API 폴더의 public/reports)을 같은 폴더로 복사한다
-    while IFS= read -r _l; do
-      case "$_l" in
-        "saved: "*.json)
-          _r=$ROOT${_l#saved: }
-          cp "$_r" $_d/ 2>/dev/null
-          cp "${_r%.json}.md" $_d/ 2>/dev/null ;;
-      esac
-    done < $_d/car-report.txt
-  else
-    log "진단 기록: HMG-API가 응답하지 않아 HMG-API 상태·Car Report는 빠짐"
-  fi
-  [ -f $NX4_ROOT/logs/ap.log ] && cp $NX4_ROOT/logs/ap.log $_d/logs/ap.log
-  [ -d $HMGDATA/logs/$MOD ] && cp -r $HMGDATA/logs/$MOD $_d/logs/service
-  [ -f $HMGDATA/install.log ] && cp $HMGDATA/install.log $_d/logs/hmgapi-install.log
-  [ -f $HMGDATA/logs/hmgapi/wifi.log ] && cp $HMGDATA/logs/hmgapi/wifi.log $_d/logs/hmgapi-wifi.log
-  for _f in $ROOT/data/local/tmp/nx4-kor-*.txt $ROOT/data/local/tmp/nx4-kor/*.txt; do
-    [ -f "$_f" ] && cp "$_f" $_d/logs/
-  done
-  log "진단 기록을 모음: NX4/diag/${_d##*/}"
-}
-
 for d in ${NX4_USB_DIRS:-/storage/usb0 /storage/usb1 /storage/usb2 /mnt/media_rw/usb0 /mnt/media_rw/usb1 /mnt/media_rw/usb2}; do
   if [ -d "$d/NX4" ]; then U=$d; break; fi
 done
@@ -940,18 +595,9 @@ PAY=$K/install/payload
 WINST=$HMGDATA/mods/$WMOD
 WZ=$K/wireless/$WMOD.zip
 WJ=$K/wireless/mod.json
-# HMG-API 기다리기(hmg_ready)와 진단 기록 묻기(ask_diag)의 차례(PR #61 리뷰 1):
-# - 기다리기는 HMG-API가 필요 없는 시작 전 확인(설치 갈래의 스틱 묶음·옛 2.0.x 꼴 payload·Korea Projection 패키지) 뒤에 한다.
-#   잘못된 스틱이나 Korea Projection 패키지가 있는 차가 부팅 직후 몇 분을 기다린 뒤에야, 또는 HMG-API가 끝내 답하지 않으면 진짜 원인
-#   대신 "응답하지 않습니다"로 멈추지 않게 한다. 지우기 갈래에는 그런 확인이 없어 갈래에 들어가자마자 기다린다.
-# - 진단 기록은 HMG-API 상태·Car Report를 모으므로 기다린 뒤에 묻는다(diag_once). 다만 그 앞의 시작 전 확인에서 멈출 때도
-#   예전처럼 멈추기 전에 묻는다(stop_pre, 차의 설정을 바꾸지 않으므로 그런 차에서도 [모으기]를 고르면 모인다. 그때는 기다리지
-#   않으므로 HMG-API가 바로 답할 때만 HMG-API 상태가 들어간다).
-# 결과(HMG_UP)는 지우기·설치 갈래가 본다. HMG-API가 없는 차는 기다리지 않는다
+# 시작 전 검사를 통과한 뒤에만 HMG-API를 기다린다.
 HMG_UP=0
-DIAG_ASKED=0
-diag_once() { [ $DIAG_ASKED = 1 ] && return 0; DIAG_ASKED=1; ask_diag && diag; return 0; }
-stop_pre() { diag_once; toast "$1"; finish 1; }
+stop_pre() { toast "$1"; finish 1; }
 
 # --- 지우기 --- nx4-kor만 지운다(UNINSTALL-ALL이면 공식 무선 모드도). HMG-API와 이 차의 map은 남긴다.
 # HMG-API가 없어도 한다(HMG-API를 먼저 지운 경우: 이 모드가 직접 바꾼 Wi-Fi 잠금·순정 AP 저장값·권한 파일이 남아 있다)
@@ -959,7 +605,6 @@ if [ -f $K/UNINSTALL ] || [ -f $K/UNINSTALL-ALL ]; then
   ALL=
   [ -f $K/UNINSTALL-ALL ] && ALL=1
   hmg_ready
-  diag_once
   if [ -x $HMGAPID ] && [ $HMG_UP != 1 ]; then
     toast "NX4 KOR: 기다려도 HMG-API가 응답하지 않습니다. 재부팅하고 다시 해 주세요. 아무것도 바꾸지 않았습니다."
     finish 1
@@ -1078,7 +723,6 @@ fi
 # HMG-API에 든 한국 차 빌드 무선 모드(같은 id wireless-carplay-aa, 이름 "Korea Projection…")는 이것과 따로, 아래에서 공식판으로 바꾼다.
 # 차례:
 # - HMG-API 기다리기(hmg_ready)보다 앞이다. 부팅 직후에 눌러도 기다리지 않고 바로 이 문구로 멈춘다(PR #61 리뷰 1).
-#   진단 기록은 멈추기 전에 묻는다(stop_pre). 차의 설정을 바꾸지 않으므로 여기서 멈출 차에서도 [모으기]를 고르면 모인다.
 # - 스틱 확인(위) 뒤, HMG-API 확인(아래) 앞이다. HMG-API가 없거나 낮으면 아래가 스틱의 HMG-API 설치기로 넘겨 HMG-API를 설치·업데이트하고
 #   재부팅하므로, 그보다 먼저 멈춰야 아무것도 바꾸지 않는다.
 # - 그래서 같은 판에서 관리 앱을 먼저 여는 것(아래, HMG-API가 응답해야 함)보다도 앞이고, 이때는 관리 앱을 열지 않는다
@@ -1095,9 +739,8 @@ if [ -d $KORPROJ ]; then
   stop_pre "NX4 KOR: $KORPROJ_MSG"
 fi
 
-# HMG-API가 있으면 답할 때까지 기다린 뒤(부팅 직후에 눌러도 됨, hmg_ready) 진단 기록을 묻는다(위 "차례")
+# HMG-API가 있으면 답할 때까지 기다린다(hmg_ready)
 hmg_ready
-diag_once
 
 # HMG-API가 먼저 있어야 한다(서비스·앱·훅·map·적용을 HMG-API가 맡는다)
 if [ ! -x $HMGAPID ] || [ ! -d $HMGDATA ]; then
@@ -1120,18 +763,18 @@ fi
 NEED=$(need_hmg "$(modneed $PAY/mod.json)" "$(modneed $WJ)")
 HAVE=$(hmgver)
 if [ -n "$HAVE" ]; then
-  hmg_meets "$HAVE" "$NEED"
+  hmg_ok "$HAVE" "$NEED"
   rc=$?
   if [ $rc = 1 ]; then
     SV=
     [ -f $U/HMGAPI/install/payload/VERSION ] && read -r SV < $U/HMGAPI/install/payload/VERSION
-    if [ -f $K/hmgapi/troubleShooter ] && [ -n "$SV" ] && hmg_meets "$SV" "$NEED"; then
-      toast "NX4 KOR: HMG-API를 $HAVE에서 $SV(으)로 먼저 올립니다. 재부팅된 뒤 Update OTA를 한 번 더 눌러 주세요."
+    if [ -f $K/hmgapi/troubleShooter ] && [ -n "$SV" ] && hmg_ok "$SV" "$NEED"; then
+      toast "NX4 KOR: HMG-API를 ${HAVE}에서 $SV(으)로 먼저 올립니다. 재부팅된 뒤 Update OTA를 한 번 더 눌러 주세요."
       cp $LOG $K/install.log 2>/dev/null
       [ -n "$ROOT" ] && { echo "HMG-API 설치기로 넘김(업데이트)"; exit 0; }
       exec sh $K/hmgapi/troubleShooter
     fi
-    toast "NX4 KOR: HMG-API $HAVE에는 설치할 수 없습니다. HMG-API $NEED 이상으로 먼저 올려 주세요. 아무것도 바꾸지 않았습니다."
+    toast "NX4 KOR: HMG-API ${HAVE}에는 설치할 수 없습니다. HMG-API $NEED 이상으로 먼저 올려 주세요. 아무것도 바꾸지 않았습니다."
     finish 1
   fi
   [ $rc = 2 ] && log "HMG-API 판($HAVE)과 최소 판($NEED)을 비교하지 못함: 그대로 진행"
@@ -1231,14 +874,14 @@ if [ -n "$WOLDV" ]; then
   vlt "$WOLDV" "$WNEWV"
   case $? in
     1) if [ -f $K/REINSTALL ] && [ "$WOLDV" = "$WNEWV" ]; then log "공식 무선 모드 $WOLDV: REINSTALL로 다시 설치"
-       else log "공식 무선 모드 $WOLDV가 이미 있음(스틱 $WNEWV): 그대로 둠"; WDO=; fi ;;
+       else log "공식 무선 모드 ${WOLDV}가 이미 있음(스틱 $WNEWV): 그대로 둠"; WDO=; fi ;;
     2) log "공식 무선 모드 판($WOLDV)을 스틱의 판($WNEWV)과 비교하지 못함: 그대로 둠"; WDO= ;;
   esac
 fi
 if [ -n "$WDO" ]; then
   prog 25 run "공식 무선 모드를 설치하는 중입니다"
-  if [ -n "$WOLDV" ]; then toast "NX4 KOR: 공식 무선 모드를 $WOLDV에서 $WNEWV(으)로 바꾸는 중..."
-  else toast "NX4 KOR: 공식 무선 모드 $WNEWV를 설치하는 중..."; fi
+  if [ -n "$WOLDV" ]; then toast "NX4 KOR: 공식 무선 모드를 ${WOLDV}에서 $WNEWV(으)로 바꾸는 중..."
+  else toast "NX4 KOR: 공식 무선 모드 ${WNEWV}를 설치하는 중..."; fi
   # NX4는 공식 모드의 차 목록에 없다: --any-car(HMG-API 앱의 "Install anyway"). zip은 install 바로 뒤에 와야 한다
   $HMGAPID engine install $STAGE/$WMOD.zip --any-car >> $LOG 2>&1 || fail_out "$WFAIL_MSG"
   log "공식 무선 모드 설치됨: $WNEWV"
@@ -1258,7 +901,7 @@ else
   prog 40 run "NX4 KOR를 설치하는 중입니다"
   RUNSVC=
   if [ -n "$OLDV" ]; then
-    toast "NX4 KOR: $OLDV에서 $NEWV(으)로 바꾸는 중..."
+    toast "NX4 KOR: ${OLDV}에서 $NEWV(으)로 바꾸는 중..."
     # 예전 판의 정리: 서비스를 멈추고 작업 파일만 지운다. 돌던 서비스는 설치 뒤(또는 실패하면 예전 판으로) 다시 띄운다
     RUNSVC=$($HMGAPID services $MOD 2>/dev/null | while read -r _m _n _s _r; do [ "$_m" = $MOD ] && [ "$_s" = running ] && echo $_n; done)
     NX4_APP=$INST sh $INST/bin/uninstall.sh --update >> $LOG 2>&1 || log "예전 판 정리가 실패했지만 계속함"

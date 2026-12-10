@@ -7,7 +7,23 @@
       "default": true,
       "apply": "restart",
       "title": "Korean CarPlay turn-by-turn on the cluster and HUD",
-      "description": "Korea Projection's fit, beside the official Wireless CarPlay + Android Auto mod (keep its Turn-by-turn on): an arrow for every maneuver, the near-turn view and distance bar as the car's own navigation draws them, lanes, rerouting text, and a resend every second. While it has guidance, the official mod's cluster calls in DiPO get its values. Off: the official mod's turn-by-turn as it is."
+      "description": "Korea Projection's fit, beside the official Wireless CarPlay + Android Auto mod (keep its Turn-by-turn on): an arrow for every maneuver, the near-turn view and distance bar as the car's own navigation draws them, lanes, rerouting text, and a resend every second. While it has guidance, the official mod's cluster calls in DiPO get its values, and in the car navigation only the bar slot of its trap frame (where the cluster draws the near-turn gauge) gets the phone's bar; cameras and speed limits stay as they are. Off: the official mod's turn-by-turn as it is."
+    },
+    {
+      "key": "kor_tbt_far_big",
+      "type": "toggle",
+      "default": true,
+      "apply": "restart",
+      "title": "Far turns as the road picture too",
+      "description": "With Korean turn-by-turn on: a turn farther than the near-turn distance (600 m, expressway exits 1050 m) shows the same road picture with the distance bar full, not the turn icon in a box (a long straight stretch too, as the straight-ahead picture, with the next road's name); the bar shrinks from there as before. At a turn change, the icon box no longer flashes between two pictures. Destinations, waypoints, the start and ferries keep their icon. Off: far turns as the icon box (Korea Projection's way)."
+    },
+    {
+      "key": "kor_tbt_lanes",
+      "type": "toggle",
+      "default": true,
+      "apply": "restart",
+      "title": "CarPlay lanes on the cluster",
+      "description": "With Korean turn-by-turn on: the stock iAP2 server drops the phone's lane guidance, so this mod changes six places of its library (libiap2session.so) in memory, never the file, when the iAP2 server starts, and sends the lanes (TMAP, Naver, Kakao) on to the cluster. Some clusters draw no lanes, not even from the stock nav (the tested car's didn't). Only for this car's stock library; anything else changes nothing and leaves one line in the log. Off: lanes stay off, as stock. A change takes a reboot."
     },
     {
       "key": "kor_tbt_log",
@@ -16,6 +32,14 @@
       "apply": "restart",
       "title": "Log the CarPlay turn-by-turn diagnosis",
       "description": "Adds Korea Projection's diagnosis lines: the near-turn decision (lanes, distance, D), what was sent to the cluster, lanes, and the navigation app's first name. Numbers otherwise, when they change, a few hundred lines at most per start. With it, the HUD list sent too (up to 300 lines; the official mod logs its own), and each official mod's call held for ours, whether it carried ours or passed as it was (up to 100 lines per guidance, 20 for one call). Off, these are still logged: the maneuver values received (type, side, junction, angle, up to 300 lines), a change of navigation app (both app names) and turn-by-turn cleared. No road or place names either way. Off by default: turn it on to collect a log of a turn-by-turn problem."
+    },
+    {
+      "key": "cp_key_frame",
+      "type": "toggle",
+      "default": true,
+      "apply": "restart",
+      "title": "Bring a frozen CarPlay picture back (ask for a key frame)",
+      "description": "When DiPO reports a CarPlay decoder failure or a screen timeout (the stock app only logs both, and the picture can stay frozen or black while the sound goes on, until CarPlay is left and opened again), ask the iPhone for a new whole picture (a key frame). At most once every 2 seconds, never on a timer. Each report is logged (up to 100 lines each time DiPO starts), so the log shows whether they come on this car. Works with Korean turn-by-turn off too. Turn it off if the official Wireless CarPlay + Android Auto mod asks for key frames itself (its picture recovery), so the two don't both ask."
     }
   ]
 }

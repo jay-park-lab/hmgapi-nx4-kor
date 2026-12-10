@@ -20,17 +20,18 @@ concurrency:
 env:
   # CI에는 .env.local이 없다. 스크립트는 step의 환경 변수만 읽는다
   NX4_ENV_FILE: ''
-  # HMG-API v1.1.0-rc.10 (태그는 옮길 수 있으므로 커밋으로 고정한다. 바꾸면 docs/release.md도).
-  # 2.1.1의 USB 설치기와 nx4-kor가 rc.10 이상을 요구한다(usb/troubleShooter HMG_MIN, mod/mod.json). 공식 무선 모드 2.2.0-rc.9는
-  # rc.8 이상. rc.8 이하는 NEMESIS 1.17에서 지우면 Android가 뜨지 않을 수 있고, rc.9는 FORCE로 설치한 NEMESIS 1.17 차를
-  # 올리면 Android가 뜨지 않는다(https://github.com/Open-HMG/HMG-API/issues/397). rc.9 릴리스는 rc.10이 나오며 지워졌다
-  HMGAPI_COMMIT: daa083717f07565ba16dc8a4d26291b7d68d3bf4
+  # HMG-API v1.1.0 정식판(2026-11-28, 태그는 옮길 수 있으므로 커밋으로 고정한다. 바꾸면 docs/release.md도).
+  # 정식판이 나온 뒤에는 정식 릴리스만 쓴다(docs/release.md "어느 HMG-API 판을 쓰나"). 1.1.0은 rc.10과 같은 코드이고, 같은 판의 공식 무선 모드
+  # 2.2.0이 HMG-API 1.1.0 이상을 요구하므로 설치기와 nx4-kor의 최소 판도 1.1.0이다(usb/troubleShooter HMG_MIN, mod/svc/lib.sh HMG_MIN,
+  # mod/mod.json). 2.1.1~2.1.2의 rc.10은 NEMESIS 1.17 차에서 rc.8 이하를 지우거나 rc.9로 올리면 Android가 뜨지 않는 문제
+  # (https://github.com/Open-HMG/HMG-API/issues/397)를 고친 판이었다
+  HMGAPI_COMMIT: 03e6f251f9abb61b140ee46b4a29876ebd1de541
   # 같은 판의 HMG-API USB 묶음. USB 묶음에 함께 넣어, HMG-API가 없는 차는 그것부터 설치한다(scripts/build.sh).
   # 릴리스 파일은 바뀔 수 있으므로 SHA-256으로 고정한다. 판은 위 커밋의 판과 같아야 한다(build job이 확인).
   # HMG-API는 예전 시험판 릴리스를 지운다(rc.4가 지워져 v2.0.0-beta.2가 여기서 멈춤). 받지 못하면 그때 있는 판으로
   # 이 셋을 함께 옮긴다(docs/release.md "HMG-API를 USB 묶음에 함께", https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/14)
-  HMGAPI_USB_URL: https://github.com/Open-HMG/HMG-API/releases/download/v1.1.0-rc.10/hmgapi-1.1.0-rc.10-usb.zip
-  HMGAPI_USB_SHA256: 164e005bf774c1b1a4cfa1d702c96259646bb71cd22fd98244fbbad8a7bf0af9
+  HMGAPI_USB_URL: https://github.com/Open-HMG/HMG-API/releases/download/v1.1.0/hmgapi-1.1.0-usb.zip
+  HMGAPI_USB_SHA256: 0c0f62de157acf34a89f6bf85110e344833dcf7c80915d3a418dc352d1e8d5c7
 
 jobs:
   check:
@@ -79,10 +80,10 @@ jobs:
           # Git Flow(docs/git-flow.md 규칙 6): 정식 태그는 main의 커밋, 베타 태그는 release/ 브랜치(또는 이미 합친 main)의 커밋
           C=$(git rev-parse HEAD)
           if [ "$PRE" = false ]; then
-            git merge-base --is-ancestor "$C" origin/main || fail "정식 태그 $TAG의 커밋이 main에 없습니다"
+            git merge-base --is-ancestor "$C" origin/main || fail "정식 태그 ${TAG}의 커밋이 main에 없습니다"
           else
             [ -n "$(git branch -r --contains "$C" --list 'origin/release/*' 'origin/main')" ] \
-              || fail "베타 태그 $TAG의 커밋이 release/ 브랜치에도 main에도 없습니다"
+              || fail "베타 태그 ${TAG}의 커밋이 release/ 브랜치에도 main에도 없습니다"
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "prerelease=$PRE" >> "$GITHUB_OUTPUT"
@@ -97,9 +98,26 @@ jobs:
         run: |
           set -eu
           if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::릴리스 $TAG가 이미 있습니다. 고쳐야 하면 다음 번호의 태그를 답니다(docs/release.md)"
+            echo "::error::릴리스 ${TAG}가 이미 있습니다. 고쳐야 하면 다음 번호의 태그를 답니다(docs/release.md)"
             exit 1
           fi
+
+      # 동글 드라이버 대응 소스(SOURCE.txt)가 먼저 가리키는 커널 뼈대 사본이 그 릴리스에 같은 sha256(GitHub digest)으로 있는지(#102,
+      # PR #139 리뷰 1). 빌드는 kernel.org에서 받으므로 사본이 빠지거나 지워져도 다른 곳에서는 드러나지 않는다.
+      # drivers 워크플로에도 같은 run으로 둔다(tests/mod-test.sh가 둘이 같은지 보고 가짜 gh로 돌림)
+      - name: 커널 뼈대 사본 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          . drivers/inputs.sh
+          # 저장소와 태그는 사본 주소에서 꺼낸다. 워크플로를 돌린 저장소(fork의 push 실행 등)가 아니라 사본이 있는 곳을 본다(PR #139 리뷰 5)
+          R=${KERNEL_COPY_URL%/*}
+          P=${KERNEL_COPY_URL#https://github.com/}
+          D=$(gh api "repos/${P%%/releases/*}/releases/tags/${R##*/}" --jq ".assets[] | select(.browser_download_url == \"$KERNEL_COPY_URL\") | .digest") || D=
+          [ "$D" = "sha256:$KERNEL_SHA256" ] \
+            || { echo "::error::대응 소스가 가리키는 커널 뼈대 사본($KERNEL_COPY_URL)이 릴리스에 없거나 sha256이 다릅니다(digest: ${D:-없음}). drivers/README.md \"커널 소스 자산\"대로 올려 주세요"; exit 1; }
+          echo "커널 뼈대 사본: $KERNEL_COPY_URL ($D)"
 
       - name: JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -107,7 +125,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: HMG-API 소스 (v1.1.0-rc.10)
+      - name: HMG-API 소스 (v1.1.0)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Open-HMG/HMG-API
@@ -155,7 +173,8 @@ jobs:
     needs: check
     runs-on: ubuntu-24.04
     environment: production
-    timeout-minutes: 30
+    # 동글 드라이버 빌드(drivers 워크플로에서 3~9분)를 더해 늘림
+    timeout-minutes: 45
     permissions:
       contents: read
     defaults:
@@ -202,11 +221,11 @@ jobs:
             exit 1
           fi
           for f in build-tools/37.0.0/d8 build-tools/37.0.0/apksigner platforms/android-19/android.jar; do
-            [ -f "$SDK/$f" ] || { echo "::error::SDK에 $f가 없습니다"; exit 1; }
+            [ -f "$SDK/$f" ] || { echo "::error::SDK에 ${f}가 없습니다"; exit 1; }
           done
           ls "$SDK/build-tools" "$SDK/platforms"
 
-      - name: HMG-API 소스 (v1.1.0-rc.10)
+      - name: HMG-API 소스 (v1.1.0)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Open-HMG/HMG-API
@@ -270,6 +289,32 @@ jobs:
           set -eu
           sh scripts/fetch-busybox.sh "$RUNNER_TEMP/busybox"
           echo "NX4_BUSYBOX=$RUNNER_TEMP/busybox/busybox" >> "$GITHUB_ENV"
+
+      # USB Wi-Fi 동글 드라이버(#48·#80): drivers 워크플로와 같은 방법(scripts/build-driver.sh, Docker, 리눅스 x86)으로 이 커밋에서
+      # 빌드해 모드에 싣는다(scripts/build.sh NX4_DRIVERS). 배포 키를 꺼내기 전에 한다(PR #99 리뷰 3).
+      # 빌드 날짜는 drivers/를 마지막으로 바꾼 커밋의 시각이라 같은 커밋이면 drivers 워크플로·PC와 같은 md5가 나온다. 키·비밀값을 쓰지 않는다
+      - name: 동글 드라이버(bcmdhd.ko)
+        run: |
+          set -eu
+          sh scripts/build-driver.sh
+          echo "NX4_DRIVERS=$PWD/out/drivers/tcc803x" >> "$GITHUB_ENV"
+
+      # 그 .ko의 대응 소스(GPL-2.0): 원본 드라이버 고정 커밋, 우리 drivers/, 커널 소스 위치. 릴리스 자산으로 함께 낸다
+      - name: 동글 드라이버 대응 소스
+        run: |
+          set -eu
+          sh scripts/driver-source.sh "out/hmgapi-nx4-kor-$V-driver-source.tar.gz"
+          # 목록을 파일로 받은 뒤 찾는다(파이프로 grep -q에 물리면 grep이 먼저 끝나 tar가 SIGPIPE로 죽고 pipefail에 걸림, PR #101 리뷰 1)
+          tar -tzf "out/hmgapi-nx4-kor-$V-driver-source.tar.gz" > "$RUNNER_TEMP/driver-source.list"
+          grep -qx 'hmgapi-nx4-kor-driver-source/SOURCE.txt' "$RUNNER_TEMP/driver-source.list" \
+            || { echo "::error::대응 소스 묶음에 SOURCE.txt가 없습니다"; exit 1; }
+          # SOURCE.txt의 빌드 날짜·시각이 방금 빌드한 .ko(bcmdhd.ko.txt의 build date)와 같은지(두 스크립트가 날짜를 정하는 길이 어긋나면 잡음, PR #101 리뷰 8)
+          tar -xzOf "out/hmgapi-nx4-kor-$V-driver-source.tar.gz" hmgapi-nx4-kor-driver-source/SOURCE.txt > "$RUNNER_TEMP/driver-source.txt"
+          for f in "$NX4_DRIVERS"/*/bcmdhd.ko.txt; do
+            BD=$(sed -n 's/^build date //p' "$f")
+            grep -qF "BUILD_DATE=\"${BD% *}\" BUILD_TIME=\"${BD##* }\"" "$RUNNER_TEMP/driver-source.txt" \
+              || { echo "::error::대응 소스 SOURCE.txt의 빌드 날짜가 ${f}의 build date($BD)와 다릅니다"; exit 1; }
+          done
 
       # secret은 화면에 내지 않는다(set -x 금지). 파일은 umask 077, 러너 임시 폴더, 마지막 step에서 지운다
       - name: 배포 키를 파일로
@@ -370,6 +415,16 @@ jobs:
           # busybox와 그 라이선스 안내가 모드와 USB 맨 위에 들어갔는지(build.sh는 NX4_BUSYBOX를 받으면 늘 넣는다)
           [ -f "$D/NX4/install/payload/bin/busybox" ] && [ -f "$D/NX4/install/payload/bin/busybox-LICENSE.txt" ] && [ -f "$D/BUSYBOX-LICENSE.txt" ] \
             || { echo "::error::USB 묶음에 busybox나 그 라이선스 안내가 없습니다"; exit 1; }
+          # USB Wi-Fi 동글 드라이버(#48): 위에서 빌드한 두 .ko 그대로, 받는 USB ID 목록, GPL-2.0 전문과 대응 소스 안내
+          DRVSUM=
+          for d in rtl88x2bu rtl8831bu; do
+            cmp -s "$D/NX4/install/payload/drivers/$d/bcmdhd.ko" "$NX4_DRIVERS/$d/bcmdhd.ko" \
+              || { echo "::error::USB 묶음의 nx4-kor에 동글 드라이버 ${d}가 없거나 빌드한 것과 다릅니다"; exit 1; }
+            grep -q " $d\$" "$D/NX4/install/payload/drivers/usb-ids.txt" || { echo "::error::drivers/usb-ids.txt에 ${d}가 없습니다"; exit 1; }
+            DRVSUM="$DRVSUM $d $(md5sum "$NX4_DRIVERS/$d/bcmdhd.ko" | cut -d' ' -f1)"
+          done
+          [ -s "$D/NX4/install/payload/drivers/COPYING" ] && [ -s "$D/NX4/install/payload/drivers/SOURCE.txt" ] \
+            || { echo "::error::USB 묶음의 nx4-kor에 동글 드라이버의 GPL-2.0 전문(drivers/COPYING)이나 대응 소스 안내(drivers/SOURCE.txt)가 없습니다"; exit 1; }
           rm -rf "$D"
           echo "uuid=$UUID" >> "$GITHUB_OUTPUT"
           BB="BusyBox 1.36.1(Alpine busybox-static-1.36.1-r31)을 넣음"
@@ -380,8 +435,9 @@ jobs:
             echo "- busybox: $BB"
             echo "- HMG-API: $HMGAPI_VER (USB 묶음에 함께)"
             echo "- 공식 무선 모드: wireless-carplay-aa $WIRELESS_VER (USB 묶음에 함께, 고치지 않음)"
+            echo "- 동글 드라이버(md5):$DRVSUM"
             echo '```'
-            (cd out && sha256sum "hmgapi-nx4-kor-$V.zip" "hmgapi-nx4-kor-$V-usb.zip")
+            (cd out && sha256sum "hmgapi-nx4-kor-$V.zip" "hmgapi-nx4-kor-$V-usb.zip" "hmgapi-nx4-kor-$V-driver-source.tar.gz")
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -396,6 +452,7 @@ jobs:
           path: |
             nx4/out/hmgapi-nx4-kor-${{ needs.check.outputs.version }}.zip
             nx4/out/hmgapi-nx4-kor-${{ needs.check.outputs.version }}-usb.zip
+            nx4/out/hmgapi-nx4-kor-${{ needs.check.outputs.version }}-driver-source.tar.gz
           if-no-files-found: error
           retention-days: 3
 
@@ -433,12 +490,13 @@ jobs:
           set -eu
           F1=out/hmgapi-nx4-kor-$V.zip
           F2=out/hmgapi-nx4-kor-$V-usb.zip
-          for f in "$F1" "$F2"; do
-            [ -f "$f" ] || { echo "::error::$f가 없습니다"; exit 1; }
+          F3=out/hmgapi-nx4-kor-$V-driver-source.tar.gz
+          for f in "$F1" "$F2" "$F3"; do
+            [ -f "$f" ] || { echo "::error::${f}가 없습니다"; exit 1; }
           done
           # check 뒤에 생긴 경우(승인을 기다리는 동안 다른 실행이 올림)도 이미 낸 파일을 바꾸지 않는다
           if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::릴리스 $TAG가 이미 있습니다. 고쳐야 하면 다음 번호의 태그를 답니다(docs/release.md)"
+            echo "::error::릴리스 ${TAG}가 이미 있습니다. 고쳐야 하면 다음 번호의 태그를 답니다(docs/release.md)"
             exit 1
           fi
           case $TAG in
@@ -452,22 +510,23 @@ jobs:
             echo "| 파일 | 설치 |"
             echo "|---|---|"
             echo "| \`hmgapi-nx4-kor-$V.zip\` | HMG-API 모드(작성자 키로 서명). HMG-API 앱·adb·USB |"
-            echo "| \`hmgapi-nx4-kor-$V-usb.zip\` | USB 묶음(HMG-API $HMGAPI_VER, 공식 무선 모드 $WIRELESS_VER 포함). 빈 USB 맨 위에 풀고 Engineering Mode > USB Copy > DSP > Update OTA. HMG-API가 없거나 $NEED보다 낮은 차는 첫 번째에 HMG-API를 설치하고 재부팅하므로, 같은 USB로 한 번 더 누릅니다 |"
+            echo "| \`hmgapi-nx4-kor-$V-driver-source.tar.gz\` | 모드에 든 USB Wi-Fi 동글 드라이버(GPL-2.0)의 대응 소스: 원본 드라이버, 패치·빌드 스크립트, 커널 소스 위치(SOURCE.txt). 설치하지 않습니다 |"
+            echo "| \`hmgapi-nx4-kor-$V-usb.zip\` | USB 묶음(HMG-API $HMGAPI_VER, 공식 무선 모드 $WIRELESS_VER 포함). 빈 USB 맨 위에 풀고 Engineering Mode > USB Copy > DSP > Update OTA. HMG-API가 없거나 ${NEED}보다 낮은 차는 첫 번째에 HMG-API를 설치하고 재부팅하므로, 같은 USB로 한 번 더 누릅니다 |"
             echo
             echo "- 모드 UUID: \`$UUID\`"
             echo "- 관리 앱 서명 인증서 SHA-256: \`$APP_CERT\`"
             echo "- busybox: $BB"
-            echo "- HMG-API: $NEED 이상 필요. USB 묶음에 $HMGAPI_VER를 함께 넣음(대응 소스 https://github.com/Open-HMG/HMG-API/tree/$HMGAPI_COMMIT, 태그 v$HMGAPI_VER)"
-            echo "- 공식 무선 모드: USB 묶음에 wireless-carplay-aa $WIRELESS_VER를 고치지 않고 넣음. USB 설치기가 NX4에 --any-car로 설치(대응 소스 https://github.com/Open-HMG/hmgapi-wireless-cp-aa/tree/v$WIRELESS_VER)"
+            echo "- HMG-API: $NEED 이상 필요. USB 묶음에 ${HMGAPI_VER}를 함께 넣음(대응 소스 https://github.com/Open-HMG/HMG-API/tree/$HMGAPI_COMMIT, 태그 v$HMGAPI_VER)"
+            echo "- 공식 무선 모드: USB 묶음에 wireless-carplay-aa ${WIRELESS_VER}를 고치지 않고 넣음. USB 설치기가 NX4에 --any-car로 설치(대응 소스 https://github.com/Open-HMG/hmgapi-wireless-cp-aa/tree/v$WIRELESS_VER)"
             echo "- 소스 커밋: $SRC"
             echo
             echo '```'
-            (cd out && sha256sum "hmgapi-nx4-kor-$V.zip" "hmgapi-nx4-kor-$V-usb.zip")
+            (cd out && sha256sum "hmgapi-nx4-kor-$V.zip" "hmgapi-nx4-kor-$V-usb.zip" "hmgapi-nx4-kor-$V-driver-source.tar.gz")
             echo '```'
             echo
           } > "$N"
           if [ "$PRE" = true ]; then
-            gh release create "$TAG" "$F1" "$F2" --verify-tag --title "$TITLE" --notes-file "$N" --generate-notes --prerelease
+            gh release create "$TAG" "$F1" "$F2" "$F3" --verify-tag --title "$TITLE" --notes-file "$N" --generate-notes --prerelease
           else
-            gh release create "$TAG" "$F1" "$F2" --verify-tag --title "$TITLE" --notes-file "$N" --generate-notes
+            gh release create "$TAG" "$F1" "$F2" "$F3" --verify-tag --title "$TITLE" --notes-file "$N" --generate-notes
           fi

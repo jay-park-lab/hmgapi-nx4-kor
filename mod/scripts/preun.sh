@@ -1,8 +1,8 @@
 #!/system/bin/sh
 # 지우기 전 정리(bin/uninstall.sh가 부른다). 2.1.0의 이 모드가 바꾸는 것은 HMG-API에 선언한 것(관리 앱·앱 메뉴 타일·
-# launch·nochip 서비스, 한국 길안내 훅)과 관리 앱의 작업 파일, 칩 없음 기록뿐이다. 시스템 파일·Wi-Fi 설정은 바꾸지 않으므로
-# 되돌릴 것도 그것뿐이다. nochip 서비스는 hmgapid가 내린다(아래 2).
-#   1. 관리 앱이 띄운 대기(status.sh --wait)·감시자(--watch)를 멈추고 작업 폴더·상태 파일을 지운다. NX4_UPDATE=1(새 판으로
+# launch·req·diag·nochip·dongle 서비스, 한국 길안내 훅)과 관리 앱의 작업 파일, 칩 없음 기록, 2.2.0부터 USB Wi-Fi 동글 드라이버의 bind mount
+# (재부팅하면 풀림)와 그 기록뿐이다. 시스템 파일·Wi-Fi 설정은 바꾸지 않으므로 되돌릴 것도 그것뿐이다. 서비스는 hmgapid가 내린다(아래 2).
+#   1. 관리 앱이 띄운 대기(status.sh --wait)와 #82 전 판의 감시자(--watch)를 멈추고 작업 폴더·상태 파일을 지운다. NX4_UPDATE=1(새 판으로
 #      바꾸기 전)이면 여기서 끝난다. 설치 진행 기록은 USB 설치기가 쓰는 파일이라 업데이트 때는 두고, 지울 때만 지운다.
 #   2. HMG-API에서 이 모드를 뺀다(engine remove). HMG-API(rc.8 Packages.remove → LiveState.publish)는 그때 앱·서비스 목록
 #      (state/apps.txt·services.txt)을 다시 쓰고, hmgapid가 관리 앱을 지우고 launch 서비스를 내린다. 이 모드는 시스템 파일을
@@ -17,7 +17,8 @@ BB=
 # bin/uninstall.sh가 NX4_APP를 넘긴다. lib.sh는 2번 전에 읽어 둔다(engine remove가 모드 폴더를 지운다)
 APP=${NX4_APP:-/data/hmgapi/mods/nx4-kor}
 . $APP/svc/lib.sh
-# 관리 앱이 띄운 대기(status.sh --wait)와 감시자(--watch)를 멈춘다(업데이트 때도: 새 판이 다시 띄운다).
+# 관리 앱이 띄운 대기(status.sh --wait)를 멈춘다(업데이트 때도: 새 판이 다시 띄운다). #82 전 판이 띄운 감시자(--watch,
+# 화면을 연 뒤 10분)가 아직 돌 수 있어 watch.pid도 본다(그 판에서 업데이트할 때. 이 판부터는 감시자 없이 서비스 req가 한 번 돈다, #82).
 # 파일 첫 칸이 pid다. 명령줄은 NUL로 나뉘어 있어 busybox가 있으면 pcmd(NUL → 빈칸)로, 없으면 cat으로 읽어 본다
 # (셸의 $(…)는 NUL을 버려 낱말이 붙지만 "status.sh"는 그대로 보인다).
 for _pf in wait.pid watch.pid; do
@@ -29,8 +30,13 @@ done
 rm -rf $W
 # 관리 앱용 파일(bin/status.sh가 $W 밖에 쓴다). 업데이트 때도 지운다(새 판이 다시 쓴다). 상태 안내(hint)는 2.0.x 서비스가 쓰던 것
 rm -f /data/local/tmp/nx4-kor-status.txt /data/local/tmp/nx4-kor-status.txt.tmp
+# #82 전 판의 감시자가 쓰던 끝 시각 파일
 rm -f /data/local/tmp/nx4-kor-watch.txt /data/local/tmp/nx4-kor-watch.txt.tmp
+# 2.2.0-beta.9~10의 뒷좌석 버클 테스트 값(#127, 2026-12-09 뺌, PR #159 리뷰 1). 읽는 곳이 없어 업데이트 때도 지운다
+rm -f "$HMGDATA/public/nx4-kor-belt.txt" "$HMGDATA/public/nx4-kor-belt.txt.tmp"
 rm -f $HINT $HINT.tmp
+# 동글 켜기(#60, 예전 판의 [동글 켜기]) 결과(누르기 전·뒤 기록은 위 작업 폴더 ${W}에 있어 함께 지워짐), [무선 다시 붙이기](#122) 결과
+rm -f $DGRES $DGRES.tmp $RCRES $RCRES.tmp
 # 새 판으로 바꾸기 전(bin/uninstall.sh --update): 여기서 끝낸다. 모드는 HMG-API가 새 판으로 바꾼다
 if [ "$NX4_UPDATE" = 1 ]; then
   echo "NX4 KOR 업데이트: 이전 판 정리"
@@ -41,6 +47,14 @@ fi
 # nochip.sh가 쓴 HMG-API의 wifi/ap.boot는 부팅 id만 든 HMG-API의 부팅마다의 파일이라 두고, 다음 부팅부터는 HMG-API 지기가 다시 시도한다
 RBRES=${RBRES:-/data/local/tmp/nx4-kor-reboot-result.txt}
 rm -f $PROG $PROG.tmp $RBRES $RBRES.tmp $NOTICE $NOTICE.tmp $NOCHIP $NOCHIP.nx4
+# USB Wi-Fi 동글(svc/dongle.sh): 이 모드가 순정 Wi-Fi 드라이버 자리(/system/wifi/bcmdhd.ko)에 건 bind mount를 풀고 그 기록을 지운다.
+# 다음에 순정 HAL이 올리는 것은 순정 드라이버다(이미 올라 있는 동글 드라이버는 HAL이 내릴 때까지 남음). 업데이트 때는 두어
+# 이번 부팅의 동글을 잇는다(다음 부팅에 새 판의 서비스가 다시 건다). 풀지 못하면 알린다(재부팅하면 풀림)
+if ko_on && [ "$_KO" != other ]; then
+  if ko_umount; then echo "USB Wi-Fi 동글 드라이버($_KO)를 순정 자리에서 풂"
+  else echo "USB Wi-Fi 동글 드라이버($_KO)를 순정 자리에서 풀지 못함(재부팅하면 풀림)"; fi
+fi
+rm -f $DONGLE $DONGLE.tmp "$HMGDATA/public/nx4-kor-diag.txt"
 modmsg=""
 # HMG-API를 먼저 지웠는가: hmgapid 명령도, 설치 기록(installed.txt, HMG-API 삭제가 지운다)도 없다.
 # 그때 HMG-API 삭제가 이 모드의 앱·서비스를 이미 내렸다(남은 모드 폴더·앱은 uninstall.sh가 지운다).

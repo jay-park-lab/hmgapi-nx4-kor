@@ -2,9 +2,9 @@
 # NX4 KOR 모드를 지우거나(인자 없음), 새 판으로 바꾸기 전에 정리한다(--update).
 # root로 돈다: USB 설치기(troubleShooter), 또는 adb에서
 #   adb shell "hmgapid sh 'sh /data/hmgapi/mods/nx4-kor/bin/uninstall.sh'"
-#   1. scripts/preun.sh: 관리 앱의 감시자를 멈추고 작업 파일을 지우고, HMG-API에서 이 모드를 뺀다(engine remove: HMG-API가
+#   1. scripts/preun.sh: 관리 앱이 띄운 설치 대기(#82 전 판은 감시자도)를 멈추고 작업 파일을 지우고, HMG-API에서 이 모드를 뺀다(engine remove: HMG-API가
 #      앱·서비스·타일을 내림. 이 모드는 적용할 것이 없어 적용하지 않음).
-#      --update면 감시자와 작업 파일만 정리한다.
+#      --update면 설치 대기·감시자와 작업 파일만 정리한다.
 #   2. HMG-API를 먼저 지운 경우(hmgapid도 설치 기록도 없음): HMG-API 삭제는 이 모드의 서비스를 멈추지만, 모드 폴더를 남기고
 #      (--purge 아니면) 앱은 꺼 두기만 한다. 그래서 모드 폴더를 직접 지우고 앱을 pm으로 지운다.
 #   3. 기록 폴더($NX4_ROOT)를 지운다. 2.0.x의 백업 폴더($BK)가 남아 있으면 그것만 두고 2.0.x USB로 되돌리라고 알린다.
@@ -50,9 +50,9 @@ sh $NX4_APP/scripts/preun.sh
 rc=$?
 [ $rc = 0 ] || echo "scripts/preun.sh 종료 코드 $rc (위 출력 참고). 모드는 계속 지운다"
 mod_out || exit 1
-# 2.0.x의 백업 폴더($BK)가 남아 있으면 그것만 두고 지운다. 2.1.0은 $BK를 만들지 않는다: 있으면 2.0.x가 바꾼 것(Wi-Fi 설정 잠금,
+# 2.0.x의 백업 폴더($BK)가 남아 있으면 그것만 두고 지운다. 2.1.0은 ${BK}를 만들지 않는다: 있으면 2.0.x가 바꾼 것(Wi-Fi 설정 잠금,
 # 치운 crc32 파일, 순정 AP 저장값)을 되돌릴 기록이다. 지우면 되돌릴 길이 없어진다(2.0.x 위에 adb·HMG-API 앱으로 2.1.0을 넣은 차 등,
-# PR #50 리뷰 2). 2.0.x USB(v2.0.4-beta.1)의 UNINSTALL은 남은 $NX4_ROOT를 보고 스틱의 2.0.x 사본으로, 2.1.0 이후 USB의 UNINSTALL은
+# PR #50 리뷰 2). 2.0.x USB(v2.0.4-beta.1)의 UNINSTALL은 남은 ${NX4_ROOT}를 보고 스틱의 2.0.x 사본으로, 2.1.0 이후 USB의 UNINSTALL은
 # 함께 든 2.0.x 되돌리기(NX4/legacy-2.0, USB 설치기 작업 #52)로 되돌린다. 이 줄은 설치기 기록(NX4/install.log)에 남는다.
 # 화면(토스트)으로 알리는 것은 설치기가 한다(PR #50 리뷰 9)
 if [ -d $BK ]; then

@@ -9,13 +9,16 @@
    - 태그의 판(`v`를 뗀 것)이 `mod/mod.json` `version`, `app/AndroidManifest.xml` `versionName`과 같은지 봅니다. 베타는 `-beta.<n>`까지 같아야 합니다(`v2.0.4-beta.2` ↔ `2.0.4-beta.2`, `git-flow.md` 규칙 4). 숫자에 앞자리 0이 있는 태그(`v2.0.4-beta.02`)는 받지 않습니다. 2.0.3-beta.1까지는 꼬리를 빼고 비교했습니다.
    - 정식 태그의 커밋이 `main`에 있는지, 베타 태그의 커밋이 `release/` 브랜치나 `main`에 있는지 봅니다.
    - 같은 태그의 릴리스가 이미 있는지 봅니다(아래 "같은 태그로 다시 만들지 않습니다").
-   - JDK 21(Temurin), HMG-API `v1.1.0-rc.10`(커밋 `daa0837`), mksh를 준비해 `sh tests/mod-test.sh`를 빌드·HMG-API 엔진 시험까지 돌립니다. 시험은 임시 키를 쓰고, 배포 키를 쓰는 job과 다른 러너에서 돕니다.
+   - 동글 드라이버 대응 소스가 먼저 가리키는 커널 뼈대 사본(`drivers/inputs.sh` `KERNEL_COPY_URL`)이 그 릴리스에 `KERNEL_SHA256`과 같은 digest로 있는지 봅니다([#102](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/102), [`drivers/README.md`](../drivers/README.md) "커널 소스 자산"). drivers 워크플로에도 같은 확인이 있습니다.
+   - JDK 21(Temurin), HMG-API `v1.1.0`(커밋 `03e6f25`), mksh를 준비해 `sh tests/mod-test.sh`를 빌드·HMG-API 엔진 시험까지 돌립니다. 시험은 임시 키를 쓰고, 배포 키를 쓰는 job과 다른 러너에서 돕니다.
+     - 입구는 러너의 CPU 수만큼(많아야 6) 영역을 함께 돌립니다. 리눅스 러너에는 `setsid`가 있어 영역은 그것으로 따로 프로세스 그룹이 되고 남은 프로세스 검사도 돕니다(러너의 `sh`(dash)는 터미널이 없어 작업 제어를 끔)([`development.md`](development.md) "지키게 하는 장치").
      - `ANDROID_HOME`은 비웁니다. 러너 이미지에 미리 있는 SDK(판을 고정하지 않음)로 `hooks.jar`를 만들지 않으려는 것입니다. 그래서 이 job의 빌드 시험은 자리만 채운 `hooks.jar`로 보고, `hooks.jar`를 진짜로 만드는 시험(`scripts/build-hooks.sh`, 덱스 클래스 확인)은 건너뜁니다(`skip hooks.jar 빌드`). 진짜 `hooks.jar`는 4의 `build` job이 고정한 SDK로 만듭니다. PC에서는 `.env.local`의 `ANDROID_HOME`으로 그 시험까지 돕니다.
      - mksh는 러너의 apt로 설치합니다. apt가 멈출 때가 있어(v2.1.0-beta.1 첫 실행이 20분 멈춰 취소됨) 저장소에서 받는 명령(목록 갱신, 내려받기)마다 90초까지만 기다리고, 모두 3번까지 시도합니다. 설치 자체는 끊지 않습니다. 실패하면 어느 명령이 왜 실패했는지 경고로 남습니다. 그래도 이 단계가 실패하면 러너의 apt 저장소 쪽 문제일 수 있으니 실행을 다시 돌립니다(Actions의 **Re-run jobs**, 또는 `gh run rerun <실행 id>`). 릴리스가 아직 올라가지 않았으므로 같은 태그로 다시 돌려도 됩니다.
 3. Actions의 release 실행이 `production` 승인을 기다립니다. 실행 화면의 **Review deployments**에서 아래 "승인하기 전에"를 확인하고 승인합니다.
 4. `build` job(배포 키 있음, 저장소 읽기만)이 돕니다.
    - JDK 21, Android SDK(`build-tools;37.0.0`, `platforms;android-19`), HMG-API 소스를 준비합니다.
    - 키를 꺼내기 전에 공식 무선 모드(아래 "공식 무선 모드를 USB 묶음에 함께"), HMG-API USB 묶음(아래 "HMG-API를 USB 묶음에 함께")과 busybox(아래 "busybox")를 받아 확인합니다.
+   - USB Wi-Fi 동글 드라이버 둘을 `scripts/build-driver.sh`(Docker, 리눅스 x86)로 이 커밋에서 빌드하고, `build.sh`에 `NX4_DRIVERS`로 줍니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48), [`drivers/README.md`](../drivers/README.md)). drivers 워크플로와 같은 방법이라 같은 커밋이면 같은 md5가 나옵니다. 이 단계 때문에 `build` job의 시간 제한은 45분입니다.
    - 배포 키를 러너 임시 폴더의 파일로 꺼내고(umask 077), `scripts/build-app.sh`, `scripts/build.sh`를 돌립니다. `build.sh`는 같은 SDK(`ANDROID_HOME`)로 `scripts/build-hooks.sh`를 불러 `hooks.jar`(한국 카플레이 길안내, [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67))를 만들어 넣습니다.
    - 다음을 봅니다. 하나라도 다르면 멈춥니다.
      - 앱 서명 인증서가 `.github/release/app-cert.sha256`과 같은지
@@ -26,24 +29,32 @@
      - 옛 2.0.x 되돌리기 스크립트(`NX4/legacy-2.0/`)가 들었는지. `build.sh`가 태그 `v2.0.4-beta.1`에서 꺼내므로 `build` job도 저장소를 태그까지 받습니다(`fetch-depth: 0`)
      - 묶음의 nx4-kor(`payload/mod.json`)가 공식 무선 모드와 충돌을 선언하지 않는지(옛 2.0.x 꼴이면 2.1.0 설치기가 멈춤). 그래서 nx4-kor 2.1.0(PR #50)이 합쳐지기 전의 커밋으로는 릴리스를 낼 수 없습니다
      - 묶음의 nx4-kor에 `mod.json`이 선언한 `hooks.jar`가 있고 비지 않았는지(없으면 HMG-API가 이 모드의 훅을 올리지 못함)
-   - 키 파일을 지우고, 두 zip만 다음 job에 넘깁니다.
-5. `publish` job(배포 키 없음, 저장소 쓰기)이 릴리스를 만들어 두 파일을 올립니다. 릴리스 글에는 다음이 들어갑니다.
+     - 동글 드라이버 대응 소스 묶음(`scripts/driver-source.sh`)에 `SOURCE.txt`가 들었는지
+     - 묶음의 nx4-kor에 동글 드라이버 둘(`drivers/<드라이버>/bcmdhd.ko`)이 빌드한 그대로 들었고, 받는 USB ID 목록(`drivers/usb-ids.txt`), GPL-2.0 전문(`drivers/COPYING`)과 대응 소스 안내(`drivers/SOURCE.txt`)가 있는지. 두 `.ko`의 md5는 실행 요약에 남깁니다
+   - 키 파일을 지우고, 두 zip과 동글 드라이버 대응 소스 묶음(`hmgapi-nx4-kor-<판>-driver-source.tar.gz`)을 다음 job에 넘깁니다.
+5. `publish` job(배포 키 없음, 저장소 쓰기)이 릴리스를 만들어 세 파일을 올립니다(두 zip과 동글 드라이버 대응 소스 묶음, GPL-2.0). 릴리스 글에는 다음이 들어갑니다.
    - 파일 설명
    - 모드 UUID, 앱 서명 인증서 SHA-256
    - 넣은 busybox(BusyBox 1.36.1, Alpine `busybox-static-1.36.1-r31`)
    - 필요한 HMG-API 최소 판, 함께 넣은 HMG-API 판과 그 대응 소스(커밋)
    - 함께 넣은 공식 무선 모드 판과 그 대응 소스(태그)
    - 소스 커밋
-   - 두 파일의 SHA-256
+   - 세 파일의 SHA-256
    - 자동 변경 목록
 
-PC에서 `.env.local`의 키로 `sh scripts/build.sh`를 돌려 만드는 길도 그대로 있습니다(`git-flow.md` 규칙 7).
+PC에서 `.env.local`의 키로 `sh scripts/build.sh`를 돌려 만드는 길도 그대로 있습니다(`git-flow.md` 규칙 7). 동글 드라이버를 넣은 PC 묶음을 남에게 줄 때는 릴리스 자산이 없으므로, 같은 커밋에서 `sh scripts/driver-source.sh <파일>`로 대응 소스 묶음(GPL-2.0)을 만들어 함께 줍니다.
+
+### 모드가 아닌 릴리스(`src-*`)
+
+동글 드라이버 빌드가 받는 커널 소스 자산은 `v*`가 아닌 태그의 릴리스로 올립니다(지금은 `src-mobis-avnt5w-r9`, [`drivers/README.md`](../drivers/README.md) "커널 소스 자산"). 이 워크플로는 돌지 않고, 시험판·최신 아님으로 두어 "Latest" 릴리스를 가리지 않습니다.
+
+- 모드 릴리스의 자동 변경 목록(`--generate-notes`)은 바로 앞 릴리스부터 셉니다. `src-*` 릴리스 뒤 첫 모드 릴리스(특히 베타)는 그 범위가 `src-*` 태그부터일 수 있으니, 올린 뒤 변경 목록을 보고 모자라면 릴리스 글을 고칩니다.
 
 ### 같은 태그로 다시 만들지 않습니다
 
 묶음은 같은 커밋·같은 키로 만들어도 매번 다릅니다. HMG-API의 서명(ECDSA)이 만들 때마다 달라 모드 zip이 바뀌고, 그것을 담은 USB 묶음도 바뀝니다. 그래서 같은 태그로 다시 만들면, 이미 받은 사람의 파일이나 릴리스 글의 SHA-256과 맞지 않게 됩니다.
 
-- 릴리스가 이미 있으면 `check`와 `publish`가 멈춥니다. 고쳐야 하면 `develop`에서 고친 뒤 `release/<판>`에 `develop`을 합치고 판을 다음 베타로 올려 `v<판>-beta.<n+1>`을 답니다(`git-flow.md` 규칙 4·12. 예: `v2.0.4-beta.1` 다음이 `v2.0.4-beta.2`). 정식이면 `hotfix/`의 다음 판입니다.
+- 릴리스가 이미 있으면 `check`와 `publish`가 멈춥니다. 고쳐야 하면 `develop`에서 고친 뒤 `release/<판>`에 `develop`을 합치고(`develop`에 다음 판의 작업이 있으면 그 PR만 체리픽, `git-flow.md` 규칙 12) 판을 다음 베타로 올려 `v<판>-beta.<n+1>`을 답니다(`git-flow.md` 규칙 4·12. 예: `v2.0.4-beta.1` 다음이 `v2.0.4-beta.2`). 정식이면 `hotfix/`의 다음 판입니다.
 - 올리다 실패해 파일이 빠진 릴리스가 남았으면, 그 릴리스를 GitHub에서 지운 뒤(태그는 두고) 실패한 실행을 다시 돌립니다.
 
 ## 키와 값
@@ -135,13 +146,13 @@ gh secret list --env production
 - **라이선스:** HMG-API(AGPL-3.0)에서 설치에 쓰는 것만 고치지 않고 함께 배포합니다. `build.sh`가 USB 맨 위 `HMGAPI-SOURCE.txt`에 판, 대응 소스(태그), 뺀 것을 적습니다. 릴리스 글에는 대응 소스를 `HMGAPI_COMMIT`(커밋)으로 적습니다. 태그는 옮겨질 수 있기 때문입니다.
 - **PC 빌드:** `.env.local`의 `HMGAPI_USB_ZIP`이 없으면 NX4 KOR만 넣습니다.
 - **어느 HMG-API 판을 쓰나(2026-11-20 결정, [#22](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/22)):** 시험·빌드(`HMGAPI_COMMIT`)와 USB 묶음(`HMGAPI_USB_URL`·`HMGAPI_USB_SHA256`)에 쓰는 HMG-API 판의 규칙입니다.
-  - HMG-API 1.1.0 정식판이 나오기 전까지는 그때 나와 있는 가장 새 시험판(`1.1.0-rc.N`)을 따라갑니다.
+  - HMG-API 1.1.0 정식판이 나오기 전까지는 그때 나와 있는 가장 새 시험판(`1.1.0-rc.N`)을 따라갑니다. 2026-11-28 1.1.0 정식판(과 공식 무선 모드 2.2.0)이 나와 이 저장소의 USB 묶음도 정식판으로 바꿨습니다(2.2.0-beta.4부터).
   - 1.1.0 정식판이 나온 뒤에는 정식 릴리스(GitHub에서 Pre-release가 아닌 판, 판 번호에 `-rc`·`-beta` 같은 꼬리가 없는 판)만 씁니다.
   - HMG-API 파일의 사본을 이 저장소에 두지 않습니다. 늘 HMG-API 릴리스 주소에서 받고 SHA-256으로 확인합니다.
   - 그래서 1.1.0 전에 쓰던 시험판이 지워지면 아래 "HMG-API가 릴리스를 지우면"대로 그때 가장 새 시험판으로 옮깁니다. 지금까지 HMG-API가 지운 것은 시험판(rc.4, rc.5)뿐이고, 정식판 1.0.2는 남아 있습니다.
 - **HMG-API가 릴리스를 지우면:** HMG-API는 새 시험판을 내면서 예전 시험판 릴리스를 지웁니다. 2026-11-20에 rc.4 릴리스가 지워져, `v2.0.0-beta.2` 실행이 "HMG-API USB 묶음" step의 다운로드(404)에서 멈췄습니다. 키를 꺼내기 전이라 키는 쓰이지 않았고, 릴리스도 만들지 않았습니다.
   - 고치려면 그때 있는 판으로 `HMGAPI_COMMIT`, `HMGAPI_USB_URL`, `HMGAPI_USB_SHA256`을 함께 옮깁니다. 바꿀 곳 목록은 [#14](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/14)에 있습니다.
-  - 이 고침도 `develop`에서 시작한 `feature/`로 `develop`에 합칩니다(`git-flow.md` 규칙 12). 그 소스로 `tests/mod-test.sh`를 통과시킨 뒤, `release/<판>`에 `develop`을 합치고 판을 다음 베타로 올려 `v<판>-beta.<n+1>`을 답니다. `release/`에서 직접 고치지는 않습니다.
+  - 이 고침도 `develop`에서 시작한 `feature/`로 `develop`에 합칩니다(`git-flow.md` 규칙 12). 그 소스로 `tests/mod-test.sh`를 통과시킨 뒤, `release/<판>`에 `develop`을 합치고(다음 판의 작업이 있으면 그 PR만 체리픽, 규칙 12) 판을 다음 베타로 올려 `v<판>-beta.<n+1>`을 답니다. `release/`에서 직접 고치지는 않습니다.
   - 같은 태그는 다시 쓸 수 없습니다. 태그 push로 도는 워크플로는 그 태그 커밋의 `release.yml`을 쓰기 때문입니다.
   - 받을 수 있는지는 태그를 달기 전에 `curl -sSI -o /dev/null -w '%{http_code}\n' <HMGAPI_USB_URL>`로 봅니다. 200이나 302면 됩니다.
   - 정식판 직전에 지워지면 차에서 확인하지 않은 판으로 옮겨야 합니다. 그래도 사본은 두지 않기로 했습니다(위 "어느 HMG-API 판을 쓰나").
@@ -263,7 +274,7 @@ GitHub은 로그에서 secret 값을 가리지만, `build` job에서 도는 코�
   - `release.yml`의 `HMGAPI_USB_URL`, `HMGAPI_USB_SHA256`(같은 판의 `hmgapi-<판>-usb.zip`)
   - 이 문서
   - `mod/mod.json` `hmgapi`
-  - 최소 판까지 올리면 `usb/troubleShooter` `HMG_MIN`, `mod/svc/lib.sh` `HMG_MIN`, 관리 앱 `Report.MIN_HMGAPI`, 이를 보는 테스트(`tests/mod-test.sh`, `tests/ReportTest.java`), 에뮬레이터 시나리오(`tests/emu/scen.sh`)와 문서의 판 언급도 함께 바꿉니다. 2.1.1에서 rc.10으로 올린 까닭(NEMESIS 1.17, [Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397))은 [`design.md`](design.md) "2.1.0 모드 구성"의 `hmgapi`
+  - 최소 판까지 올리면(2.2.0에서 1.1.0 정식판으로, 공식 무선 모드는 `mod/svc/lib.sh` `WM_MIN`·관리 앱 `Report.MIN_WIRELESS`도 2.2.0으로 올림) `usb/troubleShooter` `HMG_MIN`, `mod/svc/lib.sh` `HMG_MIN`, 관리 앱 `Report.MIN_HMGAPI`, 이를 보는 테스트(`tests/mod-test.sh`, `tests/ReportTest.java`), 에뮬레이터 시나리오(`tests/emu/scen.sh`)와 문서의 판 언급도 함께 바꿉니다. 2.1.1에서 rc.10으로 올린 까닭(NEMESIS 1.17, [Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397))은 [`design.md`](design.md) "2.1.0 모드 구성"의 `hmgapi`
   - 2.1.1은 처음에 rc.9로 고정했는데, PR #70 리뷰 중(2026-11-25) HMG-API가 rc.10을 내며 rc.9 릴리스를 지워 주소가 404가 됐습니다. 태그를 달기 직전에 아래 `curl` 확인을 꼭 돌립니다.
 - `HMGAPI_USB_SHA256`은 HMG-API 릴리스의 `SHA256SUMS`나 GitHub이 기록한 파일 digest에서 읽습니다. 받은 파일로 `shasum -a 256`을 돌려 같은지도 봅니다.
 

@@ -16,10 +16,10 @@ HMG-API의 "Install anyway"(--any-car)로 설치합니다.
       ├─ legacy-2.0              옛 NX4 KOR 2.0.x를 되돌리는 스크립트(v2.0.4-beta.1에서 그대로)
       └─ hmgapi                  HMG-API 설치기 (함께 넣은 경우)
 
-HMG-API 1.1.0-rc.10 이상이 필요합니다(2.1.1부터. 2.1.0은 rc.8 이상).
+HMG-API 1.1.0 이상이 필요합니다(2.2.0부터. 2.1.1~2.1.2는 rc.10 이상, 2.1.0은 rc.8 이상). 이 USB에 든 HMG-API는 2.2.0-beta.4부터 정식판 1.1.0입니다.
 - HMGAPI 폴더가 있으면 HMG-API가 함께 들어 있는 묶음입니다(이 저장소의 릴리스 묶음).
-  HMG-API가 없거나 1.1.0-rc.10보다 낮으면(2.1.0을 쓰던 차의 rc.8, rc.9 포함) 첫 번째 Update OTA가 HMG-API를 설치(또는 업데이트)하고
-  재부팅합니다. rc.10으로 올리는 업데이트는 NEMESIS 1.17에서도 안전합니다(예전에 FORCE로 설치한 차 포함).
+  HMG-API가 없거나 1.1.0보다 낮으면(rc.8, rc.9, rc.10 포함) 첫 번째 Update OTA가 HMG-API를 설치(또는 업데이트)하고
+  재부팅합니다. 정식판 1.1.0(rc.10과 같은 코드)으로 올리는 업데이트는 NEMESIS 1.17에서도 안전합니다(예전에 FORCE로 설치한 차 포함).
   부팅이 끝나면 바로 같은 USB로 Update OTA를 한 번 더 누르면 나머지가 설치됩니다.
   설치기가 HMG-API가 준비될 때까지 스스로 기다립니다(최대 약 5분, "HMG-API가 준비되기를 기다리는 중" 토스트).
   그동안 USB를 빼지 마세요.
@@ -95,10 +95,13 @@ NEMESIS가 깔린 차
 
 한 일은 USB의 NX4/install.log(HMG-API 설치는 HMGAPI/install.log)에 남습니다. NX4/install.log는 누를 때마다 아래에 이어 씁니다.
   HMG-API의 map 만들기·확인과 계획 출력도 함께 남습니다.
-관리 앱이 있으면 누를 때마다 "진단 기록 모으기" 확인 창이 먼저 뜹니다. [모으기]를 고르면 진단 기록(내비의 기록,
-  HMG-API Car Report, /system/lib 파일 이름·md5, USB Wi-Fi 동글 드라이버를 만드는 데 쓸 커널 설정과 USB 장치 목록)을
-  NX4/diag/<시각>/에 모읍니다. 1~2분 걸리니 다음 메시지가 나올 때까지
-  USB를 빼지 마세요. [건너뛰기]나 60초 동안 고르지 않으면 모으지 않고 이어집니다. Wi-Fi 비밀번호가 든 파일은 넣지 않습니다.
+USB를 꽂고 관리 앱에서 [USB 진단 기록 모으기]를 누르면 진단 기록(내비의 기록,
+  HMG-API Car Report, /system/lib 파일 이름·md5, USB Wi-Fi 동글 드라이버를 만드는 데 쓸 커널 설정과 USB 장치 목록,
+  카플레이 차선 안내를 살필 순정 iAP2 라이브러리·앱 사본, 뒷좌석 벨트 경고를 살필 순정 차량 서비스의 숫자 값)을
+  NX4/diag/<시각>/에 모읍니다. 1~2분 걸리니 앱에 저장 경로가 나올 때까지
+  USB를 빼지 마세요. Wi-Fi 비밀번호가 든 파일은 넣지 않습니다. 순정 파일 사본은 모으지 않습니다(2026-12-09).
+  기록을 이슈에 올릴 때는 stock 폴더(옛 판의 순정 바이너리)와 iap2 폴더(순정 기록)를 빼 주세요. logs/hmgapi-log.log*(HMG-API 기록)에는
+  길 이름·목적지 이름, 폰의 블루투스 주소, VIN·일련번호 등이 그대로 들 수 있으니 올리기 전에 살펴 주세요.
 끝나면 USB를 빼 주세요(꽂혀 있으면 유선 안드로이드 오토가 시작될 수 있습니다).
 
 라이선스
@@ -108,3 +111,4 @@ NEMESIS가 깔린 차
   NX4/legacy-2.0은 이 저장소의 태그 v2.0.4-beta.1에 있는 파일 그대로입니다(같은 대응 소스, 그 폴더의 SOURCE).
   공식 무선 모드(VysseCodes, AGPL-3.0)는 고치지 않고 넣었습니다. 판과 대응 소스는 WIRELESS-SOURCE.txt를 보세요.
   busybox(GPL-2.0)를 함께 넣었으면 BUSYBOX-LICENSE.txt, HMG-API를 함께 넣었으면 HMGAPI-SOURCE.txt를 보세요.
+  USB Wi-Fi 동글 드라이버(NX4/install의 모드 zip 안 drivers/, GPL-2.0)를 넣었으면 전문과 대응 소스는 그 폴더의 COPYING·SOURCE.txt를 보세요.

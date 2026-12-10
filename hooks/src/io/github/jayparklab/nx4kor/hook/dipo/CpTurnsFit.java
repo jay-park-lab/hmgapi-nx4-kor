@@ -5,7 +5,8 @@ package io.github.jayparklab.nx4kor.hook.dipo;
 // Modified by NX4 KOR (jay-park-lab/hmgapi-nx4-kor), 2026-11-25 (#67): moved into the nx4-kor mod's DiPO part,
 //   which runs beside the official mod (its tbt stays on) and overrides what it sends to the cluster;
 //   Dipo.log -> KorTbt.log; CpTurns.exactIcon and CpTurns.distStrState -> CpIcons (copied from KP's CpTurns);
-//   PhoneBarOut is a no-op here (its receiver, KP's TrapBar in the car navigation, isn't in this mod);
+//   PhoneBarOut was a no-op (its receiver, KP's TrapBar in the car navigation, wasn't in this mod; since 2026-11-27,
+//   #96, it sends again to this mod's TrapBar, because the cluster draws the near-turn gauge from the trap frame);
 //   make() removed (only the fitted layer: KP's stock layer CpTurns isn't ported).
 // Updated by NX4 KOR, 2026-11-26: taken again from KP's mod 2.4.10 (Korea Projection 1.8.1) with the same changes,
 //   and DIAG_LOGS_MAX kept at 300 (KP 2.4.10: 1200; HMG-API's Logs tab shows the last 64 KB of the shared log).
@@ -15,27 +16,63 @@ package io.github.jayparklab.nx4kor.hook.dipo;
 //   HUD_LOGS_MAX lines (the official mod logs its own).
 // Modified by NX4 KOR, 2026-11-26 (owner's decision, fewer far-turn icon cards on the cluster): D_GENERAL 350 -> 600 m,
 //   so the near-turn view (road picture and distance bar) opens 600 m before a turn on ordinary roads; expressway
-//   exits stay at 1050 m and D still shrinks to a shorter first distance (dynamicD). Stock windows seen on a NEEV KOR
-//   were 150-600 m (HMG-Seogaemo .agents/cluster-ar-view.md); the official mod's GUIDE_WINDOW is 457 m,
+//   exits stay at 1050 m and D still shrinks to a shorter first distance (dynamicD). Stock windows seen on another car
+//   (a NEEV KOR) were 150-600 m (not yet checked on this car, #146); the official mod's GUIDE_WINDOW is 457 m,
 //   HMG_Phone_Projection_TBT's default 400 m.
+// Modified by NX4 KOR, 2026-11-27 (#89, owner's decision: no far-turn icon card): with farBig (the setting
+//   kor_tbt_far_big, on by default) a turn past D gets the near-turn picture with the bar full (BAR_FULL 90), shrinking
+//   from D as before ("far-big"); a new turn still carrying the last turn's distance gets its picture the same way
+//   (stale-dist, farPicture) and the one put-off update keeps the frame on the cluster (nearHeld, as jump-hold), so no
+//   icon card flashes between two pictures at a turn change; staysNear holds a jump whatever its distance. near()'s
+//   picture part moved to picture(). Kinds with no picture keep the icon. farBig off: KP's way.
+// Modified by NX4 KOR, 2026-11-28 (#108, #109, 2.2.0-beta.1 car checks): a new turn is the turn number changing
+//   (turnChanged); a kind change on the same turn (an exit that becomes keep-right) keeps the first distance, the
+//   hysteresis and the largest D base seen (Update.nearBase), so the gauge doesn't refill; staysNear uses that base too.
+//   With farBig, a turn with no distance yet (a guidance start) and a put-off with nothing shown yet get the turn's
+//   picture with the bar full, not the icon card.
+// Modified by NX4 KOR, 2026-11-30 (#108, 2.2.0-beta.5 car): the phone also sends the same exit again under a new number
+//   (54 -> 57 -> 60, same kind, the first distance is the old number's last). A new number of the same kind whose distance did
+//   not grow (it fell by no more than the car can drive since the last update, SAME_SPOT_M, SAME_SPOT_MPS) is the same spot:
+//   first distance, D base and hysteresis go on, so the gauge doesn't refill (the diag line's reason ends in "+same").
+// Modified by NX4 KOR, 2026-12-03 (#109, 2.2.0-beta.6 car, owner's decision): the no-distance picture no longer stops
+//   after 5 s (NO_DIST_PICTURE_MS is gone). Naver Map sends the first item 10 21 s and 109 s after a guidance start, so the
+//   icon card showed from 5 s until then; the picture now stays until the phone's first distance.
+// Modified by NX4 KOR, 2026-12-03 (#136, 2.2.0-beta.6 car): "no turn" (type 0) at an ordinary junction with an exit angle
+//   gets the near-turn picture for that angle like any other turn. TMAP sent a 120-degree left turn as type 0, exit -120
+//   (the official mod drew it by the angle, icon 69), and nearDisplay's null kept it on the icon card from 338 m to 11 m.
+//   From 157 degrees, where the fallback icon (TurnArrow.pick) is the U-turn for type 0, it is the U-turn picture as for type 4.
+//   Type 0 without an angle, start (11, 18; a picture since #150, below), destinations and ferries keep the icon. KP 2.4.11 still leaves this type 0 alone
+//   (only type 0 at a roundabout, junction 1, is its 12 o'clock exit there).
+// Modified by NX4 KOR, 2026-12-07 (#150, owner's decision): the start of the route (11, 18) gets the straight-on near
+//   picture (NEAR_START: 13, bit 0, slot 0), whatever angle, side or junction comes, though the phone gives the start no
+//   direction (it may not match the road). Apple Maps sent its first turn as type 11 (2026-12-03, remain 3 m), which kept the
+//   icon card. The first turn after it has its own picture (a new turn number or kind). KP 2.4.11 keeps the icon for a start.
+// Modified by NX4 KOR, 2026-12-04 (#90): lanes() also reads lanes that come as bytes (item type 11, LaneBytes), as
+//   the stock iAP2 server hands them over once Iap2Lanes lets LaneGuidanceInformation (0x5204) through its library; the
+//   LaneGuidanceIndex then comes as 2 bytes. A lane whose bytes don't read drops that message (one line a process).
+//   The lane's arrows (LaneArrows.lane since #146): a route angle whose direction none of the lane's arrows has is an
+//   arrow of the lane too, on the route, in front.
+// Modified by NX4 KOR, 2026-12-04 (#146): written anew in this mod's own classes, with the same output (tests/tools/
+//   fitsame/FitSameTest: SHA-256 of all of it over fixed inputs): the fallback icons, angle bands, roundabout icons and
+//   no-arrow icon 8 (TurnArrow.pick, angled, roundabout, NONE), the upcoming turns' small icons (TurnArrow.small), the
+//   HUD list with its empty list and 2 s resend (HudList), the resend of the turn-by-turn (TbtResend, refresh) and the
+//   lanes' colours and multi-arrow glyphs (LaneArrows). Values seen only on another car are listed to check on this one
+//   (docs/design.md "차에서 확인할 것").
 // Modified by Korea Projection (StopDragon/HMG-API, branch korea-build), 2026-11-07:
 //   - an icon for every maneuver (angle bands, then the type alone, then the blank icon 8);
 //     turn() no longer stops before the distance, HUD and trip when the exact table has none
 //   - a maneuver update without the exit angle keeps the angle for the same maneuver type
 //   - while guidance is on, the last state is resent (refresh) and the HUD list every 2 s
 //   - the crossroad name only when it changes (or every 10 s); maneuver values logged as numbers
-// fallbackIcon, bandedTurn, roundaboutIcon, NO_ICON, the blank HUD list in sendHud, the 47-50
-// arrows in aheadIcon and the refresh/HUD resend are adapted from HMG-Seogaemo
-// (https://github.com/seogaemo/hmg-seogaemo, AGPL-3.0, commit 26eeb97e,
-// modules/wireless-carplay-and-aa/payload/src/hmgapi/mods/wireless/dipo/CpTurns.java.src).
+//   (the icons, the blank HUD list and the resend of these notes are this mod's own since 2026-12-04, #146, above)
 // Modified by Korea Projection, 2026-11-08 (mod 2.3.0, "match the stock Korean navigation"):
 //   - Korean stock DiPO numbers: on-ramp (9) 160, highway off-ramp left/right (22/23) 165/164
-//   - fallbackIcon: off-ramp 163, ferry exit/change 176, turn at the end 70/67, U-turn when
+//   - the fallback icon: off-ramp 163, ferry exit/change 176, turn at the end 70/67, U-turn when
 //     possible 72, end of directions 112, change highway 163 (numbers the stock engine uses)
-//   - roundaboutIcon: the stock DiPO angles exactly, else 8 directions in 45-degree bands
-//   - aheadIcon: "none" is 8 (the engine's no-guidance icon), not 64 (a loading glyph on Gen5W)
-//   - lanes: laneValues and LaneGlyphs (the car-verified multi-arrow glyphs and 2-bit per-arrow
-//     colours) are ported from HMG-Seogaemo (same repository, licence and commit 26eeb97 as above)
+//   - the roundabout icon: the stock DiPO angles exactly, else 8 directions in 45-degree bands
+//   - the upcoming turns' icon: "none" is 8 (the engine's no-guidance icon), not 64 (a loading glyph on Gen5W)
+//   - lanes: 2-bit per-arrow colours and multi-arrow glyphs
+//     (these are this mod's own TurnArrow and LaneArrows since 2026-12-04, #146, above)
 //   - HUD distance (2C): the 2nd and 3rd points from the maneuver list, metres under 1 km as the
 //     stock navigation sends them, 65535 (invalid) for a point there isn't and when guidance ends
 // Korea Projection 1.7.2 수정(2026-11-08, 모드 2.3.1 판 그대로, 계획 M-2·M-3):
@@ -61,13 +98,14 @@ package io.github.jayparklab.nx4kor.hook.dipo;
 //   보낸 updateTBTInfo 인자. 숫자만, 판정이나 인자가 바뀔 때만 남긴다(거리만 바뀐 줄은 남기지 않음).
 // Korea Projection 1.7.2 수정(2026-11-09, 소유자 결정 "D 안의 모든 회전"): 곧 회전 화면에서 차로 안내 조건(item 12 연결·
 //   차로 수)을 뺐다. 카카오내비는 카플레이로 차로 안내를 보내지 않아 큰 그림이 한 번도 나오지 않았다(차-5). 이제 남은 거리
-//   (item 10, m)가 D 안이고 큰 그림이 있는 종류면 곧 회전이다. 목적지·경유지·출발·페리, 거리 없음·오래된 거리는 멀리 있음 그대로.
+//   (item 10, m)가 D 안이고 큰 그림이 있는 종류면 곧 회전이다. 목적지·경유지·출발·페리, 거리 없음·오래된 거리는 멀리 있음 그대로
+//   (NX4 KOR: 출발은 #150부터 직진 그림, 거리 없음·오래된 거리는 farBig이면 그림, #89·#109).
 //   차로 프레임은 받으면 지금처럼 따로 보낸다. 위 M-4 설명의 "차로 안내가 함께 오는 회전만"은 이 수정으로 바뀌었다.
 
 // Korea Projection 1.7.4(2026-11-15, 모드 2.4.3, 계획 D-20, 소유자 결정 "2.4.1을 전체 다 살리자"): 2.4.1의 CpTurns를 보정 층
 //   CpTurnsFit으로 되살렸다(설정 tbt_fit 켬·기본, 끄면 Dipo가 2.4.2의 CpTurns를 쓴다). 2.4.2에서 얻은 것은 지켰다:
 //   - 순정 표가 받는 입력은 순정대로(exactIcon = 순정 DiPO 표, 좌측통행 회전교차로 B 계열). 표 밖 입력만 2.4.1의 보정
-//     (legacyIcon: 2.4.1만 받던 줄, bandedTurn, fallbackIcon, roundaboutIcon)
+//     (legacyIcon: 2.4.1만 받던 줄, 각도 띠·대체 아이콘·회전교차로 아이콘. 이 셋은 NX4 KOR #146부터 TurnArrow)
 //   - 카플레이 길안내 출처 이름 로그(디버그 켠 차만, T-5 ①)
 //   - D를 고정하지 않는다(소유자 결정 2026-11-15): 이 회전의 처음 남은 거리가 350m·1050m보다 짧으면 그 거리를 D로
 // Korea Projection 1.7.4 베타 3(2026-11-15, 모드 2.4.4):
@@ -160,28 +198,10 @@ final class CpTurnsFit implements CpTbt {
     /** T-5 ①(1.7.4): 첫 출처 이름 디버그 줄 수(프로세스당) */
     int sourceLogs;
     static final int SOURCE_LOGS_MAX = 20;
-    /** last HUD list sent (type, next, road), so an unchanged one isn't resent */
-    int hudType, hudNext, hudThird;
-    String hudRoad;
-    /**
-     * The last HUD list frame and when it went out. The HUD (a separate unit) can miss a frame
-     * or lose its state while the cluster keeps working, so the unchanged frame is resent every
-     * HUD_RESEND_MS from refresh() (from HMG-Seogaemo).
-     */
-    byte[] lastHud;
-    long hudAt;
-    static final long HUD_RESEND_MS = 2000L;
-    /**
-     * The component whose turn-by-turn is on the cluster (null: none) and when turn() last sent
-     * it; refresh() resends it after REFRESH_MS without one. The phone only sends what changed,
-     * and the car's own navigation calls the cluster every 0.5-0.75 s.
-     */
-    Integer activeId;
-    long lastSendAt;
-    static final long REFRESH_MS = 900L;
-    /** when the phone last sent route guidance; refresh() stops after REFRESH_MAX_MS of silence */
-    long phoneAt;
-    static final long REFRESH_MAX_MS = 300000L;
+    /** NX4 KOR (#146): the HUD's turn list, what it shows and its 2 s resend */
+    final HudList hud = new HudList();
+    /** NX4 KOR (#146): whose turn-by-turn refresh() sends again, and when (the car's own navigation calls the cluster every 0.5-0.75 s) */
+    final TbtResend resend = new TbtResend();
     /** run (on this thread) when guidance becomes active, so the caller starts calling refresh() */
     Runnable onActive;
     /** the crossroad name last sent and when; resent only when it changes or after CROSSROAD_MS */
@@ -213,8 +233,18 @@ final class CpTurnsFit implements CpTbt {
      */
     // NX4 KOR: 300 here, not KP's 1200 (with kor_tbt_log on, HMG-API's Logs tab shows only the last 64 KB, PR #74)
     static final int DIAG_LOGS_MAX = 300;
-    /** 마지막 near() 판정의 이유(진단 줄용): in-d(D 안, 곧 회전), hold(D와 D + NEAR_EXIT_MARGIN 사이에서 곧 회전 유지, 1.7.3), no-dist, stale-dist(새 회전인데 이번 갱신에 거리 없음), put-off(새 회전의 거리를 앞 회전의 값으로 보고 미룸, 2.4.4 후보), jump-hold(같은 회전에서 거리가 뛰어 한 번 붙잡음, 2.4.4 후보), type(큰 그림 없는 종류), far */
+    /** 마지막 near() 판정의 이유(진단 줄용): 끝에 +same이 붙은 in-d+same·hold+same·far-big+same은 같은 출구를 새 번호로 다시 받아 같은 자리로 이어 간 것(NX4 KOR #108, sameSpot). in-d(D 안, 곧 회전), hold(D와 D + NEAR_EXIT_MARGIN 사이에서 곧 회전 유지, 1.7.3), no-dist, stale-dist(새 회전인데 이번 갱신에 거리 없음), put-off(새 회전의 거리를 앞 회전의 값으로 보고 미룸, 2.4.4 후보), jump-hold(같은 회전에서 거리가 뛰어 한 번 붙잡음, 2.4.4 후보), type(큰 그림 없는 종류), far, far-big(farBig: D 밖도 큰 그림, NX4 KOR #89) */
     String nearWhy = "";
+    /**
+     * NX4 KOR (#89, owner's decision 2026-11-27): no far-turn icon card. A turn past D gets the near-turn picture with the bar
+     * full (BAR_FULL) and the bar shrinks from D as before; a new turn whose distance is still the last turn's gets its picture
+     * the same way (stale-dist) or, at the one put-off update, the frame on the cluster is kept (as jump-hold). Kinds with no
+     * picture (destination, waypoint, start, ferry) and no distance at all keep the icon. KorTbt sets it from the setting
+     * kor_tbt_far_big (on by default); false here is KP's way (far card), which the tests use unless they say otherwise.
+     */
+    boolean farBig;
+    /** NX4 KOR (#89): the bar of a far turn's picture (the stock maximum, bar() of a distance at or past D) */
+    static final int BAR_FULL = 90;
     /** 마지막 near() 판정에 쓴 D(m, 진단 줄용). D를 정하기 전에 판정이 끝났으면 -1 */
     int nearD = -1;
     /** the time (ms since boot: the wall clock jumps when GPS or the network sets it); tests set clock */
@@ -261,9 +291,16 @@ final class CpTurnsFit implements CpTbt {
      */
     static final int NEAR_PASS_RISE = 20, NEAR_NEW_TURN_JUMP = 100;
     /**
+     * NX4 KOR (#108, 2026-11-30): 새 회전 번호의 첫 거리가 앞 번호의 마지막 거리보다 늘지 않았고, 줄어든 만큼이 그사이 달릴 수 있는
+     * 거리(SAME_SPOT_M + 초당 SAME_SPOT_MPS m x 앞 값을 받은 뒤 흐른 초) 이내이고 종류가 같으면 같은 자리의 이어짐이다. 폰이 같은
+     * 출구를 번호만 바꿔 다시 보낸다(11-28 기록 54 → 57 → 60: 620 → 620 → 538, 57의 101 m에서 60의 22 m까지는 4초). 초당 40 m는
+     * 시속 144 km, 20 m는 GPS 흔들림 여유
+     */
+    static final int SAME_SPOT_M = 20, SAME_SPOT_MPS = 40;
+    /**
      * 3차 리뷰 중간 2: 앞 값으로 보고 미룬 회전을 폰의 새 item 10 없이 받아들이기까지 기다리는 시간(ms).
      * 네이버 지도의 실제 거리는 미룬 뒤 약 1초에 왔다(이슈 76번 로그 0.93~0.98초). Dipo의 1초 타이머 refresh()는 마지막 전송 뒤
-     * REFRESH_MS(900ms) 이상일 때 다시 판단하므로 첫 refresh는 미룬 뒤 0.9~1.9초다: 2초면 첫 refresh에서는 풀지 않고 둘째(1.9~2.9초)부터 푼다
+     * TbtResend.TURN_MS(900ms) 이상일 때 다시 판단하므로 첫 refresh는 미룬 뒤 0.9~1.9초다: 2초면 첫 refresh에서는 풀지 않고 둘째(1.9~2.9초)부터 푼다
      */
     static final long PUT_OFF_MAX_MS = 2000L;
     /**
@@ -274,7 +311,10 @@ final class CpTurnsFit implements CpTbt {
      */
     static final int RISE_SKIP_MIN = 10;
     static final long RISE_SKIP_MS = 500L;
-    /** 마지막 near()가 "뛴 거리 붙잡기"였다(turn()이 이번 갱신은 계기판에 아무것도 다시 그리지 않음) */
+    /**
+     * 마지막 near()가 계기판을 붙잡았다: "뛴 거리 붙잡기"(jump-hold), 또는 farBig의 미루기(put-off, NX4 KOR #89).
+     * turn()이 이번 갱신은 계기판·HUD에 아무것도 다시 그리지 않음. 이유는 nearWhy
+     */
     boolean nearHeld;
 
     /** 이 회전의 D(m): 위 규칙 */
@@ -313,13 +353,19 @@ final class CpTurnsFit implements CpTbt {
     static final int STATE_LOADING = 3, STATE_REROUTING = 5, DISPLAY_SEARCH = 9, DISPLAY_RESEARCH = 10;
     /**
      * 곧 회전 화면을 쓰기 시작하는 거리 D(m). KP는 일반 350(순정 교차로 확대 안내 단계 5 + MarginalDist 50, 차-1 설정 파일),
-     * 고속도로 1050. NX4 KOR(2026-11-26 소유자 결정): 일반을 600으로 늘려 먼 회전 아이콘 칸을 줄인다. 근거: 서개모가 NEEV KOR에서 본
-     * 순정 창 150~600m(시내 150~375m, 고속도로 580~600m), 공식 모드 GUIDE_WINDOW 457m, HMG_Phone_Projection_TBT 기본 400m.
-     * 고속도로 출구는 그대로
+     * 고속도로 1050. NX4 KOR(2026-11-26 소유자 결정): 일반을 600으로 늘려 먼 회전 아이콘 칸을 줄인다. 근거: 다른 차(NEEV KOR)에서 본
+     * 순정 창 150~600m(시내 150~375m, 고속도로 580~600m. 이 차 확인 전, #146), 공식 모드 GUIDE_WINDOW 457m, HMG_Phone_Projection_TBT
+     * 기본 400m. 고속도로 출구는 그대로
      */
     static final int D_GENERAL = 600, D_EXPRESSWAY = 1050;
     /** 곧 회전 표시 번호(순정 SetCase*): 회전 지점 13, 유턴 31, 고속도로 오른쪽·왼쪽 출구 17·18. 갈림도 13(1.8.0, 전에는 Y자 25) */
     static final int NEAR_TURN = 13, NEAR_UTURN = 31, NEAR_EXIT_RIGHT = 17, NEAR_EXIT_LEFT = 18;
+    /**
+     * NX4 KOR (#150): the start of the route's near picture {display, side bit, slot}: straight on (13, bit 0, slot 0), as a
+     * straight-ahead (3) without an angle. One shared array, so nearDisplay() allocates nothing for it on every update;
+     * callers only read it (picture() and facilityNear build their own)
+     */
+    static final int[] NEAR_START = { NEAR_TURN, 0, 0 };
     /**
      * 2.4.10(1.8.1 L-1): 회전교차로 곧 회전 32(EXIT_ROUNDABOUT_TRS_R, 오른쪽 통행). 순정 니로 PHEV 운행 2026-11-25 07:40:21에서
      * 회전교차로 앞 90m부터 "32, 방향 315도, 옆길 8208(비트 4·13), 막대 20 → 10"을 봤다(표본 1개). 33(왼쪽 통행)은 못 봐서 쓰지 않는다
@@ -359,7 +405,7 @@ final class CpTurnsFit implements CpTbt {
     /** RouteGuidanceUpdate (DiPO e/u.c) */
     public void routeGuidance(Iap2NotiMsg msg) {
         if (msg == null) return;
-        phoneAt = now();
+        resend.heard(now());
         sourceCheck(msg);
         int[] ids = componentIds(msg);
         if (ids == null) {
@@ -403,7 +449,7 @@ final class CpTurnsFit implements CpTbt {
      */
     public void maneuver(Iap2NotiMsg msg) {
         if (msg == null) return;
-        phoneAt = now();
+        resend.heard(now());
         int index = -1;
         int[] ids = null;
         Iap2NotiMsg.Iap2ObjGroup g = msg.getItemGroup();
@@ -451,45 +497,42 @@ final class CpTurnsFit implements CpTbt {
         }
     }
 
-    /** LaneGuidance (the build's applyLanes): up to 8 lanes as the cluster's 0xF1 frame */
-    public void lanes(Iap2NotiMsg msg) {
+    /**
+     * NX4 KOR (#90): the bytes of the first lane message were logged in this connection (kor_tbt_log), and a lane
+     * whose bytes didn't read was logged in this process
+     */
+    boolean bytesLineLogged;
+    static boolean unreadLogged;
+    /** NX4 KOR (#90): the lane bytes laneFrame couldn't read, for lanes()' line */
+    byte[] unreadLane;
+
+    /**
+     * LaneGuidance (the build's applyLanes): up to 8 lanes as the cluster's 0xF1 frame. NX4 KOR (#90): the lanes also come
+     * as bytes (item type 11, LaneBytes) once the iAP2 server's Iap2Lanes lets the message through; a lane whose bytes
+     * don't read drops that message (nothing sent: the cluster keeps what it shows), one line per process says so.
+     */
+    public void lanes(Iap2NotiMsg msg, LaneSession session) {
         Iap2NotiMsg.Iap2ObjGroup g = msg == null ? null : msg.getItemGroup();
-        if (g == null) return;
-        int[] status = new int[8], a = new int[8], b = new int[8], c = new int[8];
-        int n = 0;
-        Iap2NotiMsg.Iap2ObjGroup[] lanes = null;
-        int index = -1;
-        for (int k = 0; k < g.getItemCnt(); k++) {
-            Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
-            if (it == null) continue;
-            if (it.getItemParamType() == 13 && it.getItemId() == 2) lanes = it.getItemGroupArray();
-            // item 1: 이 차로 안내의 번호(LaneGuidanceIndex, 순정 DiPO onLaneGuidanceInformation과 같음)
-            if (it.getItemId() == 1 && (it.getItemParamType() == 1 || it.getItemParamType() == 5) && it.getItemObjCount() > 0) {
-                int[] v = it.getItemIntArray();
-                if (v != null && v.length > 0) index = v[0];
+        if (g == null) {
+            if (session != null) session.emptyGroup();
+            return;
+        }
+        int itemCount = g.getItemCnt();
+        if (session != null && itemCount == 0) session.emptyGroup();
+        int[] at = { -1 };
+        byte[] f = laneFrame(g, itemCount, session, at);
+        if (f == null) {
+            if (!unreadLogged) {
+                unreadLogged = true;
+                KorTbt.log("CarPlay lane 122: a lane's bytes didn't read (" + (unreadLane == null ? "no" : String.valueOf(unreadLane.length)) + " bytes "
+                        + LaneBytes.toHex(unreadLane, 64) + "): that message isn't shown (once a process)");
             }
+            return;
         }
-        if (lanes != null) {
-            for (int k = 0; k < lanes.length && n < 8; k++) {
-                int[] one = laneOne(lanes[k]);
-                status[n] = one[0];
-                a[n] = one[1];
-                b[n] = one[2];
-                c[n] = one[3];
-                n++;
-            }
-        }
-        byte[] f = new byte[81];
-        f[0] = (byte) 0xF1;
-        f[1] = (byte) n;
-        for (int k = 0; k < n; k++) {
-            f[k + 3] = (byte) status[k];
-            f[k * 3 + 19] = (byte) a[k];
-            f[k * 3 + 20] = (byte) b[k];
-            f[k * 3 + 21] = (byte) c[k];
-        }
+        int index = at[0], n = f[1];
         if (index >= 0) laneCounts.put(index, n);
         cluster.laneInfo(f);
+        if (session != null && itemCount > 0) session.output(index, n);
         hudShown = true;
         if (debug) {
             // 진단: 차로 안내(0x5204)를 받았는지와 그 번호·차로 수(숫자만, 같은 값이면 남기지 않음)
@@ -505,6 +548,102 @@ final class CpTurnsFit implements CpTbt {
         }
     }
 
+    /**
+     * The 0xF1 frame of a lane message (up to 8 lanes), its LaneGuidanceIndex in at[0] (-1 none); null when a lane's
+     * bytes don't read (NX4 KOR #90: that lane in unreadLane, the message isn't used)
+     */
+    byte[] laneFrame(Iap2NotiMsg.Iap2ObjGroup g, int itemCount, LaneSession session, int[] at) {
+        int[] status = new int[8], a = new int[8], b = new int[8], c = new int[8];
+        int n = 0;
+        Iap2NotiMsg.Iap2ObjGroup[] lanes = null;
+        java.util.List<byte[]> byteLanes = null;
+        int index = -1;
+        for (int k = 0; k < itemCount; k++) {
+            Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
+            if (it == null) continue;
+            if (it.getItemParamType() == 13 && it.getItemId() == 2) lanes = it.getItemGroupArray();
+            else if (it.getItemParamType() == LaneBytes.ITEM_TYPE && it.getItemId() == 2) {
+                if (byteLanes == null) byteLanes = new java.util.ArrayList<byte[]>();
+                byteLanes.add(it.getItemByteArray());
+            }
+            // item 1: 이 차로 안내의 번호(LaneGuidanceIndex, 순정 DiPO onLaneGuidanceInformation과 같음). 바이트로 오면 2바이트(#90)
+            if (it.getItemId() == 1 && (it.getItemParamType() == 1 || it.getItemParamType() == 5) && it.getItemObjCount() > 0) {
+                int[] v = it.getItemIntArray();
+                if (v != null && v.length > 0) index = v[0];
+            } else if (it.getItemId() == 1 && it.getItemParamType() == LaneBytes.ITEM_TYPE) {
+                int v = LaneBytes.guidanceIndex(it.getItemByteArray());
+                if (v >= 0) index = v;
+            }
+        }
+        if (lanes != null) {
+            for (int k = 0; k < lanes.length && n < 8; k++) {
+                int[] one = laneOne(lanes[k]);
+                status[n] = one[0];
+                a[n] = one[1];
+                b[n] = one[2];
+                c[n] = one[3];
+                n++;
+            }
+        }
+        if (byteLanes != null) {
+            if (debug && !bytesLineLogged) {
+                bytesLineLogged = true;
+                diag("CarPlay diag: lane 122 bytes" + itemsLine(g, itemCount));
+            }
+            for (int k = 0; k < byteLanes.size() && n < 8; k++) {
+                LaneBytes l = LaneBytes.of(byteLanes.get(k));
+                if (l == null) {
+                    if (session != null) session.byteLanes(false);
+                    unreadLane = byteLanes.get(k);
+                    return null;
+                }
+                int[] one = LaneArrows.lane(l.state, l.arrows, l.routes);
+                status[n] = one[0];
+                a[n] = one[1];
+                b[n] = one[2];
+                c[n] = one[3];
+                n++;
+            }
+            if (session != null) session.byteLanes(true);
+        }
+        byte[] f = new byte[81];
+        f[0] = (byte) 0xF1;
+        f[1] = (byte) n;
+        for (int k = 0; k < n; k++) {
+            f[k + 3] = (byte) status[k];
+            f[k * 3 + 19] = (byte) a[k];
+            f[k * 3 + 20] = (byte) b[k];
+            f[k * 3 + 21] = (byte) c[k];
+        }
+        at[0] = index;
+        return f;
+    }
+
+    /** NX4 KOR (#90): at most this many bytes of one item in the lane bytes line (a lane is about 17 to 35) */
+    static final int LINE_ITEM_BYTES = 48;
+
+    /**
+     * NX4 KOR (#90): a lane message whose lanes came as bytes, as the kor_tbt_log line shows it: " items=<count>",
+     * then each item as " <id>/<type>/<size>" with "=<hex>" of its first LINE_ITEM_BYTES bytes, except item 3 (the lane
+     * description, a text: only its size)
+     */
+    static String itemsLine(Iap2NotiMsg.Iap2ObjGroup g, int itemCount) {
+        StringBuilder s = new StringBuilder(" items=").append(itemCount);
+        for (int k = 0; k < itemCount; k++) {
+            Iap2NotiMsg.Iap2ObjItem it = g.getObjItem(k);
+            if (it == null) continue;
+            byte[] x = it.getItemByteArray();
+            s.append(' ').append(it.getItemId()).append('/').append(it.getItemParamType()).append('/');
+            if (x == null) {
+                s.append('-');
+                continue;
+            }
+            s.append(x.length);
+            if (it.getItemId() != 3) s.append('=').append(LaneBytes.toHex(x, LINE_ITEM_BYTES));
+        }
+        return s.toString();
+    }
+
     /** 진단 줄 하나(debug일 때만 부른다). 프로세스당 DIAG_LOGS_MAX 줄까지 */
     void diag(String line) {
         if (diagLogs >= DIAG_LOGS_MAX) return;
@@ -513,10 +652,8 @@ final class CpTurnsFit implements CpTbt {
     }
 
     /**
-     * One lane: {status byte, up to 3 arrow image ids}. The phone gives a lane a status (0 not
-     * good, 1 good, 2 preferred), its arrow angles and the angle along the route (highlight);
-     * laneValues turns them into the cluster's per-arrow colours and glyphs (from HMG-Seogaemo,
-     * commit 26eeb97, AGPL-3.0).
+     * One lane of a lane message: {status byte, up to 3 arrow glyph ids} (LaneArrows.lane, NX4 KOR #146). The phone gives
+     * a lane a status (0 not good, 1 good, 2 preferred), its arrow angles and the angles along the route (highlight).
      */
     static int[] laneOne(Iap2NotiMsg.Iap2ObjGroup g) {
         if (g == null) {
@@ -542,153 +679,7 @@ final class CpTurnsFit implements CpTbt {
                 highlight = v;
             }
         }
-        return laneValues(status, angles, highlight);
-    }
-
-    /**
-     * Ported from HMG-Seogaemo (https://github.com/seogaemo/hmg-seogaemo, AGPL-3.0, commit 26eeb97,
-     * CpTurns.java.src laneValues), unchanged.
-     * One lane as {status byte, up to 3 arrow image ids}. The status byte holds 2 bits per arrow
-     * slot, slot 0 lowest: 00 not drawn, 01 normal (white), 10 recommended (blue), 11 inactive
-     * (grey), car-verified by HMG-Seogaemo; the arrows are drawn overlaid, so a lane with several
-     * directions needs the matching component glyphs (LaneGlyphs), not the single ones.
-     *
-     * The colours mirror CarPlay per lane, from the lane status and the highlight angle (an arrow
-     * "matches" when its angle equals a highlight angle; none valid, or none matching, means all
-     * arrows match): status 0 grey on every arrow; status 1 white on the matching arrows and grey
-     * on the others; status 2 blue on the matching arrows and grey on the others. Blue only ever
-     * comes from the phone's status 2. A status that is not 0..2 counts as 1. A lane with no valid
-     * angle sends the lane's value on slot 0 only. A set of directions with no verified glyph row
-     * sends only the highlighted arrow (else the first) as a single glyph.
-     */
-    static int[] laneValues(int status, int[] angles, int[] highlights) {
-        int[] r = new int[4];
-        // the colour of an arrow on the route (matching) and off it
-        int on = status == 2 ? 2 : status == 0 ? 3 : 1, off = 3;
-        // the lane's distinct direction classes (laneIcon values), in the phone's order, and which one the route takes
-        int[] cls = new int[8];
-        boolean[] hit = new boolean[8];
-        int n = 0;
-        boolean anyHit = false;
-        if (angles != null) {
-            for (int k = 0; k < angles.length; k++) {
-                int a = angles[k];
-                if (a < -180 || a > 180) continue;
-                int c = laneIcon(a), i = 0;
-                while (i < n && cls[i] != c) i++;
-                if (i == n) cls[n++] = c;
-                if (highlights != null) for (int h : highlights) if (h == a) hit[i] = anyHit = true;
-            }
-        }
-        if (n == 0) {
-            r[0] = on;
-            return r;
-        }
-        // the arrows that take the lane's colour: the highlighted ones, or all when none matches
-        boolean[] rec = new boolean[8];
-        for (int i = 0; i < n; i++) rec[i] = !anyHit || hit[i];
-        boolean snap = false;
-        int[][] row = LaneGlyphs.find(cls, n, false);
-        if (row == null) {
-            row = LaneGlyphs.find(cls, n, true);
-            snap = row != null;
-        }
-        if (row == null) {
-            // not a verified set (more than 3 directions, or none of the table's): only the
-            // highlighted arrow, else the first, as a single glyph
-            int pick = 0;
-            for (int i = n - 1; i >= 0; i--) if (rec[i]) pick = i;
-            row = new int[][] { { cls[pick] }, { cls[pick] } };
-        }
-        for (int j = 0; j < row[0].length; j++) {
-            boolean slotRec = false;
-            for (int i = 0; i < n; i++) if (rec[i] && LaneGlyphs.fold(cls[i], snap) == row[0][j]) slotRec = true;
-            r[0] |= (slotRec ? on : off) << (2 * j);
-            r[1 + j] = row[1][j];
-        }
-        return r;
-    }
-
-    /**
-     * Ported from HMG-Seogaemo (https://github.com/seogaemo/hmg-seogaemo, AGPL-3.0, commit 26eeb97,
-     * CpTurns.java.src LaneGlyphs), unchanged: image ids for the arrows of a multi-direction lane,
-     * the 26 sets car-verified by HMG-Seogaemo (2026-11-05). Single directions use the plain ids
-     * 1..8 (laneIcon values, which double as the direction classes here). Each row is {direction
-     * classes in slot order, image ids in slot order}; the lane's set of directions matches a row
-     * whatever order the phone lists its angles in, and slot k of the status byte belongs to the
-     * k-th class of the row.
-     */
-    static final class LaneGlyphs {
-        static final int ST = 1, SLR = 2, R = 3, SHR = 4, UT = 5, SHL = 6, L = 7, SLL = 8;
-        static final int[][][] SETS = {
-            { { UT, L }, { 10, 14 } },
-            { { UT, SLL }, { 10, 15 } },
-            { { ST, L }, { 9, 12 } },
-            { { ST, SLL }, { 9, 13 } },
-            { { ST, SHL }, { 9, 11 } },
-            { { ST, UT }, { 9, 10 } },
-            { { L, SLL }, { 12, 13 } },
-            { { ST, R }, { 16, 18 } },
-            { { ST, SLR }, { 16, 19 } },
-            { { ST, SHR }, { 16, 17 } },
-            { { R, SLR }, { 18, 21 } },
-            { { L, R }, { 31, 32 } },
-            { { SLL, SLR }, { 30, 33 } },
-            { { UT, R }, { 26, 32 } },
-            { { UT, SLR }, { 26, 33 } },
-            { { L, ST, R }, { 28, 22, 24 } },
-            { { SLL, ST, R }, { 30, 22, 24 } },
-            { { L, ST, SLR }, { 28, 22, 33 } },
-            { { SHL, ST, R }, { 27, 22, 24 } },
-            { { L, ST, SHR }, { 28, 22, 25 } },
-            { { SLL, ST, SLR }, { 30, 22, 33 } },
-            { { L, SLL, ST }, { 12, 13, 9 } },
-            { { ST, SLR, R }, { 16, 19, 18 } },
-            { { UT, L, ST }, { 26, 31, 22 } },
-            { { UT, ST, R }, { 26, 22, 24 } },
-            { { UT, L, R }, { 26, 31, 32 } },
-        };
-
-        /** snap: slight and sharp turns count as the plain left / right */
-        static int fold(int c, boolean snap) {
-            if (!snap) return c;
-            return c == SLR || c == SHR ? R : c == SLL || c == SHL ? L : c;
-        }
-
-        /** the row for the classes cls[0..n) (one class: the plain glyph), or null when none matches */
-        static int[][] find(int[] cls, int n, boolean snap) {
-            int mask = 0, count = 0, first = 0;
-            for (int i = 0; i < n; i++) {
-                int c = fold(cls[i], snap);
-                if ((mask & (1 << c)) != 0) continue;
-                mask |= 1 << c;
-                if (count++ == 0) first = c;
-            }
-            if (count == 1) return new int[][] { { first }, { first } };
-            for (int[][] row : SETS) {
-                int m = 0;
-                for (int c : row[0]) m |= 1 << c;
-                if (m == mask) return row;
-            }
-            return null;
-        }
-    }
-
-    /** a lane angle (degrees, right positive) as the cluster's arrow: 1 straight, 2-4 right, 5 back, 6-8 left */
-    static int laneIcon(int a) {
-        if (a > 180) a -= 360;
-        else if (a < -180) a += 360;
-        if (a >= 0) {
-            if (a <= 22) return 1;
-            if (a <= 67) return 2;
-            if (a <= 112) return 3;
-            return a <= 157 ? 4 : 5;
-        }
-        a = -a;
-        if (a <= 22) return 1;
-        if (a <= 67) return 8;
-        if (a <= 112) return 7;
-        return a <= 157 ? 6 : 5;
+        return LaneArrows.lane(status, angles, highlight);
     }
 
     /**
@@ -737,6 +728,7 @@ final class CpTurnsFit implements CpTbt {
     /** the iAP2 session ended (DiPO e/u.disconnected) */
     public void disconnected() {
         unknownForget();
+        bytesLineLogged = false;
         reset();
         recentSources.clear();
         clearTurn();
@@ -746,7 +738,7 @@ final class CpTurnsFit implements CpTbt {
 
     /** route guidance stopped (DiPO e/u.nS: the car's navigation took turn-by-turn back, or state 0) */
     public void stop() {
-        activeId = null;
+        resend.stop();
         sourceWaitAt = 0L;
         unknownRouteDone();
         searching = 0;
@@ -767,7 +759,7 @@ final class CpTurnsFit implements CpTbt {
         if (!shown) return;
         shown = false;
         // 진단(1.7.2 베타 2, #61·#123 "안내를 끝내도 잠시 남음"): 지운 때와 폰의 마지막 갱신 뒤 지난 시간(숫자만)
-        KorTbt.log("CarPlay: turn-by-turn cleared, " + (now() - phoneAt) / 1000L + " s after the phone's last update");
+        KorTbt.log("CarPlay: turn-by-turn cleared, " + resend.quiet(now()) / 1000L + " s after the phone's last update");
         cluster.tbtInfo(CLEAR_ICON, 0, 0f, 0f, CLEAR_DIST_ERR, 0, CLEAR_UNIT, 0, BAR_FAR_ERR);
         // 남은 거리·도착 시각도 순정 무효 값으로 지운다(리뷰 6, AA release와 같은 값)
         cluster.tbtSubInfo(0f, CLEAR_DIST_ERR, CLEAR_UNIT, 0, 0, CLEAR_TIME, CLEAR_TIME, 0f, -1, CLEAR_EST_POINT);
@@ -776,41 +768,37 @@ final class CpTurnsFit implements CpTbt {
     }
 
     /**
-     * Called about every second on the same thread while active() (the caller stops calling it
-     * once it's false): the last known state goes out again when the phone has said nothing for a
-     * moment, so the cluster and HUD don't age it out. Stops by itself on state 0 or after
-     * REFRESH_MAX_MS without anything from the phone (what's shown is then left to age out).
+     * NX4 KOR (#146): called about every second on the same thread while active() (the caller stops calling it once it's
+     * false). Sends again what the cluster and HUD would age out (TbtResend, HudList), until guidance ends (state 0) or
+     * the phone has been quiet TbtResend.PHONE_MAX_MS.
      */
     public void refresh() {
-        Integer id = activeId;
+        Integer id = resend.id();
         if (id == null) return;
         Update u = updates.get(id);
         if (u == null || u.state == 0) {
-            activeId = null;
+            resend.stop();
             return;
         }
         long t = now();
-        if (t - phoneAt >= REFRESH_MAX_MS) {
-            KorTbt.log("CarPlay: no route guidance from the phone for " + (t - phoneAt) / 1000L + " s, turn-by-turn not resent any more");
-            activeId = null;
+        if (resend.givesUp(t)) {
+            KorTbt.log("CarPlay: no route guidance from the phone for " + resend.quiet(t) / 1000L + " s, turn-by-turn not resent any more");
             barOut.send(context, PhoneBarOut.NONE, t);
             return;
         }
-        if (lastHud != null && t - hudAt >= HUD_RESEND_MS) {
-            cluster.turnListNew(lastHud);
-            hudAt = t;
-        }
-        if (t - lastSendAt >= REFRESH_MS) turn(id, u);
+        byte[] list = hud.due(t);
+        if (list != null) cluster.turnListNew(list);
+        if (resend.turnDue(t)) turn(id, u);
     }
 
     /** whether refresh() still has something to resend */
     public boolean active() {
-        return activeId != null;
+        return resend.id() != null;
     }
 
     /** forget every component's state and maneuvers (DiPO e/u.nT) */
     void reset() {
-        activeId = null;
+        resend.stop();
         sourceWaitAt = 0L;
         laneCounts.clear();
         nearForget();
@@ -858,7 +846,7 @@ final class CpTurnsFit implements CpTbt {
                 laneCounts.clear();
                 nearForget();
                 // 옛 HUD 목록은 다시 보내지 않는다. 폰이 SOURCE_WAIT_MS 안에 회전을 다시 주지 않으면 turn()이 지운다(2차 리뷰 1)
-                lastHud = null;
+                hud.stopResend();
                 sourceWaitAt = t;
                 if (restart != null) new Thread(restart, "hmgapi-cp-rg-restart").start();
                 return;
@@ -945,25 +933,23 @@ final class CpTurnsFit implements CpTbt {
         int distErr = distKnown ? 0 : CLEAR_DIST_ERR;
         // StartRoute has no direction: clear the previous app's HUD arrow (upstream 83eb4ef;
         // once, so refresh() doesn't clear it again every second)
-        if (x.type == 11 && icon == 1 && hudType != -1) hudBlank();
+        if (x.type == 11 && icon == 1 && hud.arrowMayBeUp()) hudBlank();
         String how = icon == 0 ? null : CpIcons.exactIcon(x.type, x.side, x.junction, x.exit, u.state) != 0 ? "exact" : "band";
         if (icon == 0) {
-            icon = fallbackIcon(x.type, x.side, x.junction, x.exit);
-            how = icon == NO_ICON ? "blank" : x.exit != 0 ? "angle" : "type";
+            icon = TurnArrow.pick(x.type, x.side, x.junction, x.exit);
+            how = icon == TurnArrow.NONE ? "blank" : x.exit != 0 ? "angle" : "type";
         }
         logManeuver(x, u.state, icon, how, CpIcons.distStrState(u.nextStr), u.nextUnits);
-        boolean was = activeId != null;
-        activeId = id;
-        lastSendAt = t;
-        if (!was && onActive != null) onActive.run();
+        if (resend.sent(id, t) && onActive != null) onActive.run();
         // 곧 회전 화면(M-4): 차로 안내가 있는 회전이 D 안이면 순정 근거리 값, 아니면 멀리 있음 값(막대 무효, M-3)
         int[] near = near(id, u, x, icon);
         if (nearHeld) {
             // 2.4.4 후보 재설계: 뛴 거리를 한 번 붙잡는다. 계기판·HUD·막대는 앞 프레임 그대로 두고 아무것도 보내지 않는다
-            // (lastSendAt은 위에서 지금으로 했으므로 refresh()도 REFRESH_MS 동안은 다시 부르지 않는다)
+            // (보낸 때는 위에서 지금으로 했으므로(resend.sent) refresh()도 TbtResend.TURN_MS 동안은 다시 부르지 않는다)
+            // NX4 KOR (#89): farBig의 미루기(put-off)도 같은 길로 붙잡는다. 줄에는 이유(jump-hold·put-off)를 적는다
             if (debug) {
                 try {
-                    diag("CarPlay diag: maneuver " + list[0] + " type " + x.type + " remain " + u.distNext + "m -> held (jump-hold)");
+                    diag("CarPlay diag: maneuver " + list[0] + " type " + x.type + " remain " + u.distNext + "m -> held (" + nearWhy + ")");
                 } catch (Throwable e) {
                     // 남기지 않는다
                 }
@@ -1017,10 +1003,7 @@ final class CpTurnsFit implements CpTbt {
      */
     void routeSearch(Integer id, int display) {
         long t = now();
-        boolean was = activeId != null;
-        activeId = id;
-        lastSendAt = t;
-        if (!was && onActive != null) onActive.run();
+        if (resend.sent(id, t) && onActive != null) onActive.run();
         cluster.tbtInfo(display, 0, 0f, 0f, CLEAR_DIST_ERR, 0, CLEAR_UNIT, 0, 0);
         barOut.send(context, 0, t);
         shown = true;
@@ -1038,18 +1021,19 @@ final class CpTurnsFit implements CpTbt {
         crossroadAt = t;
         cluster.tbtSubInfo2C(HUD_CLEAR_UNIT, HUD_CLEAR_TENTHS, HUD_NO_POINT, HUD_CLEAR_UNIT, HUD_CLEAR_TENTHS, HUD_NO_POINT,
                 HUD_CLEAR_UNIT, HUD_CLEAR_TENTHS, HUD_NO_POINT);
-        cluster.turnListNew(new byte[] { (byte) 0xF2, 0 });
+        cluster.turnListNew(HudList.empty());
         hudShown = true;
-        lastHud = null;
-        hudType = -1;
-        hudNext = 0;
-        hudRoad = null;
+        hud.forget();
     }
 
     /** 4차 리뷰 중간 1: 같은 회전에서 뛴 값 remain을 지금 받아들이면 곧 회전이 되는지(아래 near()와 같은 판단, 상태는 바꾸지 않음) */
     boolean staysNear(Maneuver x, int icon, Update u, int remain) {
         if (nearDisplay(x.type, x.side, x.junction, x.exit, icon) == null) return false;
-        int d = dynamicD(expressway(x.type) ? D_EXPRESSWAY : D_GENERAL, Math.max(u.nearFirst, remain));
+        // NX4 KOR (#89): with farBig a far value is a picture too, so a jump is held once whatever its distance
+        if (farBig) return true;
+        // NX4 KOR (#108, PR #112 review 3): the same D base as near() (staysNear is asked only on the same key, so nearBase is
+        // this turn's), so a kind change on the same turn doesn't count D from the new kind alone
+        int d = dynamicD(Math.max(u.nearBase, expressway(x.type) ? D_EXPRESSWAY : D_GENERAL), Math.max(u.nearFirst, remain));
         return remain <= (u.nearOn ? d + NEAR_EXIT_MARGIN : d);
     }
 
@@ -1065,18 +1049,32 @@ final class CpTurnsFit implements CpTbt {
 
     /**
      * 곧 회전 화면 값 {표시 번호, 옆길 비트, 방향 칸(7.5도 단위), 막대(10..90), D} 또는 멀리 있음이면 null(M-4·M-5).
-     * 조건(소유자 결정 2026-11-09, 차로 안내 조건 없음): 폰이 다음 회전까지 거리(item 10, m)를 이번 회전에 알려 줌, 곧 회전 화면이 있는 종류(목적지·경유지·출발·페리는 멀리 있음 그대로), 남은 거리 <= D.
+     * 조건(소유자 결정 2026-11-09, 차로 안내 조건 없음): 폰이 다음 회전까지 거리(item 10, m)를 이번 회전에 알려 줌, 곧 회전 화면이 있는 종류(목적지·경유지·페리는 멀리 있음 그대로, 출발은 #150부터 직진 그림), 남은 거리 <= D.
      */
     int[] near(Integer id, Update u, Maneuver x, int icon) {
         nearWhy = "no-dist";
         nearD = -1;
         nearHeld = false;
-        if (!u.distNextSeen || u.distNext < 0) return null;
+        // NX4 KOR (#109, 2026-11-28 owner's decision): with farBig, a turn the phone hasn't given a distance for yet (a guidance
+        // start: the turn comes before item 10) gets its picture with the bar full, not the icon card. Kinds with no picture: icon.
+        // Until the phone's first distance, however long (2026-12-03 owner's decision, #109): Naver Map sent it 21 s and 109 s
+        // after the start, and the 5 s cap of PR #112 review 1 showed the icon card in between
+        if (!u.distNextSeen || u.distNext < 0) return farBig ? farPicture(x, icon) : null;
         int remain = u.distNext;
         // 이 회전의 처음 거리: 차로가 오기 전부터 센다(폰이 이 회전에 처음 준 거리). 거리가 늘면 새 회전으로 본다
         String turn = id + " " + (u.list == null || u.list.length == 0 ? -1 : u.list[0]);
         String key = turn + " " + x.type;
         boolean newKey = !key.equals(u.nearKey);
+        // NX4 KOR (#108, 2026-11-28): the turn number changed (not only the kind). A kind change on the same turn (a highway exit
+        // 23 that becomes keep-right 14 around 600 m) is the same turn: its first distance, D and hysteresis go on, so the gauge
+        // doesn't refill. Before, the kind was in the key and a kind change started the turn over at that distance
+        boolean turnChanged = u.nearKey == null || !u.nearKey.startsWith(turn + " ");
+        // NX4 KOR (#150, PR #153 review 1, 3, 4): a start's (11, 18) distance 0 before any distance was taken for this turn number
+        // is "no distance yet", as turn() takes a start's shown 0. Taken as 0 m it was D 30 with the bar at 10, then held once
+        // (jump-hold) when the real distance came. A start already drawn with a distance on this turn number takes 0 as 0 m, so
+        // a bar counting down to the start point doesn't refill at 0 (review 3), also when only the kind changes 11 <-> 18
+        // (review 4, the same turn as #108). Nothing changed yet: the state stays as it was
+        if (remain == 0 && turnChanged && (x.type == 11 || x.type == 18)) return farBig ? farPicture(x, icon) : null;
         // 2.4.4 후보 재설계: 앞 판단이 "뛴 거리 붙잡기"였는지. 붙잡기는 한 번뿐이라 여기서 바로 푼다(영원히 멈추지 않음)
         boolean jumpPending = u.nearJump >= 0;
         u.nearJump = -1;
@@ -1085,9 +1083,11 @@ final class CpTurnsFit implements CpTbt {
         // 3차 리뷰 중간 2: 앞 값으로 보고 미룬 회전은 폰의 새 item 10이 없어도 PUT_OFF_MAX_MS가 지나면 미룬 값을 진짜로 받아들인다
         // (정차 중 item 10 없는 갱신·refresh만 이어질 때 큰 그림이 영영 안 나오지 않게)
         boolean putOffOver = key.equals(u.nearPutOff) && now() - u.nearPutOffAt >= PUT_OFF_MAX_MS;
-        if (newKey && !u.distNextFresh && !jumpPending && !putOffOver) {
+        if (turnChanged && !u.distNextFresh && !jumpPending && !putOffOver) {
             nearWhy = "stale-dist";
-            return null;
+            // NX4 KOR (#89): with farBig, this new turn's picture with the bar full instead of the icon card (the distance is
+            // still the last turn's until the phone's next update). The near-turn state stays as it is, as before
+            return farBig ? farPicture(x, icon) : null;
         }
         // 2.4.4 후보(베타 3, 공개 이슈 76번 2026-11-15 쏘렌토 MQ4 하이브리드·네이버 지도): 회전이 바뀌는 갱신에 item 10이
         // 새로 왔어도 값이 앞 회전의 마지막 남은 거리 이하이면 앞 회전의 값으로 보고 이번 갱신은 판단하지 않는다(멀리 있음).
@@ -1097,7 +1097,6 @@ final class CpTurnsFit implements CpTbt {
         // (미루면 곧 회전 중에 멀리 있음이 한 번 끼어 반대로 깜빡인다).
         // 재설계(니로 카카오내비 2026-11-15): 앞 회전의 마지막 값이 위로 뛴 값이면(붙잡는 중이거나 붙잡았다가 받아들인 값) 그것은
         // 이미 다음 회전의 거리다. 미루지 않는다(미루면 카카오내비의 모든 회전 전환에 멀리 있음이 한 번 낀다).
-        boolean turnChanged = u.nearKey == null || !u.nearKey.startsWith(turn + " ");
         // 4차 리뷰 중간 2: 오른 값은 RISE_SKIP_MIN 넘게 올랐고 RISE_SKIP_MS 안에 번호가 바뀔 때만 다음 회전의 거리로 본다
         // (회전 앞에서 1~2m 오른 흔들림, 오래전에 오른 값 뒤의 네이버 순서는 그대로 미룸)
         boolean riseRecent = u.nearLastJump && now() - u.nearRiseAt <= RISE_SKIP_MS;
@@ -1112,6 +1111,11 @@ final class CpTurnsFit implements CpTbt {
             // 폰이 다음 갱신을 보내면 read()가 다시 정한다
             u.distNextFresh = false;
             nearWhy = "put-off";
+            // NX4 KOR (#89): with farBig there's no far card to put between two pictures (the flash seen on 2.1.2-beta.5):
+            // keep the frame on the cluster for this one update, as jump-hold does. Nothing shown yet: the icon, as before
+            if (farBig && shown) nearHeld = true;
+            // NX4 KOR (#109): nothing shown yet (the first turn of a guidance start): this turn's picture, bar full, not the icon card
+            if (farBig && !shown) return farPicture(x, icon);
             return null;
         }
         // 2.4.4 후보 재설계(니로 카카오내비 2026-11-15 14:01:36): 카카오내비는 회전이 바뀔 때 새 회전의 거리를 옛 회전 번호로 먼저
@@ -1121,7 +1125,8 @@ final class CpTurnsFit implements CpTbt {
         // refresh()에서 지금처럼 D를 늘려 받아들인다.
         // 4차 리뷰 중간 1: 뛴 값을 받아도 곧 회전이 유지될 때만 붙잡는다. 받으면 멀리 있음이 될 값이면 바로 보낸다
         // (잘못 나간 큰 그림을 한 번 더 붙잡지 않게. D 밖이라 멀리 있음이 바른 출력인 경우도 바로 나감: KP의 D 350m 때 카카오 6@485,
-        // D 600m인 지금은 예컨대 6@700)
+        // D 600m인 지금은 예컨대 6@700). NX4 KOR (#89): 이것은 farBig을 껐을 때다. 켜면(기본) 먼 값도 그림이라 staysNear가 늘 참이고
+        // 한 번 붙잡는다
         if (!newKey && u.distNextFresh && !jumpPending && u.nearPrevLast >= 0
                 && ((u.nearPrevLast <= D_MIN && remain > u.nearPrevLast + NEAR_PASS_RISE) || remain > u.nearPrevLast + NEAR_NEW_TURN_JUMP)
                 && staysNear(x, icon, u, remain)) {
@@ -1130,14 +1135,25 @@ final class CpTurnsFit implements CpTbt {
             nearWhy = "jump-hold";
             return null;
         }
-        if (newKey) u.nearOn = false;   // 다른 회전: 히스테리시스는 새로 시작(N-3)
+        // NX4 KOR (#108, 2026-11-30, 2.2.0-beta.5 car): the phone sends the same exit again under a new number (54 -> 57 -> 60, the
+        // kind stays 23) and the new number's first distance is the old one's last (620 -> 620, then 538). It is the same spot, not a
+        // new turn: its first distance, D base and hysteresis go on, so the gauge doesn't refill at 620 m. Same kind, and the distance
+        // didn't grow (it shrinks by what the car drove since the last update)
+        boolean sameSpot = turnChanged && u.nearKey != null && u.nearType == x.type && u.nearPrevLast >= 0
+                && remain <= u.nearPrevLast
+                && u.nearPrevLast - remain <= SAME_SPOT_M + SAME_SPOT_MPS * ((now() - u.nearPrevAt) / 1000L);
+        if (turnChanged && !sameSpot) u.nearOn = false;   // 다른 회전: 히스테리시스는 새로 시작(N-3). 종류만 바뀐 같은 회전·같은 자리는 이어 감(#108)
         // 받아들였다: 미루기 상태를 비운다(4차 리뷰 낮음 2). 다른 회전(앞 회전으로 돌아감 등)을 받아들여도 비운다: 남겨 두면 나중에 미룬
         // 회전이 item 10 없이 오면 2초 한도로 그때의 묵은 값을 받는다(5차 리뷰 낮음 3)
         u.nearPutOff = null;
-        if (newKey || remain > u.nearFirst) {
-            u.nearKey = key;
+        // NX4 KOR (#108): the kind's D base, the largest seen on this turn (an exit's 1050 m stays when the kind becomes a fork)
+        int base = expressway(x.type) ? D_EXPRESSWAY : D_GENERAL;
+        if ((turnChanged && !sameSpot) || remain > u.nearFirst) {
             u.nearFirst = remain;
         }
+        u.nearBase = turnChanged && !sameSpot ? base : Math.max(u.nearBase, base);
+        u.nearKey = key;
+        u.nearType = x.type;
         // 같은 회전에서 앞 값보다 늘어난 값을 받아들였다(붙잡았던 뛴 값이거나 문턱 아래로 조금 늚, 3차 리뷰 중간 1): 그 값은 다음 회전의
         // 거리가 먼저 온 것일 수 있다(카카오내비 순서, 다음 회전이 가까우면 오름이 20m 이하). 다음 회전이 이 값 이하로 와도 미루지 않는다.
         // 네이버 지도의 묵은 값은 앞 값과 같아(늘지 않음) 그대로 미룬다
@@ -1147,25 +1163,44 @@ final class CpTurnsFit implements CpTbt {
             if (u.nearLastJump) u.nearRiseAt = now();
         }
         u.nearPrevLast = remain;
+        u.nearPrevAt = now();
         // 소유자 결정 2026-11-09: 차로 안내 조건을 뺐다(카카오내비는 카플레이로 차로 안내를 보내지 않음). D 안의 회전이면 곧 회전
         int[] disp = nearDisplay(x.type, x.side, x.junction, x.exit, icon);
         nearWhy = "type";
         if (disp == null) return null;
         // 1.7.4(2.4.3): D는 고정이 아니다(dynamicD). 기준은 일반 600m(NX4 KOR, KP는 순정 설정값 350m), 고속도로 출구 1050m, nearFirst는
         // 이 회전에 폰이 처음 준 남은 거리(늘면 늘어남, 다른 회전·재탐색이면 다시 잡음)
-        int d = dynamicD(expressway(x.type) ? D_EXPRESSWAY : D_GENERAL, u.nearFirst);
+        int d = dynamicD(u.nearBase, u.nearFirst);
         nearD = d;
         nearWhy = "far";
         // 1.7.3(N-3): 들어갈 때는 D, 이미 곧 회전이면 D + NEAR_EXIT_MARGIN을 넘어야 나간다(#67 경계에서 그림이 왔다갔다함)
         if (remain > (u.nearOn ? d + NEAR_EXIT_MARGIN : d)) {
             u.nearOn = false;
-            return null;
+            if (!farBig) return null;
+            // NX4 KOR (#89): past D, the same picture with the bar full; it shrinks from D (nearOn stays the hysteresis)
+            nearWhy = sameSpot ? "far-big+same" : "far-big";
+            return picture(x, disp, BAR_FULL, d);
         }
-        nearWhy = remain > d ? "hold" : "in-d";
+        // constant strings, no concatenation: this runs on every update inside a near turn (docs/development.md)
+        nearWhy = remain > d ? (sameSpot ? "hold+same" : "hold") : (sameSpot ? "in-d+same" : "in-d");
         u.nearOn = true;
+        return picture(x, disp, bar(remain, d), d);
+    }
+
+    /** NX4 KOR (#89): a far turn's picture with the bar full and the kind's own D (stale-dist with farBig), or null with none */
+    int[] farPicture(Maneuver x, int icon) {
+        int[] disp = nearDisplay(x.type, x.side, x.junction, x.exit, icon);
+        if (disp == null) return null;
+        int d = expressway(x.type) ? D_EXPRESSWAY : D_GENERAL;
+        nearD = d;
+        return picture(x, disp, BAR_FULL, d);
+    }
+
+    /** the near-turn values {display, side bits, direction slot, bar, D} for disp (split out of near() for farBig, #89) */
+    int[] picture(Maneuver x, int[] disp, int bar, int d) {
         // 2.4.10(1.8.1 T1-1): 고가·지하차도 낱말이 있으면 순정 번호(44·46), 옆길 0, 방향 90/270도. 다른 길 비트는 넣지 않는다(순정 옆길 0)
         int[] f = facilityNear(x.type, x.description, x.afterRoad, disp);
-        if (f != null) return new int[] { f[0], 0, f[1], bar(remain, d), d };
+        if (f != null) return new int[] { f[0], 0, f[1], bar, d };
         int bits = disp[1] < 0 ? 0 : sideBits(x.angles, disp[1]);
         // 1.8.0(2.4.7): 갈림의 다른 길 비트는 순정과 같게 넣는다. 폰이 다른 길 각도를 주지 않아도 넣는다.
         // 오른쪽 갈림(14)은 직진 비트 0(순정 side 3 = 비트 0·1), 왼쪽 갈림(13)은 오른쪽 22.5도 비트 1(순정 side 16386 = 비트 1·14,
@@ -1173,7 +1208,7 @@ final class CpTurnsFit implements CpTbt {
         if (fork(x.type)) bits |= forkOtherBit(x.type == 13);
         // 2.4.10(1.8.1 L-2): 각도 없는 진입 램프는 오른쪽 갈림 모양(순정 side 3 = 직진 비트 0 + 22.5도 비트 1). 왼쪽 통행의 거울(0 + 14)도 직진 비트
         if (onRampDefault(x.type, x.exit)) bits |= 1;
-        return new int[] { disp[0], bits, disp[2], bar(remain, d), d };
+        return new int[] { disp[0], bits, disp[2], bar, d };
     }
 
     /**
@@ -1236,6 +1271,7 @@ final class CpTurnsFit implements CpTbt {
      * 32(2.4.10 L-1), 그 밖은 출구 아이콘 그대로, 그 밖의 회전 지점과 갈림 13(1.8.0, 전에는 갈림을 Y자 25로 보냄), 각도 없는 진입 램프 13 + 22.5도
      * (2.4.10 L-2). 방향은 나가는 길 칸(각도가 없으면 종류의 기본 방향). 고가·지하차도(44·46)는 iAP2에 종류가 없어 near()가 글자로 바꾼다
      * (2.4.10 T1-1, facilityNear). 터널·톨은 쓰지 않는다. "바로 다음 안내와 겹침"(19/20)은 폰 정보로 정할 수 없어 쓰지 않는다.
+     * 출발(11·18)은 늘 직진 13(NEAR_START, #150). 돌려준 배열은 읽기만 한다(NEAR_START는 함께 쓰는 배열).
      */
     static int[] nearDisplay(int type, int side, int junction, int exit, int icon) {
         switch (type) {
@@ -1246,6 +1282,11 @@ final class CpTurnsFit implements CpTbt {
                 return left ? new int[] { NEAR_EXIT_LEFT, -1, 36 } : new int[] { NEAR_EXIT_RIGHT, -1, 12 };
             }
             case 4: case 26: return new int[] { NEAR_UTURN, -1, side == 1 ? 12 : 36 };
+            // NX4 KOR (#150, 2026-12-07 사용자 결정): 출발(11 StartRoute, 18 StartRouteWithUTurn)은 직진 큰 그림이다. 폰이 출발에 방향을
+            // 주지 않으므로 실제 길과 다를 수 있다는 것을 알고 정했다. 각도가 와도, 통행 방향·교차로 종류가 무엇이든 직진이다(아래 회전교차로
+            // 갈래보다 먼저). 전에는 큰 그림이 없는 종류라 아이콘 칸이었다(2026-12-03 Apple 지도의 첫 회전 `type 11 remain 3m`, #109).
+            // 출발 뒤 첫 안내는 회전 번호나 종류가 바뀌어 그 안내의 그림이 된다. 18의 아이콘은 각도가 없으면 유턴(TurnArrow.pick)이지만 그림은 직진
+            case 11: case 18: return NEAR_START;
             // 1.8.0: 갈림(13 왼쪽 유지, 14 오른쪽 유지)은 Y자 25가 아니라 회전 13 + 비스듬한 방향(왼쪽 337.5도 = 칸 45·비트 14,
             // 오른쪽 22.5도 = 칸 3·비트 1)이다. 옆길에는 다른 길 비트를 더한다(near(), forkOtherBit: 오른쪽 갈림 직진 비트 0,
             // 왼쪽 갈림 22.5도 비트 1). 근거: 니로 순정 운행 2026-11-17·11-20. 오른쪽 갈림은 13, dir 22.5, side 3(직진 + 22.5도),
@@ -1272,7 +1313,7 @@ final class CpTurnsFit implements CpTbt {
         }
         if (junction == 1 || type == 6 || type == 7 || type == 19 || (type >= 28 && type <= 46)) {
             // 회전교차로: 출구 아이콘 그대로 + 막대, 방향은 출구 칸
-            if (icon == NO_ICON || icon <= 0) return null;
+            if (icon == TurnArrow.NONE || icon <= 0) return null;
             // 2.4.10(1.8.1 L-1): 오른쪽 통행(side 0)이고 출구 각도를 알면 순정처럼 32 + 출구 칸. 옆길은 near()가 출구 비트와 폰이 준 다른 길
             // 각도로 채운다(순정 8208의 비트 4가 다른 길인지는 표본 1개라 모름). 들어가기(6)는 출구를 모르므로, 각도가 없으면 지금처럼 출구 아이콘
             if (side == 0 && exit != 0 && type != 6) return new int[] { NEAR_ROUNDABOUT_R, exitBit(exit), exitSlot(exit) };
@@ -1287,7 +1328,17 @@ final class CpTurnsFit implements CpTbt {
             case 49: dir = 42; break;
             case 50: dir = 6; break;
             case 3: case 5: case 9: dir = 0; break;
-            default: return null;   // 0 회전 없음, 10·12·24·25·27 목적지, 11·18 출발, 15~17 페리
+            // NX4 KOR (#136): 회전 없음(0)이라도 나가는 길 각도가 오면 그 각도의 회전으로 그린다. TMAP이 왼쪽 120도 회전을 종류 0, exit -120으로
+            // 보냈고(2026-12-03 beta.6 차, 공식 모드는 각도로 아이콘 69), 전에는 338 m부터 11 m까지 아이콘 칸이었다. 각도가 없으면 그대로 아이콘.
+            // 종류 0은 순정 표·TurnArrow.angled에 없어 TurnArrow.pick이 아이콘을 고르고, 거기서 157도 이상은 유턴(72/73)이다. 그 범위는 유턴(4)처럼
+            // 유턴 그림으로 그려 아이콘과 맞춘다(PR #138 리뷰 2)
+            case 0: {
+                if (exit == 0) return null;
+                int deg = Math.abs(exit);
+                if (deg > 180) deg = 360 - deg;
+                return deg >= 157 ? new int[] { NEAR_UTURN, -1, side == 1 ? 12 : 36 } : new int[] { NEAR_TURN, exitBit(exit), exitSlot(exit) };
+            }
+            default: return null;   // 각도 없는 0 회전 없음, 10·12·24·25·27 목적지, 15~17 페리(11·18 출발은 위에서 직진, #150)
         }
         // 2.4.4 후보(나): 종류의 기본 방향도 각도로 옆길 비트를 구한다(왼쪽 36 = 270도 = 비트 11, 칸÷3이 아님)
         return exit != 0 ? new int[] { NEAR_TURN, exitBit(exit), exitSlot(exit) } : new int[] { NEAR_TURN, streetBit((int) (dir * 7.5f)), dir };
@@ -1389,14 +1440,14 @@ final class CpTurnsFit implements CpTbt {
      * The cluster icon for a maneuver: iAP2 ManeuverType, driving side (0 right-hand
      * traffic, 1 left), junction type (0 intersection, 1 roundabout) and exit angle, as
      * the turn-by-turn build maps them, then a plain turn at an angle the table doesn't list
-     * (bandedTurn). 0: neither; turn() then uses fallbackIcon.
+     * (TurnArrow.angled, NX4 KOR #146). 0: neither; turn() then uses TurnArrow.pick.
      */
     static int icon(int type, int side, int junction, int exit, int state) {
         // 1.7.4(2.4.3): 순정 표가 받는 입력은 순정 번호(CpIcons.exactIcon, 2.4.2). 표 밖 입력만 2.4.1의 보정
         int i = CpIcons.exactIcon(type, side, junction, exit, state);
         if (i != 0) return i;
         i = legacyIcon(type, side, junction, exit);
-        return i != 0 ? i : bandedTurn(type, junction, exit);
+        return i != 0 ? i : TurnArrow.angled(type, junction, exit);
     }
 
     /**
@@ -1416,136 +1467,6 @@ final class CpTurnsFit implements CpTbt {
     }
 
     /**
-     * The cluster's "no turn icon": distances, lanes and trip still go out. Gen5W firmware
-     * (libExSLNavi RGIconIDToClusterDispType) falls back to 8; 64 showed as a spinning
-     * "loading" glyph. Below the HUD list's 64, so sendHud blanks the HUD list instead
-     * (from HMG-Seogaemo).
-     */
-    static final int NO_ICON = 8;
-
-    /**
-     * A plain intersection turn at an angle the exact table doesn't list (75 degrees, 30,
-     * left-hand traffic ...): the nearest of the three basic arrows. Slight up to 67 degrees,
-     * turn up to 112, sharp past that (the lane arrows' bands); a type that says sharp or
-     * slight keeps that. No angle (0) or a roundabout: 0 (from HMG-Seogaemo).
-     */
-    static int bandedTurn(int type, int junction, int exit) {
-        if (junction != 0 || exit == 0) return 0;
-        boolean left;
-        switch (type) {
-            case 1: case 47: case 49: left = true; break;
-            case 2: case 48: case 50: left = false; break;
-            default: return 0;
-        }
-        int a = Math.abs(exit);
-        if (a > 180) a = 360 - a;
-        int sharpness = type == 47 || type == 48 ? 2 : type == 49 || type == 50 ? 0 : a <= 67 ? 0 : a <= 112 ? 1 : 2;
-        // slight 66/71, turn 67/70, sharp 68/69 (right/left)
-        return left ? 71 - sharpness : 66 + sharpness;
-    }
-
-    /**
-     * An icon for a maneuver neither table lists, so the rest still goes out. A misleading
-     * arrow is worse than none: with an exit angle, the nearest direction arrow; a type with a
-     * clear meaning but no angle (Apple Maps and Naver Map in Korea send none), its own icon;
-     * else NO_ICON, never "straight" for a turn (from HMG-Seogaemo).
-     */
-    static int fallbackIcon(int type, int side, int junction, int exit) {
-        // departure (StartRoute) is no turn, whatever angle comes with it (upstream 83eb4ef)
-        if (type == 11) return NO_ICON;
-        // Korea Projection 2.3.0: the Korean stock numbers by type, whatever the angle (1.7.1 map 2-A):
-        // types the stock DiPO table leaves out (it then sends nothing and the previous arrow stays),
-        // with numbers the stock engine itself uses, and the stock ramps without their exact geometry
-        switch (type) {
-            case 8: case 51: return 163;        // off-ramp, change highway: highway exit, straight
-            case 9: return 160;                 // on-ramp
-            case 22: return 165;                // highway off-ramp left
-            case 23: return 164;                // highway off-ramp right
-            case 16: case 17: return 176;       // exit / change ferry
-            case 20: return 70;                 // left turn at the end of the road
-            case 21: return 67;                 // right turn at the end of the road
-            case 26: return side == 1 ? 73 : 72; // U-turn when possible
-            case 27: return 112;                // end of directions: destination ahead
-            default: break;
-        }
-        int a = bandedTurn(type, junction, exit);
-        if (a != 0) return a;
-        if (exit != 0) {
-            if (junction != 0) return roundaboutIcon(side, exit);
-            boolean left;
-            switch (type) {
-                case 1: case 47: case 49: case 13: left = true; break;
-                case 2: case 48: case 50: case 14: left = false; break;
-                default: left = exit < 0; break;
-            }
-            int deg = Math.abs(exit);
-            if (deg > 180) deg = 360 - deg;
-            if (deg >= 157) return side == 0 ? 72 : 73;
-            if (deg <= 22 && type != 1 && type != 2) return 65;
-            int sharpness = deg <= 67 ? 0 : deg <= 112 ? 1 : 2;
-            return left ? 71 - sharpness : 66 + sharpness;
-        }
-        switch (type) {
-            case 1: return 70;    // left turn
-            case 2: return 67;    // right turn
-            case 47: return 69;   // sharp left
-            case 48: return 68;   // sharp right
-            case 49: return 71;   // slight left
-            case 50: return 66;   // slight right
-            case 13: return 71;   // keep left
-            case 14: return 66;   // keep right
-            case 3: return 65;
-            case 4: case 18: return side == 0 ? 72 : 73;
-            case 5: return 172;
-            case 6: return side == 0 ? 96 : 97;   // enter a roundabout
-            case 10: case 12: return 112;
-            case 15: return 176;
-            default: return NO_ICON;       // 0 no turn, 7 exit roundabout, 11 start ...
-        }
-    }
-
-    /**
-     * A roundabout exit the exact table doesn't list for this type: first the exit angles the
-     * stock DiPO table uses, with its icons (right-hand traffic: 0 96, 90 99, 135 100, 180 102,
-     * -45 104, -90 105, -135 104; left-hand traffic: its side-1 values), then the nearest of the
-     * stock engine's 8 roundabout directions (A family; 1.7.1 map 2-C): 45-degree bands centred on
-     * 0, 45, 90 ... Left-hand traffic keeps the A family (B 192-203 can't be checked in Korea).
-     */
-    static int roundaboutIcon(int side, int exit) {
-        int e = exit;
-        if (e > 180) e -= 360;
-        else if (e < -180) e += 360;
-        if (side == 1) {
-            switch (e) {
-                case 0: return 97;
-                case 90: return 99;
-                case 120: return 100;
-                case 180: case -180: return 102;
-                case -120: return 104;
-                case -90: return 105;
-                case -30: return 107;
-                default: break;
-            }
-        } else {
-            switch (e) {
-                case 0: return 96;
-                case 90: return 99;
-                case 135: return 100;
-                case 180: case -180: return 102;
-                case -45: return 104;
-                case -90: return 105;
-                case -135: return 104;
-                default: break;
-            }
-        }
-        int a = Math.abs(e);
-        if (a <= 22) return 96;
-        if (a >= 158) return 102;
-        if (e > 0) return a <= 67 ? 97 : a <= 112 ? 99 : 100;
-        return a <= 67 ? 107 : a <= 112 ? 105 : 104;
-    }
-
-    /**
      * the maneuver's values (numbers only: no road or instruction text) when they change, up to MANEUVER_LOGS_MAX lines.
      * 2.4.10(1.8.1 T1-4, K-7·#261): 끝에 "dist str N units U"를 붙인다. N은 폰이 준 표시 거리 문자열(RouteGuidanceUpdate item 11)이
      * 0 없음(빈 값), 1 숫자, 2 숫자 아님이고 U는 그 단위(item 12, 폰 값 그대로)다. 문자열 자체는 남기지 않는다.
@@ -1562,35 +1483,6 @@ final class CpTurnsFit implements CpTbt {
                 + " state " + state + " -> icon " + icon + " (" + how + ") dist str " + distStr + " units " + distUnits);
     }
 
-
-
-    /**
-     * an upcoming turn's small icon (HUD list and turn list): 65 straight, 66-68 right, 69-71 left,
-     * 72/73 U-turn, else NO_ICON 8 (Korea Projection 2.3.0: was 64, a loading glyph on Gen5W; only
-     * HMG-API sends this slot, the stock DiPO sends no turn list)
-     */
-    static int aheadIcon(int type, int side, int junction, int exit) {
-        if (type == 1) {
-            if (exit == -120 && junction == 0) return 69;
-            if (exit == -90 && side == 0 && junction == 0) return 70;
-            if (exit == -60 && junction == 0) return 71;
-            return 70;
-        }
-        if (type == 2) {
-            if (exit == 60 && junction == 0) return 66;
-            if (exit == 90 && side == 0 && junction == 0) return 67;
-            if (exit == 120 && junction == 0) return 68;
-            return 67;
-        }
-        if (type == 3) return 65;
-        if (type == 4) return side == 0 ? 72 : 73;
-        if (type == 47) return 69;   // sharp left (47-50 from HMG-Seogaemo)
-        if (type == 48) return 68;   // sharp right
-        if (type == 49) return 71;   // slight left
-        if (type == 50) return 66;   // slight right
-        return NO_ICON;
-    }
-
     /** HUD 목록 이름의 최대 바이트(UTF-16LE). 순정 내비는 이름 칸을 0x50바이트까지 쓴다(drafts/stock-re 3-3) */
     static final int HUD_NAME_MAX = 78;
 
@@ -1604,21 +1496,17 @@ final class CpTurnsFit implements CpTbt {
         return s.substring(0, n);
     }
 
-    /** the HUD's list frame (0xF2): count, this icon, the next turn's icon, 0, road after this turn (UTF-16LE) */
+    /**
+     * NX4 KOR (#146): the HUD's turn list (HudList): this turn's icon, the next two turns' small icons and the road after
+     * this turn; the empty list for a turn with no icon (TurnArrow.NONE), so the turn before doesn't stay up
+     */
     void sendHud(int type, Integer id, Update u) {
-        if (type == NO_ICON) {
-            // no arrow for this maneuver: the empty list blanks the HUD's turn, so the previous
-            // turn's arrow doesn't stay up (from HMG-Seogaemo, seen on their car 2026-11-05)
-            if (lastHud != null && lastHud.length == 2 && lastHud[1] == 0) return;
-            // 순정 엔진의 빈 목록은 {F2, 00} 2바이트(M-2, drafts/stock-re/navi-engine-cluster.md 3-3)
-            byte[] empty = { (byte) 0xF2, 0 };
-            cluster.turnListNew(empty);
-            hudShown = true;
-            lastHud = empty;
-            hudAt = now();
-            hudType = -1;
-            hudNext = 0;
-            hudRoad = null;
+        if (type == TurnArrow.NONE) {
+            byte[] empty = hud.blank(now());
+            if (empty != null) {
+                cluster.turnListNew(empty);
+                hudShown = true;
+            }
             return;
         }
         if (type < 64) return;
@@ -1629,46 +1517,24 @@ final class CpTurnsFit implements CpTbt {
         if (m != null && list != null && list.length > 0) {
             Maneuver x = m.get(list[0]);
             if (x != null && x.afterRoad != null) road = x.afterRoad;
-            if (list.length > 1) {
-                Maneuver y = m.get(list[1]);
-                if (y != null && y.distance > 0) next = aheadIcon(y.type, y.side, y.junction, y.exit);
-                // no arrow for the next turn: the list has this turn only (count 1)
-                if (next == NO_ICON) next = 0;
-            }
+            if (list.length > 1) next = hudIcon(m.get(list[1]));
             // 셋째 칸(M-2): 순정은 아이콘을 3칸까지 채운다. 아이콘이 없는 칸은 0(그 자리 비움)
-            if (list.length > 2) {
-                Maneuver z = m.get(list[2]);
-                if (z != null && z.distance > 0) third = aheadIcon(z.type, z.side, z.junction, z.exit);
-                if (third == NO_ICON) third = 0;
-            }
+            if (list.length > 2) third = hudIcon(m.get(list[2]));
         }
-        if (hudType == type && hudNext == next && hudThird == third && hudRoad != null && hudRoad.equals(road)) return;
-        byte[] r;
-        try {
-            r = hudName(road, HUD_NAME_MAX).getBytes("UTF-16LE");
-        } catch (java.io.UnsupportedEncodingException e) {
-            return;
-        }
-        int n = r.length;
-        byte[] f = new byte[n + 5];
-        f[0] = (byte) 0xF2;
-        f[1] = (byte) (1 + (next != 0 ? 1 : 0) + (third != 0 ? 1 : 0));
-        f[2] = (byte) type;
-        f[3] = (byte) next;
-        f[4] = (byte) third;
-        System.arraycopy(r, 0, f, 5, n);
+        byte[] f = hud.list(type, next, third, road, now());
+        if (f == null) return;
         if (debug && hudLogs < HUD_LOGS_MAX) {   // NX4 KOR (#77): only with kor_tbt_log, limited (the official mod logs its own)
             hudLogs++;
             KorTbt.log("CarPlay: hud list type " + type + " next " + next + " third " + third);
         }
         cluster.turnListNew(f);
         hudShown = true;
-        lastHud = f;
-        hudAt = now();
-        hudType = type;
-        hudNext = next;
-        hudThird = third;
-        hudRoad = road;
+    }
+
+    /** NX4 KOR (#146): an upcoming turn in the HUD list: its small icon, 0 (the slot left empty) for none, no distance or no arrow */
+    static int hudIcon(Maneuver y) {
+        int i = y != null && y.distance > 0 ? TurnArrow.small(y.type, y.side, y.junction, y.exit) : 0;
+        return i == TurnArrow.NONE ? 0 : i;
     }
 
     /** the 2C value for "no point" and for guidance over, as the stock navigation sends it */
@@ -1751,11 +1617,7 @@ final class CpTurnsFit implements CpTbt {
 
     /** HUD list and extras cleared (the build's sendHudBlank) */
     void hudBlank() {
-        hudType = -1;
-        hudNext = 0;
-        hudThird = 0;
-        hudRoad = null;
-        lastHud = null;
+        hud.forget();
         crossroad = null;
         destination = null;
         // 카플레이가 HUD 목록·차로·2C를 보낸 적이 없으면 지우지 않는다: 안내하지 않던 카플레이가 순정 내비의
@@ -1864,7 +1726,7 @@ final class CpTurnsFit implements CpTbt {
             Maneuver x = m.get(list[k]);
             if (x == null || x.distance <= 0 || n >= count) continue;
             Cluster.Turn t = new Cluster.Turn();
-            t.type = aheadIcon(x.type, x.side, x.junction, x.exit);
+            t.type = TurnArrow.small(x.type, x.side, x.junction, x.exit);
             t.direction = 0;
             t.traffic = 0;
             t.no = n + 1;
@@ -1905,7 +1767,11 @@ final class CpTurnsFit implements CpTbt {
         boolean distNextSeen;
         /** 이 구성요소의 곧 회전 판단 상태: 지금 회전의 열쇠(구성요소·번호·종류)와 처음 거리(m, D 계산) */
         String nearKey;
+        /** nearKey 회전의 종류(Maneuver.type). 같은 자리 판단(NX4 KOR #108)이 갱신마다 문자열을 만들지 않고 정수로 견주려고 따로 둔다 */
+        int nearType = -1;
         int nearFirst;
+        /** NX4 KOR (#108): this turn's D base (600 or 1050 m), the largest of the kinds seen on the same turn number */
+        int nearBase = D_GENERAL;
         /** 1.7.3(N-3): 이 회전이 곧 회전으로 들어갔다(나올 때는 D + NEAR_EXIT_MARGIN을 넘어야 함). 회전이 바뀌면 풀린다 */
         boolean nearOn;
         /**
@@ -1913,6 +1779,12 @@ final class CpTurnsFit implements CpTbt {
          * 경로가 새로 시작되면 -1: 앞 경로의 거리와 견주지 않는다
          */
         int nearPrevLast = -1;
+        /**
+         * nearPrevLast를 판단한 때(ms, now()). 같은 자리 판단(SAME_SPOT_M)이 그사이 달린 거리를 셈하는 데 쓴다(NX4 KOR #108).
+         * 1초 타이머 refresh()가 같은 Update로 다시 판단해도 갱신되므로 폰이 값을 준 때가 아니라 마지막 판단 때다: 허용 거리가
+         * 실제 경과보다 작게 잡히는 쪽(덜 이어 붙이는 쪽)으로만 틀어진다
+         */
+        long nearPrevAt;
         /** 2.4.4 후보: 처음 거리 판단을 한 번 미룬 회전(같은 회전은 다시 미루지 않음, 경로가 새로 시작되면 비움) */
         String nearPutOff;
         /** nearPutOff를 미룬 때(ms, now()). PUT_OFF_MAX_MS가 지나면 새 item 10 없이도 받아들인다 */
@@ -1926,6 +1798,7 @@ final class CpTurnsFit implements CpTbt {
 
         void nearForget() {
             nearKey = null;
+            nearType = -1;
             nearOn = false;
             nearPrevLast = -1;
             nearPutOff = null;
@@ -2101,7 +1974,10 @@ final class CpTurnsFit implements CpTbt {
                 switch (it.getItemParamType()) {
                     case 1: {
                         int[] v = n > 0 ? it.getItemIntArray() : null;
-                        if (item == 10) {
+                        if (item == 12 && v != null && v.length > 0) {
+                            linkedLane = v[0];
+                            hasLinked = true;
+                        } else if (item == 10) {
                             hasAngles = true;
                             if (v != null) {
                                 angles = new int[n];

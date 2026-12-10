@@ -41,7 +41,7 @@ argument-hint: "[PR 번호 | PR URL]"
 - 리뷰·답글·댓글·보고는 존댓말 한국어로 쓴다.
 - 자동 리뷰는 PR 작성자와 같은 계정으로 달린다. 리뷰어의 글은 첫 줄 머리말 `(자동 리뷰 — ` 로, 내 반영
   답글은 커밋 SHA 로 구분한다. `user.login` 으로 가르지 않는다.
-- 이 저장소에는 PR 때 도는 CI 가 없다(release 워크플로는 `v*` 태그에서만 돈다). `gh pr checks` 는 필요한 때 한 번만 보고, 검사가 없거나 진행
+- PR 때 도는 CI 는 `drivers` 워크플로뿐이다(`drivers/`·`scripts/build-driver.sh` 가 바뀐 PR 에서 동글 드라이버를 빌드, `drivers/README.md`). release 워크플로는 `v*` 태그에서만 돈다. `gh pr checks` 는 필요한 때 한 번만 보고, 검사가 없거나 진행
   중이면 로컬 검증 결과를 근거로 삼는다. 주기적으로 조회하지 않는다.
 - 비밀값을 지킨다. `.env.local`, 서명 키(`NX4_APP_KEYS` 폴더, `NX4_MOD_KEY`)는 커밋하지 않고, 그 내용과
   비밀번호를 화면·PR·로그에 남기지 않는다. `git add -f` 를 쓰지 않는다.
@@ -137,7 +137,8 @@ PR 에 첫 줄이 `(자동 리뷰 — ` 로 시작하는 리뷰가 이미 있으
      않는다(GitHub 기본 브랜치가 `main` 이다).
    - 제목은 첫 커밋의 첫 줄 관례(영어)와 같게 한다.
    - 본문(한국어): 무엇을 바꿨나, 확인(실행한 명령과 결과 수치: `tests/mod-test.sh` 통과 건수, 빌드·엔진
-     시험을 돌렸는지), 차에서 확인할 것(해당하면 `docs/design.md` 의 항목), 남은 것, 마지막 줄
+     시험을 돌렸는지), 성능(반복해서 도는 곳에 더한 일과 그 비용 한 줄, `docs/development.md`. 문서만 바꿨으면 "해당 없음"),
+     차에서 확인할 것(해당하면 `docs/design.md` 의 항목), 남은 것, 마지막 줄
      `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
    - 아직 합쳐지지 않은 다른 PR 의 브랜치 위에 쌓였으면 본문 맨 위에 "먼저 #<base PR> 를 합쳐 주세요" 를 적는다.
 3. 이미 있으면 새 커밋만 푸시하고, 본문이 지금 상태와 맞는지 `gh pr edit <PR> --body-file -` 로 고친다.
@@ -206,8 +207,11 @@ PR 에 첫 줄이 `(자동 리뷰 — ` 로 시작하는 리뷰가 이미 있으
 ## 5. 수정과 재리뷰
 
 1. **수정** — 바뀐 범위에 맞춰 검증한다.
-   - 늘: `sh tests/mod-test.sh` 가 "모두 통과". `.env.local` 에 `HMGAPI_SRC` 가 있으면 빌드와 HMG-API 엔진
-     시험까지 돈다. "skip 빌드·HMG-API 엔진 시험" 이 나오면 PR 본문의 확인 절에 그렇게 적는다.
+   - 늘: `sh tests/mod-test.sh`(영역 인자 없이 모든 영역)가 "모두 통과". 고치는 중에는 고친 영역만(`sh tests/mod-test.sh <영역>`) 돌려도
+     되지만, 커밋·재리뷰 전에는 모든 영역을 돌린다. 테스트를 옮기거나 영역을 바꿨으면 `--each` 도 돌린다(`docs/development.md`
+     "테스트"). 입구는 영역을 한 번에 `NX4_TEST_JOBS`개씩 함께 돌리고, 도는 동안 체크아웃이 바뀌면 실패로 센다. 그래서 테스트가
+     도는 동안에는 이 트리의 파일을 고치지 않는다(고쳤으면 다시 돌린다). `.env.local` 에 `HMGAPI_SRC` 가 있으면 빌드와 HMG-API 엔진 시험(`engine`·`fit`·`build` 영역)까지 돈다. 그 영역의
+     "skip" 줄이 나오면 PR 본문의 확인 절에 그렇게 적는다.
      워크트리에는 `.env.local` 이 없으므로 `NX4_ENV_FILE=<메인 체크아웃>/.env.local sh tests/mod-test.sh` 처럼 메인
      체크아웃의 것을 가리킨다(`scripts/build-app.sh` 도 같다). 주지 않으면 빌드·엔진 시험이 "skip" 된다.
    - `app/` 를 바꿨으면: `sh scripts/build-app.sh` 가 끝까지 되는지(`ReportTest` 는 `mod-test.sh` 가 돌린다).
@@ -270,6 +274,10 @@ PR 에 첫 줄이 `(자동 리뷰 — ` 로 시작하는 리뷰가 이미 있으
      2 에서 되돌려 합치기까지 고른 경우에만 `--admin` 을 붙인다.
    - `hotfix/` 는 진행 중인 `release/` 에 합치지 않는다(`docs/git-flow.md` 규칙 12). 그 `release/` 에 고침이 필요하면
      `develop` 에 합친 뒤 `release/<판>` 에 `origin/develop` 을 합치고 판을 다음 베타(`<판>-beta.<n+1>`)로 올린다(규칙 4).
+     `develop` 에 다음 판의 작업이 이미 있으면 `develop` 을 합치지 않는다. hotfix 의 고침 커밋만 골라
+     `git cherry-pick -x <고침 커밋>` 으로 하나씩 옮긴다(판 올리기·merge 커밋은 빼고, 충돌하면 `release/` 쪽을 남기고 고침만 얹으며
+     판 세 곳은 `release/` 쪽). `feature/` PR 은 그 PR 을 합친 merge commit `M` 으로 `git cherry-pick -x --no-merges $M^1..$M^2`
+     한다(`docs/git-flow.md` 규칙 12).
    - 태그를 올리면 release 워크플로가 `production` 승인을 기다린 뒤 배포 묶음을 만들어 GitHub 릴리스에 올린다
      ([`docs/release.md`](../../../docs/release.md)). 승인은 사용자가 Actions 화면에서 한다. 대신 승인하거나
      승인 여부를 짐작해 말하지 않는다.

@@ -1,7 +1,7 @@
 #!/bin/sh
-# [지금 재부팅] 시험용으로 root 감시자(bin/status.sh --watch)를 흉내 낸다. adb root가 되어 있어야 한다.
-#   sh tests/emu/watch.sh off           감시자 파일·재부팅 결과·앱의 요청 기록을 지운다(감시자 없음)
-#   sh tests/emu/watch.sh on            감시자 파일(boot, until=지금+600초)을 쓴다
+# [지금 재부팅] 테스트용으로 root의 요청 받기(서비스 req → bin/status.sh --take, #82)를 흉내 낸다. adb root가 되어 있어야 한다.
+# 에뮬레이터에는 hmgapid가 없어 관리 앱은 요청 파일만 쓰고 서비스를 부르지 않은 채 답을 기다린다(StatusActivity.askRoot).
+#   sh tests/emu/watch.sh off           재부팅 결과·앱의 요청 기록을 지운다
 #   sh tests/emu/watch.sh answer <code> 앱이 쓴 reboot.req의 id로 재부팅 결과를 쓴다
 #                                       code: install·fix·sysw·old·bad·guard·cmd (앱의 Report.rbAnswer 참고)
 # 방법은 docs/emulator-test.md.
@@ -15,16 +15,10 @@ APPF=/data/data/io.github.jayparklab.nx4kor/files
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
 BOOT=$($ADB shell cat /proc/sys/kernel/random/boot_id | tr -d '\r')
-UP=$($ADB shell cat /proc/uptime | tr -d '\r' | cut -d. -f1)
 case $1 in
   off)
-    $ADB shell rm -f $T/nx4-kor-watch.txt $T/nx4-kor-reboot-result.txt $APPF/reboot.req $APPF/reboot-stuck.txt
-    echo "watch off" ;;
-  on)
-    printf 'boot=%s\nuntil=%s\n' "$BOOT" $((UP+600)) > $D/w
-    $ADB push $D/w $T/nx4-kor-watch.txt >/dev/null
-    $ADB shell chmod 644 $T/nx4-kor-watch.txt
-    echo "watch on: until $((UP+600)) (now $UP)" ;;
+    $ADB shell rm -f $T/nx4-kor-reboot-result.txt $APPF/reboot.req $APPF/reboot-stuck.txt
+    echo "off: 결과·요청 기록을 지움" ;;
   answer)
     [ -n "$2" ] || { echo "code를 주세요: install fix sysw old bad guard cmd" >&2; exit 2; }
     REQ=$($ADB shell cat $APPF/reboot.req 2>/dev/null | tr -d '\r')
@@ -35,5 +29,5 @@ case $1 in
     $ADB push $D/r $T/nx4-kor-reboot-result.txt >/dev/null
     $ADB shell chmod 644 $T/nx4-kor-reboot-result.txt
     echo "answer $2 for id $ID" ;;
-  *) echo "sh watch.sh off | on | answer <code>" >&2; exit 2 ;;
+  *) echo "sh watch.sh off | answer <code>" >&2; exit 2 ;;
 esac

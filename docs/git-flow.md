@@ -10,7 +10,7 @@
 | `develop` | `main` (처음 한 번) | — | 다음 판을 모으는 곳 |
 | `feature/<주제>` | `develop` | `develop` | 기능, 고침, 문서, 시험 등 모든 일반 작업 |
 | `release/<판>` | `develop` | `main`, `develop` | 판 번호 올리기, 차에서 확인만. 고침은 `develop`에서(규칙 12) |
-| `hotfix/<판>` | `main` | `main`, `develop` (진행 중인 `release/`에는 넣지 않음. 필요하면 `develop`을 그 `release/`에 합쳐 다음 베타를 냄, 규칙 12) | 배포한 판의 급한 고침 |
+| `hotfix/<판>` | `main` | `main`, `develop` (진행 중인 `release/`에는 넣지 않음. 필요하면 `develop`을 그 `release/`에 합쳐 다음 베타를 냄. `develop`에 다음 판의 작업이 있으면 체리픽, 규칙 12) | 배포한 판의 급한 고침 |
 
 ## 규칙
 
@@ -41,7 +41,7 @@
    - 태그는 지우거나 옮기지 않습니다. 틀렸으면 다음 번호로 새로 답니다.
 7. **배포 묶음**(`scripts/build.sh`의 결과)은 태그(`v<판>` 또는 `v<판>-beta.<n>`)를 단 커밋에서, 배포용 키로만 만듭니다. 태그를 올리면 GitHub Actions가 `production` 환경의 키로 만들어 릴리스에 올립니다([`release.md`](release.md)). PC에서 만들 때는 `.env.local`이 가리키는 배포용 키(저장소 밖)를 씁니다. 같은 태그로 다시 만들어 이미 낸 파일을 바꾸지 않습니다(서명이 만들 때마다 달라 SHA-256이 바뀝니다). 커밋하지 않은 수정이 있으면 만들지 않습니다(USB `README.txt`에 "커밋하지 않은 수정 포함"이 찍힙니다).
 8. **합치기 전에 확인합니다.**
-   - 모든 PR: `sh tests/mod-test.sh`가 "모두 통과", 바뀐 동작에 맞게 문서(`README.md`, `docs/`)를 고침
+   - 모든 PR: `sh tests/mod-test.sh`(영역 인자 없이 모든 영역. 영역을 한 번에 `NX4_TEST_JOBS`개씩 함께 돌림)가 "모두 통과", 테스트 영역을 나누거나 옮긴 PR은 `--each`도 "모두 통과", 바뀐 동작의 테스트를 [`development.md`](development.md) "테스트" 규칙대로 그 영역 파일에 둠, 바뀐 동작에 맞게 문서(`README.md`, `docs/`)를 고침
    - `release/`·`hotfix/`: `.env.local`에 `HMGAPI_SRC`를 두어 빌드·HMG-API 엔진 시험까지 통과, `docs/design.md`의 "차에서 확인할 것" 중 해당 항목 확인
    - 관리 앱을 바꾼 PR: [`docs/emulator-test.md`](emulator-test.md)의 시나리오와 [지금 재부팅] 흐름
 9. **강제 푸시(`--force`)는 `main`·`develop`에 하지 않습니다.** 작업 브랜치도 PR을 연 뒤에는 하지 않습니다.
@@ -57,6 +57,19 @@
     - `release/<판>`에서 시작하는 `feature/`(release에 고침을 옮겨 넣던 길, 예: #35)는 만들지 않습니다. `hotfix/`도 진행 중인 `release/`에 합치지 않습니다.
       - 고침은 `develop`에 합칩니다.
       - 그 고침이 든 묶음이 필요하면 판을 올리지 않고 같은 `release/<판>`에 `origin/develop`을 합친(merge commit) 뒤, 판을 다음 베타(`<판>-beta.<n+1>`)로 올리고 `v<판>-beta.<n+1>`을 답니다(규칙 4, 아래 "릴리스"). `develop`에 그 사이 들어온 다른 변경도 함께 들어오므로, 이번 판에 넣고 싶지 않은 것이 있으면 합치기 전에 사용자에게 묻습니다.
+      - **`develop`에 다음 판의 작업이 이미 있으면 체리픽합니다**(2026-11-26 사용자 결정. 2.1.2-beta.2 때 `develop`에 2.2.0의 USB Wi-Fi 동글 PR #69가 먼저 들어옴).
+        - 이번 판에 넣을 PR도 먼저 평소처럼 `develop`에 합칩니다(merge commit, 규칙 5).
+        - 그다음 `origin/develop`을 합치지 않고, 그 PR이 가져온 커밋만 `release/<판>`으로 옮깁니다. 범위는 그 PR을 `develop`에 합친 merge commit `M`의 두 부모로 잡습니다. `M^1`은 PR이 들어오기 전의 `develop`, `M^2`는 리뷰된 head입니다:
+          `M=$(gh pr view <PR> --json mergeCommit -q .mergeCommit.oid)`, `git cherry-pick -x --no-merges $M^1..$M^2`
+          - PR이 그 사이 `develop`을 합쳤어도, 그때 따라온 다른 PR의 커밋은 `M^1`에 이미 있어 범위에 들지 않습니다. `--no-merges`는 PR 안의 `develop` 합치기 커밋을 뺍니다(PR #79 리뷰 1).
+          - PR의 첫 커밋이나 갈라져 나온 커밋을 손으로 적지 않습니다(`A..B`에는 `A`가 들지 않아 첫 커밋이 빠지기 쉬움, 리뷰 2).
+          - `-x`가 원래 커밋을 메시지에 남깁니다.
+          - `$M^1..$M^2`는 `feature/` PR에 씁니다. `hotfix/`의 고침을 진행 중인 `release/`로 옮길 때는 범위로 옮기지 않습니다(PR #79 리뷰 6·7). hotfix 브랜치에는 판 올리기 커밋과 `develop`·`main`을 합친 커밋이 섞여 있고, 범위가 `main`에만 있는 커밋까지 잡을 수 있습니다. 2.1.1의 PR #72를 범위로 옮기면 첫 커밋에서 충돌로 멈춥니다.
+            - 고침 커밋만 골라 하나씩 옮깁니다: `git cherry-pick -x <고침 커밋>`. 판 올리기 커밋("Release <판>: bump the version")과 merge 커밋은 옮기지 않습니다. 판은 `release/`의 다음 베타로 둡니다.
+            - 충돌하면 `release/` 쪽을 남기고 그 위에 hotfix의 고침만 얹습니다. 판 세 곳(`version`, `versionName`, `versionCode`)은 `release/` 쪽 그대로입니다. 그다음 `git cherry-pick --continue` 합니다. hotfix 커밋은 `main` 위에서 썼으므로, 충돌한 곳을 hotfix 쪽으로 통째로 풀면 `main`의 옛 내용이 돌아오고 `release/`에 든 것이 지워집니다(PR #79 리뷰 9. 2.1.1을 `develop`에 되돌려 합친 `6ea7198`도 이렇게 풂). 고침만 가려내기 어려우면 `git cherry-pick --abort` 하고 사용자에게 묻습니다.
+        - 옮긴 뒤 옮긴 커밋 목록이 그 PR의 커밋과 같은지 봅니다(`git log --oneline $M^1..$M^2 --no-merges`와 옮긴 커밋의 `cherry picked from` 줄). 다음 판의 merge commit이 조상이 아닌지(`git merge-base --is-ancestor <다음 판의 합친 커밋> HEAD`가 실패)도 봅니다. 복사된 커밋은 이 확인에 걸리지 않으므로 목록 대조가 먼저입니다.
+        - 그다음 테스트하고 판을 다음 베타로 올립니다. 판이 이미 태그 없는 다음 베타면(먼저 올려 둔 경우, 2.1.2-beta.2의 `41c4026`) 그대로 둡니다(리뷰 5).
+        - 정식으로 낸 뒤 `release/<판>`을 `develop`으로 되돌려 합칠 때는 같은 변경이 원래 커밋과 체리픽으로 두 벌 있습니다. 내용이 같아 대개 그대로 합쳐집니다. 겹친 변경이 충돌하면 `develop` 쪽을 따르되, 판 세 곳(`version`, `versionName`, `versionCode`)은 `release/` 쪽을 따릅니다(2.1.1의 `6ea7198`와 같음, 리뷰 4).
       - 예전(2.0.3-beta.1까지)에는 파일의 판에 베타 꼬리가 없어, 고칠 때마다 `develop`에서 `release/`를 다음 판으로 다시 자르고 지난 `release/`를 지웠습니다(`release/2.0.0`의 `v2.0.0-beta.4` 다음이 `release/2.0.1`의 `v2.0.1-beta.1`, … `release/2.0.3`). 지난 `release/`를 지울 때는 끝 커밋에 베타 태그가 있는지 먼저 봅니다(`git tag --points-at origin/release/<판>`). 없으면 지우지 말고 사용자에게 묻습니다.
     - 데스크톱 앱이 `main`에서 만든 워크트리 세션도 작업 브랜치는 `origin/develop`에서 만듭니다.
 13. **`main`의 README 안내만 바꾸는 예외**(2026-11-23 사용자 결정). `main`에 정식 판이 아직 없는 동안, 저장소 첫 화면(`main`의 README)에 보일 안내를 넣을 때 씁니다. 그 안내와 어긋나는 README 줄(예: "릴리스 묶음은 없어 직접 만듭니다")도 함께 고칩니다.
@@ -65,6 +78,7 @@
     - 판 번호와 태그는 바꾸지 않습니다. `develop`으로 되돌려 합치지 않습니다(내용이 이미 있음).
     - 이 브랜치는 규칙 2(이름의 판), 규칙 3(`develop`에도 합침), 규칙 6(`v<판>` 태그), 규칙 10(양쪽에 합친 뒤 지움), 규칙 12(새 작업은 `develop`에서)의 예외입니다. README 말고 다른 파일은 넣지 않습니다.
     - `main`에 합친 뒤 바로 지웁니다. 다음에 또 쓰면 같은 이름으로 다시 만듭니다.
+14. **Claude는 커밋·푸시·PR·태그를 사용자가 시킬 때만 합니다**(`CLAUDE.md`가 가리키는 규칙). `pr-review-cycle`처럼 그 일을 포함한 절차를 사용자가 시켰으면 그 절차가 정한 범위에서 합니다.
 
 ## 흐름
 
@@ -117,6 +131,7 @@ git push origin v<판>-beta.<n>
 차 확인에서 고칠 것이 나오면 그 `release/`에서 고치지 않습니다(규칙 12).
 1. `develop`에서 시작한 `feature/`로 고쳐 `develop`에 합칩니다.
 2. `release/<판>` 워크트리에서 `git fetch origin`, `git merge origin/develop`으로 고침을 들입니다(merge commit).
+   - `develop`에 다음 판의 작업이 이미 있으면 합치지 않고, 그 고침의 PR만 규칙 12대로 체리픽합니다(`git cherry-pick -x --no-merges $M^1..$M^2`).
    - 그 사이 `hotfix/`가 판을 올려 `develop`에 들어갔으면 판 세 곳(`mod.json` `version`, `versionName`, `versionCode`)이 충돌합니다. 판은 `release/` 쪽의 다음 베타(`<판>-beta.<n+1>`)로, `versionCode`는 낸 묶음 중 가장 큰 값보다 1 크게(규칙 4, 보통 두 쪽 중 큰 값 + 1) 풀고, 3의 판 올리기를 그 merge commit에서 함께 합니다.
 3. 판을 `<판>-beta.<n+1>`로, `versionCode`를 낸 묶음 중 가장 큰 값 + 1(보통 지난 베타 + 1)로 바꿔 커밋하고 푸시한 뒤 `v<판>-beta.<n+1>`을 답니다(위와 같은 순서).
 

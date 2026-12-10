@@ -1,7 +1,7 @@
 #!/bin/sh
 # 에뮬레이터에 NX4 KOR 관리 앱용 가짜 상태 파일을 넣는다(시나리오 하나). adb root가 되어 있어야 한다.
 #   sh tests/emu/scen.sh <시나리오>
-#   시나리오: ready | connected | installing | reboot | failed | nowireless | nowifipart | nocar | nobb | hint | bootguard | bootguard2
+#   시나리오: ready | connected | reconnect | reconnectdg | installing | reboot | failed | nowireless | nowifipart | dongleoff | donglegone | nocar | nobb | hint | bootguard | bootguard2
 # 차에서는 bin/status.sh(상태), USB 설치기(진행·알림)가 쓰는 파일이다. 힌트는 2.0.x 서비스가 쓰던 것(2.1.0에는 쓰는 곳 없음, 앱은 그대로 읽음).
 # 방법은 docs/emulator-test.md.
 B=$(cd "$(dirname "$0")/../.." && pwd)
@@ -22,9 +22,9 @@ product=NX4.KOR.0000.V039.001.260902
 targetdir=/system/onebin/nx4_kr
 pkgver=2.0.0
 tested=yes
-hmgapi=version 1.1.0-rc.10 build 2026-11-25
+hmgapi=version 1.1.0 build 2026-11-28
 wm=yes
-wm_ver=2.2.0-rc.9
+wm_ver=2.2.0
 wm_on=yes
 wm_hooks=on
 bridge=on
@@ -68,6 +68,17 @@ case $S in
   connected)
     { base; echo "cp_conn=1"; echo "state=done"; verdict connected 0 "무선 카플레이 연결됨" no "설치: 끝남" "무선 Wi-Fi: 켜짐(HMG-API)" "폰 연결: 카플레이 1대 연결됨"; } > $D/status
     prog 100 done "무선 카플레이·안드로이드 오토 준비됨." "" > $D/prog ;;
+  reconnect)
+    # 공식 무선 모드가 프로젝션 AP를 요청한 내비(#122): [지금 재부팅] 바로 위의 [무선 다시 붙이기]
+    { base; echo "cp_conn=1"; echo "state=done"; echo "rc_btn=yes"; verdict connected 0 "무선 카플레이 연결됨" no "설치: 끝남" "무선 Wi-Fi: 켜짐(HMG-API)" "폰 연결: 카플레이 1대 연결됨"; } > $D/status
+    prog 100 done "무선 카플레이·안드로이드 오토 준비됨." "" > $D/prog ;;
+  reconnectdg)
+    # 칩이 없고 USB Wi-Fi 동글로 무선 카플레이를 쓰는 내비(#60·#122): 버튼은 셋([USB 진단 기록 모으기]·[무선 다시 붙이기]·[지금 재부팅]).
+    # [무선 다시 붙이기]의 확인 창은 동글 켜기까지 말한다(2026-12-05 [동글 켜기]를 합침). 판정과 버튼 위 세 줄 안내 띠가 함께 보이는지 본다(PR #145 리뷰 3)
+    { base | sed -e 's/^chip=yes/chip=no/'; echo "cp_conn=1"; echo "state=done"
+      echo "dongle_drivers=yes"; echo "dongle=0bda:b831 rtl8831bu"; echo "dongle_on=rtl8831bu"; echo "dongle_btn=yes"; echo "dongle_used=yes"; echo "rc_btn=yes"
+      verdict connected 0 "무선 카플레이 연결됨" no "설치: 끝남" "무선 Wi-Fi: 켜짐(HMG-API)" "폰 연결: 카플레이 1대 연결됨"; } > $D/status
+    prog 100 done "무선 카플레이·안드로이드 오토 준비됨." "" > $D/prog ;;
   installing)
     { base | noap | sed -e 's/^hooks=on/hooks=off/' -e 's/^hookmap=verified/hookmap=none/'; echo "cp_conn=0"; echo "state=run"
       verdict installing 1 "설치 중입니다. 끝날 때까지 기다려 주세요." no "설치: 진행 중" "무선 Wi-Fi: 꺼짐" "폰 연결: 지금 연결된 폰 없음"; } > $D/status
@@ -90,6 +101,22 @@ case $S in
     M="이 차의 내비에는 Wi-Fi 부품이 없는 것으로 보여 무선 카플레이·안드로이드 오토를 쓸 수 없습니다. 유선 연결과 계기판 길안내는 그대로 쓸 수 있습니다."
     { base | noap | sed -e 's/^chip=yes/chip=no/' -e 's/^wlan0=yes/wlan0=no/' -e 's/^ap_boot=yes/ap_boot=no/' -e 's/^ap_fail=no/ap_fail=yes/'; echo "cp_conn=0"; echo "state=done"
       verdict nowifipart 1 "$M" no "설치: 끝남" "무선 Wi-Fi: 부품 없음(USB 동글 필요)" "폰 연결: 지금 연결된 폰 없음"; } > $D/status
+    prog 100 done "설치를 마쳤습니다." "" > $D/prog ;;
+  dongleoff)
+    # 칩이 없는 내비에 부팅 뒤 USB Wi-Fi 동글을 꽂았고 아직 켜지 않음(#60): [무선 다시 붙이기](누르면 동글을 켬, 2026-12-05 [동글 켜기]를
+    # 합침)와 표의 "USB Wi-Fi 동글" 줄
+    M="USB Wi-Fi 동글이 꽂혀 있지만 아직 켜지 않았습니다. 오른쪽 아래 [무선 다시 붙이기]를 눌러 주세요."
+    { base | noap | sed -e 's/^chip=yes/chip=no/' -e 's/^wlan0=yes/wlan0=no/' -e 's/^ap_boot=yes/ap_boot=no/'; echo "cp_conn=0"; echo "state=done"
+      echo "dongle_drivers=yes"; echo "dongle=0bda:b831 rtl8831bu"; echo "dongle_on=none"; echo "dongle_btn=yes"; echo "rc_btn=yes"
+      verdict dongleoff 1 "$M" no "설치: 끝남" "무선 Wi-Fi: 동글 꽂힘(켜기 전)" "폰 연결: 지금 연결된 폰 없음"; } > $D/status
+    prog 100 done "설치를 마쳤습니다." "" > $D/prog ;;
+  donglegone)
+    # 칩이 없는 내비에서 쓰던 USB Wi-Fi 동글을 뺌(진단 USB를 꽂으려고 등): 순정 자리의 드라이버는 재부팅 전까지 남음. 동글 차라
+    # [무선 다시 붙이기]는 보임(누르면 동글을 찾아 켜려 하고 없으면 nodongle 안내)
+    M="USB Wi-Fi 동글이 빠져 있습니다. 다시 꽂으면 자동으로 켭니다(꽂고 1분쯤 뒤 화면을 다시 열어 확인해 주세요)."
+    { base | noap | sed -e 's/^chip=yes/chip=no/' -e 's/^wlan0=yes/wlan0=no/'; echo "cp_conn=0"; echo "state=done"
+      echo "dongle_drivers=yes"; echo "dongle=none"; echo "dongle_on=rtl8831bu"; echo "dongle_btn=yes"; echo "dongle_used=yes"; echo "rc_btn=yes"
+      verdict donglegone 1 "$M" no "설치: 끝남" "무선 Wi-Fi: 동글 빠짐" "폰 연결: 지금 연결된 폰 없음"; } > $D/status
     prog 100 done "설치를 마쳤습니다." "" > $D/prog ;;
   nocar)
     M="지원하지 않는 차입니다(투싼 NX4 한국 내수 260902 전용). 아무것도 바꾸지 않았습니다."

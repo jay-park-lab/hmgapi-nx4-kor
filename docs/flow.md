@@ -2,7 +2,7 @@
 
 2.1.0에서 설치부터 무선 연결, 관리 앱, 지우기까지 무엇이 어떤 차례로 도는지 그림으로 모았습니다. 자세한 규칙과 근거는 [`design.md`](design.md)에 있고, 이 문서는 그 요약입니다. 둘이 다르면 `design.md`와 코드가 맞습니다.
 
-> 2.1.0 흐름은 2026-11-25 차(2.1.0-beta.3)에서 무선을 빼고 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)). 테스트한 차는 Wi-Fi 부품이 없어 "재부팅 뒤 무선 연결"은 `nowifipart` 갈래만 봤고, 무선 연결은 동글로 확인합니다([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). PC 테스트의 HMG-API 엔진은 2.1.1부터 1.1.0-rc.10입니다.
+> 2.1.0 흐름은 2026-11-25 차(2.1.0-beta.3)에서 무선을 빼고 확인했습니다([#23](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/23)). 테스트한 차는 Wi-Fi 부품이 없어 "재부팅 뒤 무선 연결"은 `nowifipart` 갈래만 봤고, 무선 연결은 동글로 확인했습니다(2026-11-30 2.2.0-beta.4부터 RTL8831BU로 무선 카플레이 동작, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)). PC 테스트의 HMG-API 엔진은 2.1.1부터 1.1.0-rc.10입니다.
 
 ## 1. 누가 무엇을 하나
 
@@ -11,7 +11,7 @@
 | USB 설치기(`usb/troubleShooter`, root) | HMG-API 확인·업데이트 넘기기, 옛 2.0.x 되돌리기, 공식 무선 모드 설치(`--any-car`), nx4-kor 설치, NX4 map 만들기·확인, 적용, 진행 기록, 지우기 |
 | HMG-API(`hmgapid`, 엔진, zygote 훅) | 모드 설치·계획·적용, map, 부팅 때 훅 올리기, 프로젝션 AP 지기(Wi-Fi), 앱·서비스·타일 |
 | 공식 무선 모드(`wireless-carplay-aa`, 고치지 않음) | 무선 카플레이·안드로이드 오토 훅, 계기판·HUD 길안내, 프로젝션 AP 요청(`"wifi": {"projection": true}`) |
-| nx4-kor 모드(이 저장소) | 관리 앱과 앱 메뉴 타일, 앱이 부르는 `launch` 서비스(`bin/status.sh`), Wi-Fi 칩이 없는 차에서 HMG-API 지기의 다시 시도를 멈추는 `nochip` 서비스(부팅 때, `svc/nochip.sh`), 한국 카플레이 길안내(DiPO 안 `hooks.jar`: 자기 iAP2 길안내 리스너로 받아 KP 보정으로 계기판·HUD에 보내고, 공식 모드가 보내는 값을 `change` 훅으로 그것으로 바꿈, [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67)). 시스템 파일·Wi-Fi 설정은 건드리지 않음 |
+| nx4-kor 모드(이 저장소) | 관리 앱과 앱 메뉴 타일, 앱이 부르는 `launch` 서비스(`bin/status.sh`)와 USB 진단 수집 서비스(`svc/diag.sh`), Wi-Fi 칩이 없는 차에서 HMG-API 지기의 다시 시도를 멈추는 `nochip` 서비스(부팅 때, `svc/nochip.sh`), 한국 카플레이 길안내(DiPO 안 `hooks.jar`: 자기 iAP2 길안내 리스너로 받아 KP 보정으로 계기판·HUD에 보내고, 공식 모드가 보내는 값을 `change` 훅으로 그것으로 바꿈, [#67](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/67). 순정 내비 안에서는 단속 정보 프레임의 곧 회전 게이지 막대 칸만 폰 막대로 바꿈, [#96](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/96)), 순정 iAP2 서버 안에서 공식 모드의 카플레이 채널 넘기기가 예외로 끝나면 그 연결을 다시 부름([#131](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/131)), 같은 서버 안에서 순정 iAP2 라이브러리의 여섯 곳을 메모리에서만 바꿔 카플레이 차선 안내를 DiPO까지 들임([#90](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/90)), DiPO 안에서 카플레이 디코더 실패·화면 시간 초과가 오면 폰에 키 프레임을 요청함(그림 멈춤 복구, 2초에 한 번까지, [#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122)). 시스템 파일·Wi-Fi 설정은 건드리지 않음 |
 
 ```mermaid
 flowchart LR
@@ -47,27 +47,26 @@ flowchart LR
 
 ### 시작 전 확인
 
-이 그림의 멈춤은 모두 아무것도 바꾸지 않고, 진행 기록도 쓰지 않습니다. 차례는 설치기(`usb/troubleShooter`)가 도는 차례입니다(스틱 확인, NEMESIS 확인, Korea Projection 패키지 확인, HMG-API 기다리기, 진단 기록 묻기, HMG-API 확인 순. 스틱·NEMESIS·Korea Projection 확인에서 멈출 때는 기다리지 않고 진단 기록만 묻고 멈춤). NEMESIS와 Korea Projection 패키지는 HMG-API 설치기로 넘기기(HMG-API를 설치·업데이트하고 재부팅) 전에 봅니다.
+이 그림의 멈춤은 모두 아무것도 바꾸지 않고, 진행 기록도 쓰지 않습니다. 차례는 설치기(`usb/troubleShooter`)가 도는 차례입니다(스틱 확인, NEMESIS 확인, Korea Projection 패키지 확인, HMG-API 기다리기, HMG-API 확인 순. 스틱·NEMESIS·Korea Projection 확인에서 멈출 때는 기다리지 않고 멈춤). NEMESIS와 Korea Projection 패키지는 HMG-API 설치기로 넘기기(HMG-API를 설치·업데이트하고 재부팅) 전에 봅니다.
 
 ```mermaid
 flowchart TD
   S(["Update OTA 누름<br/>(부팅이 끝나면 바로 눌러도 됨)"]) --> UN{"NX4/UNINSTALL<br/>또는 UNINSTALL-ALL?"}
-  UN -->|"예"| DEL["아래 5절 지우기로<br/>(먼저 HMG-API 기다리기 → 진단 기록 묻기)"]
+  UN -->|"예"| DEL["아래 5절 지우기로<br/>(먼저 HMG-API 기다리기)"]
   UN -->|"아니요"| S0{"0. 스틱 확인<br/>묶음(install·wireless)이 있고<br/>nx4-kor가 2.1.0 꼴?"}
-  S0 -->|"아니요<br/>(묶음 없음, 2.0.x 꼴)"| STOP0["진단 기록을 물은 뒤 멈춤:<br/>2.1.0 이후의 USB 묶음을 써 주세요"]
+  S0 -->|"아니요<br/>(묶음 없음, 2.0.x 꼴)"| STOP0["멈춤:<br/>2.1.0 이후의 USB 묶음을 써 주세요"]
   S0 -->|"예"| NMS{"NEMESIS(/system/xbin/nemesis)가 있나?<br/>(이슈 75)"}
-  NMS -->|"예"| STOPN["진단 기록을 물은 뒤 멈춤:<br/>NEMESIS가 깔린 차에는 설치하지 않음<br/>(NMS_MSG, HMG-API도 그대로)"]
+  NMS -->|"예"| STOPN["멈춤:<br/>NEMESIS가 깔린 차에는 설치하지 않음<br/>(NMS_MSG, HMG-API도 그대로)"]
   NMS -->|"아니요"| KPKG{"NEMESIS의 Korea Projection 패키지<br/>(/data/nemesis/apps/korea.projection)가 있나?"}
-  KPKG -->|"예"| STOPK["진단 기록을 물은 뒤 멈춤:<br/>NEMESIS에서 Korea Projection을 지우고<br/>내비를 재부팅한 뒤 다시(KORPROJ_MSG)"]
+  KPKG -->|"예"| STOPK["멈춤:<br/>NEMESIS에서 Korea Projection을 지우고<br/>내비를 재부팅한 뒤 다시(KORPROJ_MSG)"]
   KPKG -->|"아니요"| HW{"HMG-API(hmgapid·/data/hmgapi)가 있고<br/>ping에 답하지 않음?"}
   HW -->|"예"| WAIT["답할 때까지 3초마다 다시 물음<br/>(부팅 뒤 300초까지, 적어도 30초)<br/>토스트: HMG-API가 준비되기를 기다리는 중"]
-  HW -->|"아니요<br/>(답함, 또는 HMG-API 없음)"| DIAG
-  WAIT --> DIAG["진단 기록을 모을지 화면에서 물음<br/>(DiagActivity, 60초, 아무것도 바꾸기 전)"]
-  DIAG --> H{"HMG-API가 있나?"}
+  HW -->|"아니요<br/>(답함, 또는 HMG-API 없음)"| H
+  WAIT --> H{"HMG-API가 있나?"}
   H -->|"없음 +<br/>스틱에 HMG-API 묶음 있음"| HU["스틱의 HMG-API 설치기로 넘김<br/>→ 재부팅 → Update OTA 한 번 더"]
   H -->|"없음 +<br/>스틱에도 없음"| STOP1["멈춤: HMG-API를 먼저<br/>설치하거나 올려 주세요"]
   H -->|"있지만<br/>기다려도 응답 없음"| STOP2["멈춤: 재부팅하고 다시"]
-  H -->|"있고 응답함"| VER{"최소 판 이상?<br/>(1.1.0-rc.10와 두 모드의 hmgapi 중 높은 것)"}
+  H -->|"있고 응답함"| VER{"최소 판 이상?<br/>(1.1.0와 두 모드의 hmgapi 중 높은 것)"}
   VER -->|"낮음 +<br/>스틱의 HMG-API가 그 판 이상"| HU
   VER -->|"낮음 +<br/>스틱에 없거나 낮음"| STOP1
   VER -->|"예"| BK{"2.0.x 기록(backup)이 남았는데<br/>스틱에 legacy-2.0이 없음?"}
@@ -83,7 +82,7 @@ flowchart TD
 
 - NEMESIS 확인은 실행 파일 `/system/xbin/nemesis`만 봅니다(HMG-API가 NEMESIS를 알아보는 기준과 같음, [#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75)). 새 설치·업데이트·같은 판 다시 설치를 모두 막고, 지우기(5절)는 막지 않습니다. NEMESIS 1.17 차의 HMG-API 올리기·다시 설치는 HMG-API 릴리스의 USB로 안내합니다.
 - Korea Projection 패키지 확인은 그 패키지 폴더만 봅니다(NEMESIS 실행 파일 없이 폴더만 남은 차). 다른 NEMESIS 패키지 폴더만으로는 막지 않고, 지우기(5절)도 막지 않습니다([#13](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/13)). 이 멈춤은 같은 판의 관리 앱 열기보다 앞이라 관리 앱을 열지 않습니다.
-- HMG-API 기다리기는 부팅 직후에 눌러도 되게 하려는 것입니다(2026-11-25). hmgapid는 zygote가 시작할 때 뜨고, 부팅 뒤 몇 분은 HMG-API 자신의 부팅 작업으로 바빠 잠깐 답하지 않을 수 있습니다. HMG-API가 필요 없는 확인(스틱, NEMESIS, Korea Projection 패키지) 뒤에 기다리므로, 그 확인에서 멈출 차는 기다리지 않습니다. 진단 기록이 HMG-API 상태·Car Report를 모으므로 진단 묻기는 기다린 뒤입니다(그 앞에서 멈출 때는 멈추기 전에 묻습니다). HMG-API가 없는 차(`hmgapid`나 `/data/hmgapi`가 없음)는 기다리지 않습니다. 근거와 시간은 `design.md` "HMG-API 확인"에 있습니다.
+- HMG-API 기다리기는 부팅 직후에 눌러도 되게 하려는 것입니다(2026-11-25). hmgapid는 zygote가 시작할 때 뜨고, 부팅 뒤 몇 분은 HMG-API 자신의 부팅 작업으로 바빠 잠깐 답하지 않을 수 있습니다. HMG-API가 필요 없는 확인(스틱, NEMESIS, Korea Projection 패키지) 뒤에 기다리므로, 그 확인에서 멈출 차는 기다리지 않습니다. HMG-API가 없는 차(`hmgapid`나 `/data/hmgapi`가 없음)는 기다리지 않습니다. 근거와 시간은 `design.md` "HMG-API 확인"에 있습니다.
 - HMG-API의 판을 읽지 못하거나 비교할 수 없으면 기록만 하고 지나갑니다. 엔진이 설치할 때 다시 봅니다.
 - 설치된 nx4-kor가 2.0.x 자체면 아래 2단계에서 그 판의 것으로 되돌립니다. 그래서 `legacy-2.0` 멈춤(`OLDLEFT_MSG`)에 걸리지 않습니다.
 - "같은 판"은 `NX4/REINSTALL`이 없고 2.0.x 기록도 없을 때입니다.
@@ -136,6 +135,7 @@ sequenceDiagram
   participant W as 공식 무선 모드 훅
   participant A as HMG-API Wi-Fi 지기
   participant N as nochip 서비스(이 모드)
+  participant D as dongle 서비스(이 모드)
   participant P as 휴대폰
 
   K->>H: 부팅, zygote 시작
@@ -154,12 +154,18 @@ sequenceDiagram
     N->>N: 커널 기록과 USB 장치로 확인(부팅 뒤 50초, 그 앞 40초쯤 USB 포트 전원을 껐다 켬)
     N->>A: wifi/ap.boot에 이번 부팅 id(그 부팅의 다시 시도를 멈춤)
     Note over N,A: QuickBoot에서 깨어나 지기가 ap.boot를 지우면<br/>inotifyd로 알아채 다시 씀(그때 동글이 보이면 물러남)
+    D->>D: 5초마다 USB 목록만 봄(#107)
+    Note over D,A: 그 뒤 동글을 꽂거나 다시 꽂으면 드라이버를 걸고<br/>AP를 껐다 켜 띄움(버튼 없이), 칩 없음 기록을 지움
+  else 동글을 꽂은 채 부팅(칩 없는 내비)
+    D->>D: 동글에 맞는 드라이버를 순정 자리에 걸고 포기한 순정 bcmdhd를 내림
+    D->>D: 포트 전원 껐다 켬(약 40초) 뒤 AP가 없으면<br/>지기의 기록과 상관없이 ApTool로 AP를 껐다 켬(#107)
+    P->>W: 블루투스로 시작 → 프로젝션 AP에 접속
   else 칩은 있는데 AP를 못 띄움
     A->>A: wifi/ap.fail, 약 1분 자주, 그 뒤 30초마다 다시 시도<br/>(시도마다 Dalvik 하나)
   end
 ```
 
-- Wi-Fi 부품이 없는 차(2026-11-23 NX4HEV 260902)는 AP가 뜨지 않습니다. 2.1.2-beta.4부터는 `nochip` 서비스가 HMG-API 지기의 다시 시도를 멈춰 운전 내내 30초마다 Dalvik이 뜨지 않게 합니다(`design.md` "Wi-Fi 칩이 없는 차"). 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로이고, 무선은 USB Wi-Fi 동글([#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48))을 기다립니다.
+- Wi-Fi 부품이 없는 차(2026-11-23 NX4HEV 260902)는 AP가 뜨지 않습니다. 2.1.2-beta.4부터는 `nochip` 서비스가 HMG-API 지기의 다시 시도를 멈춰 운전 내내 30초마다 Dalvik이 뜨지 않게 합니다(`design.md` "Wi-Fi 칩이 없는 차"). 유선 카플레이·안드로이드 오토와 계기판 길안내는 그대로이고, 무선은 USB Wi-Fi 동글로 씁니다(2.2.0, [#48](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/48)).
 - HMG-API "집 Wi-Fi"를 켜면 주차한 동안만 HMG-API가 AP를 끄고 집 Wi-Fi에 붙습니다.
 
 ## 4. 관리 앱
@@ -174,20 +180,44 @@ sequenceDiagram
   participant F as 상태 파일
 
   U->>App: 앱 메뉴 타일(또는 USB 설치기가 엶)
+  App->>App: 앱 개인 폴더에 순정 기능 목록 features.txt<br/>(부팅마다 한 번, #82)
   App->>H: service-start launch
   H->>S: svc/launch.sh → bin/status.sh
   S->>F: /data/local/tmp/nx4-kor-status.txt<br/>(판정 verdict, 자세히 표)
-  S->>S: --watch 감시자 10분 띄움
+  Note over S: 한 번 돌고 끝남(감시자 없음, #82)
   F-->>App: 새로 쓰이면 다시 그림
   opt [지금 재부팅]
     U->>App: 누름 → 확인
     App->>App: 앱 개인 폴더에 reboot.req
-    S->>S: 감시자가 받음
+    App->>H: service-start req
+    H->>S: svc/req.sh → bin/status.sh --take(받고 끝남)
     alt 설치 중·/system 쓰는 중·부팅 보호에 걸림
       S-->>App: 거절(이유 코드) → 버튼 위에 안내
     else 받음
       S->>U: 재부팅
     end
+  end
+  opt [USB 진단 기록 모으기]
+    U->>App: USB를 꽂고 누름
+    App->>H: 요청 번호 저장 후 service-start diag
+    H->>F: diag 서비스가 단계마다 단계(N/7)·%·걸린 초를 기록
+    F-->>App: 1초마다 읽어 진행 화면(막대·%·경과 시간)
+    F-->>App: 마지막 sync 뒤 USB 폴더 경로("이제 USB를 빼도 됩니다"), 실패 시 멈춘 단계와 사유
+  end
+  opt [무선 다시 붙이기](공식 모드가 프로젝션 AP를 요청했거나 동글로 무선을 쓰는 내비, 다른 Wi-Fi 패키지가 쓰는 판정 등은 빼고, #122. 2026-12-05 [동글 켜기](#60)를 합침)
+    U->>App: 무선 카플레이가 멈췄거나 동글을 꽂았을 때 누름 → 확인
+    App->>App: 앱 개인 폴더에 reconnect.req(기다림은 reconnect.wait)
+    App->>H: service-start req
+    H->>S: svc/req.sh → bin/status.sh --take
+    S->>S: svc/reconnect.sh --now를 따로(setsid) 띄우고 끝남
+    Note over S: 지금 연결의 폰 쪽 주소를 적어 둠 → 누른 때 고름
+    alt 칩 없는 동글 차이고 동글 쪽이 서지 않음(우리 드라이버·wlan0·hostapd), 차의 Wi-Fi 클라이언트(wpa_supplicant)는 돌지 않음
+      Note over S: svc/dongle.sh --now(결과는 reconnect.dg, 블루투스는 둠):<br/>드라이버를 순정 자리에 걺 → 순정 bcmdhd 내림 →<br/>(막 꽂았으면) 포트 끄고 켜기 기다림 → AP 껐다 켬
+    else 그 밖
+      Note over S: ReconnectTool: 블루투스 끄기 → AP 끄기 → AP 켜기 → 블루투스 켜기(35초 안)
+    end
+    Note over S: AP가 섰으면 잠금을 reconnect.cpwait로 옮기고(동글 작업을 막지 않음) 새 연결을 60초까지 기다림
+    S-->>App: 결과 파일(code, way, 걸린 초, 동글이면 drv) → 버튼 위에 안내
   end
 ```
 
@@ -204,8 +234,8 @@ flowchart TD
   G --> H["8 wmhooksoff<br/>공식 모드 훅 꺼짐"]
   H --> I["9 bridgeoff · 10 nofeat ·<br/>11 noproj"]
   I --> J["12 connected<br/>무선 연결됨"]
-  J --> K["13 otherwifi · 14 aphotspot ·<br/>15 ready · 16 wificlient"]
-  K --> L["17 apoff · 18 apwait ·<br/>19 nowifipart · 20 apfail"]
+  J --> K["13 otherwifi · 14 aphotspot ·<br/>15 ready · 16 wificlient ·<br/>17 dongleoff · 18 donglegone"]
+  K --> L["19 nowifipart · 20 apoff · 21 apwait ·<br/>22 nowifipart · 23 apfail"]
 ```
 
 ## 5. 지우기
@@ -219,7 +249,7 @@ flowchart TD
   WHAT -->|"옛 2.0.x nx4-kor,<br/>또는 2.0.x 기록(backup)만"| OLDR["old_revert: (모드가 있으면) engine remove →<br/>되돌리기만 적용 →<br/>옛 판 uninstall.sh 사본(또는 스틱의 legacy-2.0)"]
   WHAT -->|"nx4-kor 없음 +<br/>UNINSTALL-ALL이고 공식 무선 모드만 있음"| WR["공식 무선 모드 engine remove<br/>→ 계획이 되돌리기뿐이면 apply"]
   WHAT -->|"아무것도 없음"| NONE["멈춤: 설치되어 있지 않습니다<br/>(아무것도 바꾸지 않음)"]
-  U1 --> PR["preun.sh: 감시자 멈춤, 관리 앱 작업 파일 지움<br/>→ engine remove nx4-kor(적용할 것 없음)"]
+  U1 --> PR["preun.sh: 설치 대기(옛 판은 감시자도) 멈춤, 관리 앱 작업 파일 지움<br/>→ engine remove nx4-kor(적용할 것 없음)"]
   PR --> RM["기록 폴더 /data/nx4-kor 지움<br/>(2.0.x backup이 있으면 스틱의 legacy-2.0으로 마저 되돌림)"]
   RM --> ALL{"UNINSTALL-ALL이고<br/>공식 무선 모드가 있나?"}
   OLDR --> ALL
