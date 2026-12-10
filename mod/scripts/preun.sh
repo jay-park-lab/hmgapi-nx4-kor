@@ -73,5 +73,12 @@ elif ! _rmo=$(hmgapid engine remove $MOD_ID 2>&1); then
 else
   echo "HMG-API에서 이 모드를 지움(관리 앱과 서비스는 HMG-API가 내림)"
 fi
+# HMG-API에서 빠졌으면 HMG-API 폴더에 남은 이 모드의 서비스 기록(hmgapid의 logs/<id>)과 HMG-API 앱에서 바꾼 설정(settings/<id>.json)도
+# 지운다(2026-12-11 사용자 결정). HMG-API의 engine remove는 이 둘을 일부러 남긴다. 빼지 못했으면 모드가 아직 쓰므로 둔다
+if [ -z "$modmsg" ]; then
+  for _f in "$HMGDATA/logs/$MOD_ID" "$HMGDATA/settings/$MOD_ID.json"; do
+    [ -e "$_f" ] && rm -rf "$_f" && echo "남은 것 지움: $_f"
+  done
+fi
 echo "NX4 KOR를 지웠습니다.$modmsg"
 exit 0

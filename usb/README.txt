@@ -69,12 +69,17 @@ NEMESIS가 깔린 차
 
 지우기
   NX4 폴더에 빈 파일 UNINSTALL을 만들고 Update OTA를 누릅니다. NX4 KOR를 되돌린 뒤 재부팅합니다.
-  HMG-API, 공식 무선 모드, 이 차의 map은 남깁니다.
-  공식 무선 모드도 지우려면 UNINSTALL 대신 UNINSTALL-ALL을 만듭니다(HMG-API와 map은 남김).
+  NX4 KOR가 남긴 기록·설정(HMG-API 폴더의 logs/nx4-kor, settings/nx4-kor.json 포함)과 이 설치기의 기록도 지웁니다
+  (설치기의 기록은 USB의 NX4/install.log로 옮긴 뒤). HMG-API와 공식 무선 모드는 남기고,
+  이 차의 map은 남은 모드가 없을 때만 지웁니다. 모드 없이 기록만 남은 차는 그것만 지우고 재부팅하지 않습니다.
+  모두 지우려면 UNINSTALL 대신 UNINSTALL-ALL을 만듭니다. NX4 KOR, 공식 무선 모드(그 기록·설정 포함), HMG-API까지
+  지우고 재부팅합니다. HMG-API는 HMG-API 자신의 삭제(UNINSTALL-PURGE와 같음)로 지워, 모드가 바꾼 순정 파일을 되돌리고
+  /data/hmgapi까지 지웁니다. HMG-API가 1.1.0-rc.10보다 낮거나 다른 HMG-API 모드가 있으면 HMG-API는 남기고
+  화면에 까닭을 알립니다(아래 !! 참고).
   HMG-API 앱에서 모드를 먼저 지웠거나 HMG-API를 먼저 지웠더라도 이렇게 하면 됩니다.
   옛 NX4 KOR 2.0.x를 HMG-API 앱에서 먼저 지운 차나 2.0.x 위에 2.1.0을 넣은 차는 2.0.x가 남긴 설정(Wi-Fi 잠금 등)을
   NX4/legacy-2.0으로 되돌립니다.
-  둘 다 지울 때는 NX4 KOR를 먼저, HMG-API를 나중에 지우는 것을 권합니다.
+  HMG-API를 따로 지울 때는 NX4 KOR를 먼저, HMG-API를 나중에 지우는 것을 권합니다(UNINSTALL-ALL은 이 차례로 지웁니다).
 
   !! NEMESIS 1.17이 깔린 차에서는 HMG-API를 1.1.0-rc.10 이상으로 올리기 전에 지우지 마세요.
   HMG-API 1.1.0-rc.8 이하를 지우면 재부팅 한두 번 뒤 Android가 뜨지 않습니다.

@@ -186,24 +186,42 @@ NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 다섯입니다.
 
 ## 삭제
 
-> ⚠️ HMG-API까지 지우려면 먼저 아래 "[HMG-API를 지울 때](#hmg-api를-지울-때)"를 보세요. NEMESIS 1.17이 깔린 차에서 HMG-API를 1.1.0-rc.10보다 낮은 판으로 지우면 Android가 뜨지 않을 수 있습니다.
+> ⚠️ `UNINSTALL-ALL`은 HMG-API까지 지웁니다. 먼저 아래 "[HMG-API를 지울 때](#hmg-api를-지울-때)"를 보세요. NEMESIS 1.17이 깔린 차에서 HMG-API를 1.1.0-rc.10보다 낮은 판으로 지우면 Android가 뜨지 않을 수 있습니다. 그래서 설치기는 rc.10보다 낮은 HMG-API는 지우지 않고 남깁니다.
 
-설치 USB의 `NX4` 폴더에 빈 파일 `UNINSTALL`을 만들고 Engineering Mode → USB Copy → DSP → Update OTA를 누릅니다. NX4 KOR(`nx4-kor`)를 지운 뒤 재부팅합니다. **HMG-API, 공식 무선 모드, 이 차의 map(`state/local-map.json`)은 남깁니다.**
-- 관리 앱이 띄운 설치 대기(옛 판은 감시자도)를 멈추고 관리 앱의 작업 파일(`/data/local/tmp/nx4-kor*`)을 지웁니다. USB 설치기 자신의 기록(`/data/local/tmp/nx4-kor-usb.log`, 차에서는 `nx4-kor-ota-finish.sh`도)은 남깁니다.
+설치 USB의 `NX4` 폴더에 빈 파일을 만들고 Engineering Mode → USB Copy → DSP → Update OTA를 누릅니다. 지우는 것은 USB 설치기로만 합니다(관리 앱에는 지우기 버튼이 없음).
+
+| 만들 파일 | 지우는 것 | 남기는 것 |
+|---|---|---|
+| `UNINSTALL` | NX4 KOR(`nx4-kor`)와 그것이 남긴 기록·설정, 남은 모드가 없으면 이 차의 map | HMG-API, 공식 무선 모드 |
+| `UNINSTALL-ALL` | 위에 더해 공식 무선 모드와 그 기록·설정, HMG-API(HMG-API 자신의 삭제로 순정 파일을 되돌리고 `/data/hmgapi`까지) | 아래 "HMG-API를 남기는 경우"뿐 |
+
+`UNINSTALL`이 하는 일:
+- 관리 앱이 띄운 설치 대기(옛 판은 감시자도)를 멈추고 관리 앱의 작업 파일(`/data/local/tmp/nx4-kor*`)을 지웁니다.
 - HMG-API에서 이 모드를 지웁니다(`engine remove`). HMG-API가 관리 앱과 서비스를 내립니다. 2.1.0의 이 모드는 시스템 파일·Wi-Fi 설정을 바꾸지 않아 적용할 것이 없습니다.
+- HMG-API가 일부러 남기는 이 모드의 서비스 기록(`/data/hmgapi/logs/nx4-kor`)과 설정(`/data/hmgapi/settings/nx4-kor.json`)도 지웁니다.
 - 기록 폴더(`/data/nx4-kor`)를 지웁니다.
+- 남은 HMG-API 모드가 없으면 이 차의 map(`/data/hmgapi/state/local-map.json`)과 그 확인 결과도 지웁니다.
+- 지운 뒤 HMG-API가 맡은 파일·설정(`engine status`)에 지운 모드의 몫이 남지 않았는지 확인해 `NX4/install.log`에 남깁니다.
+- USB 설치기 자신의 기록(`/data/local/tmp/nx4-kor-usb.log`)은 USB의 `NX4/install.log`에 옮긴 뒤 차에서 지웁니다.
+- 끝나면 재부팅합니다. 모드 없이 남은 기록만 있던 차는 그것만 지우고 재부팅하지 않습니다("설치된 모드가 없어 남은 기록만 지웠습니다").
 - 2.0.x를 쓰던 차는 2.0.x가 바꾼 것(그 판이 켠 핫스팟과 DHCP, 잠갔던 Wi-Fi 설정 파일의 소유자·권한, 순정 핫스팟 저장값, 무선 권한 파일)도 되돌립니다. 설치기가 HMG-API에서 그 판을 빼고 되돌리기만 적용한 뒤 그 판 자신의 삭제(`bin/uninstall.sh`)를 사본으로 돌립니다. 설치 전에 Wi-Fi가 꺼져 있던 차는 다시 끕니다. 계획에 다른 모드의 변경이 섞여 있으면 적용하지 않고 HMG-API 앱에서 적용하라고 안내합니다.
 
-**공식 무선 모드도 지우려면** `UNINSTALL` 대신 `UNINSTALL-ALL`을 만듭니다. NX4 KOR를 지운 뒤 공식 무선 모드도 HMG-API에서 지우고, 계획이 되돌리기뿐이면 적용합니다. 공식 무선 모드만 남은 차에서도 됩니다. HMG-API와 map은 남깁니다.
+`UNINSTALL-ALL`이 더 하는 일:
+- 공식 무선 모드를 HMG-API에서 지우고, 계획이 되돌리기뿐이면 적용합니다. 그 기록·설정도 지웁니다. 공식 무선 모드가 바꾼 순정 파일(카플레이 라이브러리 등)·속성·Wi-Fi 기능 표시는 모두 HMG-API를 통해 바꾼 것이라 순정으로 돌아갑니다.
+- 그다음 HMG-API를 차에 저장된 HMG-API 자신의 삭제(`/data/hmgapi/uninstall.sh --purge`, HMG-API USB의 `HMGAPI/UNINSTALL-PURGE`와 같음)로 지웁니다. 모든 모드의 변경을 순정 백업으로 되돌리고(`engine restore`), `app_process`를 순정 md5로 확인해 되돌리고, HMG-API가 넣은 시스템 파일과 HMG-API 앱을 지운 뒤, 모두 끝났을 때만 `/data/hmgapi`(순정 백업, map, 기록 포함)를 지웁니다.
+- 공식 무선 모드만 남은 차, 모드 없이 HMG-API만 남은 차에서도 됩니다. 결과 문구에 지운 것이 차례로 나옵니다(예: "NX4 KOR, 공식 무선 모드, HMG-API를 지웠습니다. 재부팅합니다.").
+- **HMG-API를 남기는 경우**(결과 문구 끝에 "HMG-API는 지우지 않았습니다: <까닭>."):
+  - HMG-API가 1.1.0-rc.10보다 낮음: 아래 "HMG-API를 지울 때"대로 먼저 올린 뒤 다시 `UNINSTALL-ALL`을 합니다.
+  - NX4 KOR와 공식 무선 모드 말고 다른 HMG-API 모드가 있음: 그 모드를 HMG-API 앱에서 먼저 지운 뒤 다시 합니다. 이때 이 차의 map도 남깁니다.
+  - 차에 HMG-API의 삭제 스크립트(`/data/hmgapi/uninstall.sh`)가 없음: HMG-API 릴리스 USB로 지웁니다.
+  - 앞 단계(모드 지우기·적용)가 실패함: "NX4 KOR 지우기 실패"로 끝나고 HMG-API는 그대로 둡니다.
 
 주의할 점:
-- **HMG-API 앱에서 모드만 지우거나 HMG-API를 먼저 지운 경우:** 2.1.0 이후는 관리 앱·서비스가 HMG-API와 함께 내려갑니다. HMG-API 앱에서 모드만 지우면 기록 파일만 남습니다(`engine remove`가 모드 폴더를 지움). HMG-API를 먼저 지우면 일반 삭제(`HMGAPI/UNINSTALL`)는 모드 폴더, 꺼 둔 관리 앱, 기록 파일을 남기고, `HMGAPI/UNINSTALL-PURGE`는 기록 파일만 남깁니다. 2.0.x는 Wi-Fi 설정 파일 잠금·순정 핫스팟 저장값·권한 파일이 그대로 남습니다(HMG-API 삭제는 HMG-API를 통해 바꾼 것만 되돌림). 어느 쪽이든 USB `UNINSTALL`을 하면 됩니다. HMG-API가 없어도 남은 모드 폴더나 USB의 사본으로 되돌리고, 남은 모드 폴더와 관리 앱도 지웁니다. NEMESIS 1.17이 깔린 차에서 rc.8 이하를 지웠다면 그보다 먼저 아래 "HMG-API를 지울 때"의 "이미 지웠다면"을 봅니다.
+- **HMG-API 앱에서 모드만 지우거나 HMG-API를 먼저 지운 경우:** 2.1.0 이후는 관리 앱·서비스가 HMG-API와 함께 내려갑니다. HMG-API 앱에서 모드만 지우면 기록·설정 파일만 남습니다(`engine remove`가 모드 폴더를 지움). HMG-API를 먼저 지우면 일반 삭제(`HMGAPI/UNINSTALL`)는 모드 폴더, 꺼 둔 관리 앱, 기록 파일을 남기고, `HMGAPI/UNINSTALL-PURGE`는 기록 파일만 남깁니다. 2.0.x는 Wi-Fi 설정 파일 잠금·순정 핫스팟 저장값·권한 파일이 그대로 남습니다(HMG-API 삭제는 HMG-API를 통해 바꾼 것만 되돌림). 어느 쪽이든 USB `UNINSTALL`을 하면 됩니다. HMG-API가 없어도 남은 모드 폴더나 USB의 사본으로 되돌리고, 남은 모드 폴더와 관리 앱, 기록 파일도 지웁니다. NEMESIS 1.17이 깔린 차에서 rc.8 이하를 지웠다면 그보다 먼저 아래 "HMG-API를 지울 때"의 "이미 지웠다면"을 봅니다.
   - 2.0.x를 HMG-API 앱에서 지운 차(모드 폴더 없이 `/data/nx4-kor/backup`만 남음)나 2.0.x 위에 2.1.0 이후를 넣은 차(2.1.0을 지운 뒤 `backup`이 남음)는 USB의 `NX4/legacy-2.0`(2.0.x의 되돌리기 스크립트)으로 되돌립니다. 그 폴더가 없는 USB면 설치기가 기록을 지우지 않고 멈추거나 남겼다고 알리니, 2.0.x 릴리스 USB(`v2.0.4-beta.1`)의 `NX4/UNINSTALL`을 씁니다.
-- 둘 다 지울 때는 **NX4 KOR를 먼저, HMG-API를 나중에** 지우세요. NEMESIS 1.17이 깔린 차는 그보다 먼저 HMG-API를 1.1.0-rc.10 이상으로 올립니다(아래 "HMG-API를 지울 때").
-- HMG-API 일반 삭제(`HMGAPI/UNINSTALL`)는 모드 파일·설정을 남기고 모드 앱을 꺼 두기만 합니다. 모두 지우려면 `HMGAPI/UNINSTALL-PURGE`를 씁니다. 둘 다 아래 "HMG-API를 지울 때"를 먼저 봅니다.
-- 관리 앱에는 지우기 버튼을 두지 않습니다([#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)). 2.1.0 이후는 HMG-API 앱에서 모드를 지워도 기록 파일(`/data/nx4-kor`, `/data/local/tmp/nx4-kor*`)만 남기 때문입니다.
-  - 남은 기록은 USB `UNINSTALL`로 정리합니다. USB 설치기 자신의 기록(`nx4-kor-usb.log`, 차에서는 `nx4-kor-ota-finish.sh`도)은 남깁니다.
-  - `/data/nx4-kor` 없이 `/data/local/tmp/nx4-kor*`만 남은 차에서는 `UNINSTALL`이 "NX4 KOR 모드가 설치되어 있지 않습니다"로 끝나고 아무것도 지우지 않습니다. 남은 것은 해가 없는 작은 파일입니다.
+- HMG-API를 따로 지울 때는 **NX4 KOR를 먼저, HMG-API를 나중에** 지우세요(`UNINSTALL-ALL`은 이 차례로 합니다). NEMESIS 1.17이 깔린 차는 그보다 먼저 HMG-API를 1.1.0-rc.10 이상으로 올립니다(아래 "HMG-API를 지울 때").
+- HMG-API 일반 삭제(`HMGAPI/UNINSTALL`)는 모드 파일·설정을 남기고 모드 앱을 꺼 두기만 합니다. 모두 지우려면 `HMGAPI/UNINSTALL-PURGE`나 이 USB의 `NX4/UNINSTALL-ALL`을 씁니다. 모두 아래 "HMG-API를 지울 때"를 먼저 봅니다.
+- 관리 앱에는 지우기 버튼을 두지 않습니다([#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)). 2.1.0 이후는 HMG-API 앱에서 모드를 지워도 기록·설정 파일만 남고, 그것은 USB `UNINSTALL`이 정리하기 때문입니다.
 - 삭제할 때 Wi-Fi를 껐다 켜지 않습니다. 껐다 켜면 Wi-Fi·블루투스 모듈이 다시 시작되어 블루투스 카플레이가 재부팅 전까지 되지 않습니다(원본에서 니로로 확인). 재부팅하면 일반 Wi-Fi가 원래대로 돌아옵니다.
 
 ### HMG-API를 지울 때
@@ -223,7 +241,7 @@ NX4 KOR("NX4 KOR: Tucson NX4 (Korea)")의 설정은 다섯입니다.
 - **지울 때 도는 것은 그 HMG-API를 설치(업데이트)할 때 저장해 둔 삭제입니다.** 그래서 새 판 HMG-API USB의 `HMGAPI/UNINSTALL`로 지워도 차에 든 판의 삭제가 돕니다. 반드시 **먼저 올린 뒤** 지웁니다.
   1. HMG-API 판을 봅니다. 관리 앱 "자세히" 표의 HMG-API 칸이나 HMG-API 앱에 나옵니다.
   2. 1.1.0-rc.10보다 낮으면 HMG-API 릴리스의 `hmgapi-<판>-update.zip`을 HMG-API 앱 "Check USB updates"로 넣거나 HMG-API 릴리스의 USB(`hmgapi-<판>-usb.zip`)로 올리고 두 번 재부팅합니다(rc.10 이상, HMG-API 1.1.0-rc.10 릴리스 노트의 NEMESIS 1.17 안내). NEMESIS Manager로 `hmgapi-<판>-nemesis.zip`을 넣어도 됩니다. 이 저장소의 USB는 쓰지 않습니다(2.1.2 이후는 멈추고, 2.1.1 이전은 HMG-API를 올린 뒤 NX4 KOR까지 설치함, [#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75)).
-  3. 재부팅한 뒤 NX4 KOR를 먼저(위 `UNINSTALL`), HMG-API를 나중에 지웁니다.
+  3. 재부팅한 뒤 NX4 KOR를 먼저(위 `UNINSTALL`), HMG-API를 나중에 지웁니다. 이 USB의 `NX4/UNINSTALL-ALL`은 이 차례로 한 번에 지웁니다.
 - **이미 rc.8 이하를 지웠다면**(#397, [HMG-API 1.1.0-rc.9 릴리스 노트](https://github.com/Open-HMG/HMG-API/blob/v1.1.0-rc.9/.github/release-notes/v1.1.0-rc.9.md)):
   - 지운 뒤 아직 재부팅하지 않았으면, 재부팅하기 전에 HMG-API 1.1.0-rc.10 이상을 새로 설치합니다. HMG-API 릴리스의 USB(`hmgapi-<판>-usb.zip`)로 Update OTA를 누르거나 NEMESIS Manager로 `hmgapi-<판>-nemesis.zip`을 넣습니다. 이 저장소의 USB는 쓰지 않습니다(2.1.2 이후는 멈추고, 2.1.1 이전은 HMG-API를 올린 뒤 NX4 KOR까지 설치함, [#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75)).
   - 한 번 재부팅했고 Android가 아직 뜨는 경우:
@@ -298,7 +316,7 @@ cp mod/icons/icon_night.png app/res/drawable-night-hdpi/ic_launcher.png
 ```
 
 **PC 시험**
-- `sh tests/mod-test.sh`: `mod.json`(뺀 것 포함), 앱 메뉴 타일 그림과 앱 아이콘, 서비스 래퍼, 삭제 전 정리, 상태 판정(공식 무선 모드·훅·프로젝션 AP·Wi-Fi 부품·USB Wi-Fi 동글), [지금 재부팅]·[무선 다시 붙이기] 요청, 동글 부팅 서비스, 무선 다시 붙이기(`reconnect.sh`: 동글 켜기와 블루투스·AP 껐다 켜기 고르기, 블루투스·AP 껐다 켜기 차례 `ReconnectToolTest`, #122), USB 설치기(공식 무선 모드 설치, 옛 2.0.x 되돌리기, map 만들기·확인, 계획 읽기와 적용, 진행 기록), 지우기(HMG-API를 먼저 지운 경우, `UNINSTALL-ALL` 포함), 공식 무선 모드 받기(`fetch-wireless.sh`), 관리 앱의 `ReportTest`, 한국 카플레이 길안내의 판단(`TbtGateTest`), 카플레이 채널 넘기기 다시 부르기(`Iap2HandoverTest`, #131), 카플레이 차선 들이기(`Iap2LanesTest`, #90), 카플레이 그림 멈춤 복구(`CpKeyFrameTest`, #122), 정적 검사. `HMGAPI_SRC`에 HMG-API 소스를 주면 빌드와 HMG-API 엔진(PC) 설치·계획·지우기, 차종 제한(NX4.KOR 260902만)까지 봅니다. `ANDROID_HOME`도 있으면 `hooks.jar`를 진짜로 만들고 곧 회전 그림 판단과 곧 회전 거리, 바이트로 온 차선 읽기(`NearFitTest`), 계기판·HUD에 보내는 것 전체의 출력 지문(`FitSameTest`, #146)도 돌립니다. 이 모드는 HMG-API 1.1.0 이상을 요구하므로 `HMGAPI_SRC`도 v1.1.0 이상이어야 합니다(낮으면 엔진이 설치를 거절하고 테스트가 실패로 알림).
+- `sh tests/mod-test.sh`: `mod.json`(뺀 것 포함), 앱 메뉴 타일 그림과 앱 아이콘, 서비스 래퍼, 삭제 전 정리, 상태 판정(공식 무선 모드·훅·프로젝션 AP·Wi-Fi 부품·USB Wi-Fi 동글), [지금 재부팅]·[무선 다시 붙이기] 요청, 동글 부팅 서비스, 무선 다시 붙이기(`reconnect.sh`: 동글 켜기와 블루투스·AP 껐다 켜기 고르기, 블루투스·AP 껐다 켜기 차례 `ReconnectToolTest`, #122), USB 설치기(공식 무선 모드 설치, 옛 2.0.x 되돌리기, map 만들기·확인, 계획 읽기와 적용, 진행 기록), 지우기(HMG-API를 먼저 지운 경우, 남은 기록·설정·map과 설치기 기록 지우기, `UNINSTALL-ALL`의 HMG-API 지우기와 남기는 경우), 공식 무선 모드 받기(`fetch-wireless.sh`), 관리 앱의 `ReportTest`, 한국 카플레이 길안내의 판단(`TbtGateTest`), 카플레이 채널 넘기기 다시 부르기(`Iap2HandoverTest`, #131), 카플레이 차선 들이기(`Iap2LanesTest`, #90), 카플레이 그림 멈춤 복구(`CpKeyFrameTest`, #122), 정적 검사. `HMGAPI_SRC`에 HMG-API 소스를 주면 빌드와 HMG-API 엔진(PC) 설치·계획·지우기, 차종 제한(NX4.KOR 260902만)까지 봅니다. `ANDROID_HOME`도 있으면 `hooks.jar`를 진짜로 만들고 곧 회전 그림 판단과 곧 회전 거리, 바이트로 온 차선 읽기(`NearFitTest`), 계기판·HUD에 보내는 것 전체의 출력 지문(`FitSameTest`, #146)도 돌립니다. 이 모드는 HMG-API 1.1.0 이상을 요구하므로 `HMGAPI_SRC`도 v1.1.0 이상이어야 합니다(낮으면 엔진이 설치를 거절하고 테스트가 실패로 알림).
   - 테스트는 영역 파일(`tests/mod/<영역>.sh`)로 나뉘어 있고, 입구가 영역마다 따로 프로세스로, 오래 걸리는 영역부터 한 번에 여러 개씩 함께 돌립니다([#124](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/124)). 한 번에 도는 수는 `NX4_TEST_JOBS`(기본: CPU 수, 많아야 6. `NX4_TEST_JOBS=1`이면 하나씩)입니다. 영역 목록은 `sh tests/mod-test.sh --list`입니다. 고치는 중에는 `sh tests/mod-test.sh status dongle`처럼 고른 영역만 돌려도 되고, 리뷰·합치기 전에는 모든 영역을 돌립니다. `--each`는 차례대로 한 번, 거꾸로 한 번 돌려 결과 줄이 같은지 봅니다(영역이 다른 영역에 기대지 않는지). `NX4_TEST_ORDER=shuffle`은 띄우는 차례를 섞습니다(알린 `NX4_TEST_SEED`로 같은 차례를 다시 돌림).
   - 테스트를 더하거나 고칠 때는 [`docs/development.md`](docs/development.md) "테스트"의 규칙(어느 영역에 두나, 혼자 돌기, 자기 테스트 폴더에만 쓰기 등)을 따릅니다. `static` 영역이 규칙을 어긴 꼴을 찾아 실패로 알립니다.
   - 영역이 끝날 때마다 한 줄(통과·실패, ok 수, 걸린 초)을 내고, 실패한 영역은 그 영역의 출력 전체를 이어 냅니다. 끝에 구간별 걸린 시간(초, ok 수)과 영역별 합, 전체 시간을 내고, 끝 줄은 "모두 통과(ok N개)" 또는 "실패 N개(ok M개)"입니다(건너뛴 것이 있으면 skip 수도). 영역이 끝까지 돌지 않았거나, 같은 이름의 테스트 줄이 둘 이상이거나, 테스트가 도는 동안 저장소 체크아웃이 바뀌었거나, 영역이 끝난 뒤 그 영역이 띄운 프로세스가 남아도 실패입니다(`docs/development.md` "지키게 하는 장치").

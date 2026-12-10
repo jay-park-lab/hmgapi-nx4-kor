@@ -24,6 +24,16 @@ rm -rf $T/uproc $T/slp.pid
 pureset; prun
 check "preun.sh: 삭제면 engine remove nx4-kor만(계획·적용 없음), 진행 기록·알림·재부팅 결과 지움, 끝 문구" \
   '[ "$(cat $T/pu.rc)" = 0 ] && grep -qx "hmgapid engine remove nx4-kor" $T/calls && ! grep -q "engine plan" $T/calls && ! grep -q "engine apply" $T/calls && [ ! -f $T/uprog ] && [ ! -f $T/unotice ] && [ ! -f $T/urbres ] && [ ! -f $T/unochip ] && grep -q "HMG-API에서 이 모드를 지움" $T/pu.out && grep -qx "NX4 KOR를 지웠습니다." $T/pu.out' || cat $T/pu.out
+# 지운 뒤 HMG-API 폴더에 남는 이 모드의 서비스 기록(logs/nx4-kor)과 설정(settings/nx4-kor.json)도 지운다(2026-12-11 사용자 결정).
+# 다른 모드(공식 무선 모드)의 것은 둔다. 업데이트 때와 HMG-API에서 빼지 못했을 때도 둔다
+puleft() { mkdir -p $T/uh/logs/nx4-kor $T/uh/logs/wireless-carplay-aa $T/uh/settings; : > $T/uh/logs/nx4-kor/launch.log; echo '{}' > $T/uh/settings/nx4-kor.json; echo '{}' > $T/uh/settings/wireless-carplay-aa.json; }
+pureset; puleft; prun
+check "preun.sh: 삭제면 HMG-API 폴더의 이 모드 기록(logs/nx4-kor)·설정(settings/nx4-kor.json)도 지우고, 공식 무선 모드의 것은 둠" \
+  '[ ! -e $T/uh/logs/nx4-kor ] && [ ! -e $T/uh/settings/nx4-kor.json ] && [ -d $T/uh/logs/wireless-carplay-aa ] && [ -f $T/uh/settings/wireless-carplay-aa.json ] && grep -q "남은 것 지움: .*settings/nx4-kor.json" $T/pu.out' || cat $T/pu.out
+pureset; puleft; prun NX4_UPDATE=1
+check "  업데이트(NX4_UPDATE=1)면 이 모드의 기록·설정을 둠" '[ -f $T/uh/logs/nx4-kor/launch.log ] && [ -f $T/uh/settings/nx4-kor.json ]'
+pureset; puleft; echo always > $T/ping.fails; prun; rm -f $T/ping.fails
+check "  HMG-API에서 빼지 못했으면(데몬 응답 없음) 이 모드의 기록·설정을 둠" '[ -f $T/uh/logs/nx4-kor/launch.log ] && [ -f $T/uh/settings/nx4-kor.json ] && grep -q "HMG-API 앱에서 NX4 KOR를 지워 주세요" $T/pu.out' || cat $T/pu.out
 pureset; rm -f $T/uh/mods/nx4-kor/mod.json; prun
 check "  HMG-API에 이 모드가 없으면(이미 지워짐) HMG-API에서 지우지 않음" '! grep -q "engine remove" $T/calls && grep -q "이미 지워짐" $T/pu.out' || cat $T/pu.out
 # preun.sh: HMG-API를 먼저 지웠으면(hmgapid 명령도 installed.txt도 없음) HMG-API를 부르지 않고 끝까지 감
