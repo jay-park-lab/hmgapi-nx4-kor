@@ -65,7 +65,7 @@
 
    - 다른 문구가 나오거나 멈추면 [`docs/troubleshooting.md`](docs/troubleshooting.md) "Update OTA를 누른 직후"를 봅니다.
    - USB의 `HMGAPI/install.log`에 `isn't a known stock build`가 있으면 HMG-API가 이 차의 소프트웨어 판을 아직 확인하지 않은 것입니다. 아무것도 바뀌지 않았습니다. [HMG-API 이슈](https://github.com/Open-HMG/HMG-API/issues/new/choose)에 그 줄과 차, 내비 소프트웨어 판을 올립니다(차가 순정이 아니라는 뜻은 아닙니다).
-   - 같은 파일에 `… stock copy …`가 든 줄이 있으면 **재부팅하지 말고** [`docs/troubleshooting.md`](docs/troubleshooting.md) "HMG-API를 지운 뒤 Android가 뜨지 않을 때"를 봅니다.
+   - 같은 파일 맨 아래 `FAIL:` 줄에 `stock copy`가 들어 있으면(`… is HMG-API's wrapper but its stock copy (app_process.hmgapi-stock) is gone …`, `… stock copy HMG-API's wrapper runs, is …`) 예전 HMG-API 삭제나 `FORCE` 설치가 남긴 상태입니다. 아무것도 바뀌지 않았지만 다음 재부팅부터 Android가 뜨지 않을 수 있으니 **재부팅하지 말고** [`docs/troubleshooting.md`](docs/troubleshooting.md) "Update OTA를 누른 직후"의 `FAIL:` 줄 표와 "HMG-API를 지운 뒤 Android가 뜨지 않을 때"를 봅니다. `FAIL:`이 아닌 줄(백업에서 되살렸다는 `… putting it back from the stock backup …`)은 HMG-API가 고친 것이라 할 일이 없습니다.
    - HMG-API 앱의 "Check USB updates"로 모드를 넣는 방법은 처음에는 쓸 수 없습니다. HMG-API에 NX4 map이 없어 HMG-API 앱 타일이 생기지 않기 때문입니다. 이 USB 설치기가 map을 만들어 줍니다.
 3. 설치기가 차례로 합니다. 관리 앱이 열린 뒤에는 남은 진행이 관리 앱에 막대로 보입니다.
    - 옛 NX4 KOR 2.0.x나 그것이 남긴 설정이 있으면 먼저 끝까지 되돌립니다(USB의 `NX4/legacy-2.0`). 2.0.x는 공식 무선 모드와 함께 쓸 수 없습니다.
@@ -199,8 +199,8 @@ HMG-API 앱의 NX4 KOR("NX4 KOR: Tucson NX4 (Korea)") 설정은 다섯입니다.
 
 > ⚠️ **NEMESIS 1.17이 깔린 차에서는 HMG-API를 1.1.0-rc.10 이상으로 올리기 전에 지우지 마세요**([Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)). 한번 Android가 뜨지 않으면 차주가 되돌리기 어렵습니다. NEMESIS 1.16 이하나 NEMESIS가 없는 차는 해당하지 않습니다.
 
-1. **NX4 KOR를 먼저**(위 `UNINSTALL`), **HMG-API를 나중에** 지웁니다.
-2. NEMESIS 1.17이 깔린 차는 그 전에 HMG-API 판을 봅니다(관리 앱 "자세히" 표의 HMG-API 칸이나 HMG-API 앱). 1.1.0-rc.10보다 낮으면 HMG-API 릴리스로 rc.10 이상으로 올리고 두 번 재부팅합니다(위 "[NEMESIS가 깔린 차](#nemesis가-깔린-차)"). 지울 때 도는 것은 그 HMG-API를 설치할 때 저장해 둔 삭제라서, 새 판 USB로 지워도 차에 든 판의 삭제가 돕니다. 그래서 **먼저 올린 뒤** 지웁니다.
+1. NEMESIS 1.17이 깔린 차는 먼저 HMG-API 판을 봅니다(관리 앱 "자세히" 표의 HMG-API 칸이나 HMG-API 앱). 1.1.0-rc.10보다 낮으면 HMG-API 릴리스로 rc.10 이상으로 올리고 두 번 재부팅합니다(위 "[NEMESIS가 깔린 차](#nemesis가-깔린-차)"). 지울 때 도는 것은 그 HMG-API를 설치할 때 저장해 둔 삭제라서, 새 판 USB로 지워도 차에 든 판의 삭제가 돕니다. 그래서 **먼저 올린 뒤** 지웁니다.
+2. **NX4 KOR를 먼저**(위 `UNINSTALL`), **HMG-API를 나중에** 지웁니다.
 3. HMG-API는 이 저장소의 USB로 지울 수 없습니다. HMG-API 릴리스의 `hmgapi-<판>-usb.zip`을 따로 풀고 `HMGAPI` 폴더에 빈 파일을 만들어 Update OTA를 누릅니다.
    - `UNINSTALL`: 모드 파일·설정을 남기고 모드 앱을 꺼 두기만 합니다.
    - `UNINSTALL-PURGE`: 모두 지웁니다.
