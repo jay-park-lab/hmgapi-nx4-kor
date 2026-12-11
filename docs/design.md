@@ -40,7 +40,7 @@
 - **빠진 것:** 한국 포크 무선 모드 2.4.5(`parts`·`feature_flags`, 그 `hooks.jar`·`settings.json`, 레시피 5개, `files/libleafiaaac.so`, `patches.json`, 저장소의 `wireless/`), `"wifi": {"hotspot": true}`, `conflicts: ["wireless-carplay-aa"]`, 서비스 `ap`(`svc/ap.sh` → `svc/hotspot.sh`의 순정 `hostapd`·`dnsmasq` 핫스팟, Wi-Fi 설정 잠금, 칩 깨우기, 자동 설정 `setup_hmgapi`)와 `scripts/post.sh`. 공식 모드와 `replace`로 겹치는 훅이 없습니다([#17](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/17)).
 - **`requires`로 공식 모드를 걸지 않습니다.** HMG-API는 요구한 모드가 없거나 꺼지면 이 모드의 앱·서비스까지 멈춥니다(rc.8 `docs/mod-reference.md` "Other mods", `engine/Engine.java` `visit`). 그러면 관리 앱이 그 사실을 알릴 수 없습니다. 대신 관리 앱이 공식 모드가 있는지·켜졌는지·판을 봅니다(아래 "관리 앱").
 - **map 만들기·확인과 적용은 USB 설치기가 합니다**(#45에서 정함, PR #52). 프로젝션 AP는 HMG-API가 공식 모드의 `"wifi": {"projection": true}` 요청으로 띄웁니다.
-- 이 모드는 HMG-API에 선언한 것만 바꾸므로 HMG-API 앱에서 지워도 남는 것이 없습니다(관리 앱의 작업 파일 `/data/local/tmp/nx4-kor*`와 기록 `/data/nx4-kor`는 남음. USB `NX4/UNINSTALL`이 지움). 2.2.0부터 USB Wi-Fi 동글 드라이버를 순정 자리에 거는 bind mount가 있지만 재부팅하면 풀립니다(HMG-API 앱에서 지우면 다음 재부팅까지 남음).
+- 이 모드는 HMG-API에 선언한 것만 바꾸므로 HMG-API 앱에서 지워도 남는 것이 없습니다(관리 앱의 작업 파일 `/data/local/tmp/nx4-kor*`, 기록 `/data/nx4-kor`, HMG-API 폴더의 이 모드 서비스 기록 `logs/nx4-kor`와 설정 `settings/nx4-kor.json`은 남음. USB `NX4/UNINSTALL`이 지움). 2.2.0부터 USB Wi-Fi 동글 드라이버를 순정 자리에 거는 bind mount가 있지만 재부팅하면 풀립니다(HMG-API 앱에서 지우면 다음 재부팅까지 남음).
 
 | 파일 | 하는 일 |
 |---|---|
@@ -53,7 +53,7 @@
 | `svc/reconnect.sh` | 관리 앱 [무선 다시 붙이기]([#122](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/122)): 블루투스와 프로젝션 AP를 껐다 켜고 폰이 다시 붙는지 봄(`hooks.jar`의 `ReconnectTool`, 결과 `/data/local/tmp/nx4-kor-reconnect-result.txt`). 누를 때만 돎(서비스가 아니라 `status.sh --take`가 띄움) |
 | `bin/uninstall.sh` → `scripts/preun.sh` | 지우기(`engine remove`)·업데이트 전 정리 |
 
-- **지우기**(`bin/uninstall.sh`): 관리 앱이 띄운 설치 대기(`status.sh --wait`. #82 전 판에서 바꿀 때는 감시자 `--watch`도)를 멈추고 작업 파일을 지운 뒤 `hmgapid engine remove nx4-kor`를 합니다. HMG-API는 그때 앱·서비스 목록(`state/apps.txt`·`services.txt`)을 다시 써서 관리 앱과 서비스를 내립니다(rc.8 `Packages.remove` → `LiveState.publish`). 이 모드는 적용할 것이 없으므로 계획을 보거나 적용하지 않습니다. 그다음 기록 폴더 `/data/nx4-kor`를 지웁니다.
+- **지우기**(`bin/uninstall.sh`): 관리 앱이 띄운 설치 대기(`status.sh --wait`. #82 전 판에서 바꿀 때는 감시자 `--watch`도)를 멈추고 작업 파일을 지운 뒤 `hmgapid engine remove nx4-kor`를 합니다. HMG-API는 그때 앱·서비스 목록(`state/apps.txt`·`services.txt`)을 다시 써서 관리 앱과 서비스를 내립니다(rc.8 `Packages.remove` → `LiveState.publish`). 이 모드는 적용할 것이 없으므로 계획을 보거나 적용하지 않습니다. 빼는 데 성공했으면 HMG-API가 일부러 남기는 이 모드의 서비스 기록(`/data/hmgapi/logs/nx4-kor`)과 설정(`/data/hmgapi/settings/nx4-kor.json`)도 지웁니다(2026-12-11 사용자 결정. 업데이트 때는 둠). 그다음 기록 폴더 `/data/nx4-kor`를 지웁니다.
   - 2.0.x의 백업 폴더(`$BK` = `/data/nx4-kor/backup`)가 있으면 그 폴더만 남깁니다. 2.1.0은 그 폴더를 만들지 않으므로, 있으면 2.0.x가 바꾼 것(Wi-Fi 설정 잠금, 치운 crc32 파일, 순정 AP 저장값)을 되돌릴 기록입니다. 출력에 "2.0.x USB(v2.0.4-beta.1) 또는 NX4 KOR 2.1.0 이후 USB의 UNINSTALL로 되돌려 주세요"를 남기고(설치기 `NX4/install.log`), 종료 코드는 0입니다(PR #50 리뷰 2·9).
   - `--update`(새 판으로 바꾸기 전)는 설치 대기·감시자와 작업 파일만 정리합니다. 설치 진행 기록은 USB 설치기가 쓰는 파일이라 두고, 지울 때만 지웁니다.
   - 2.0.x가 바꾼 것(Wi-Fi 설정 잠금, 무선 권한 파일, 순정 AP 저장값, 한국 포크 무선 기능)은 2.1.0의 지우기가 되돌리지 않습니다. USB 설치기가 2.1.0을 넣기 전에 옛 판 자신의 `bin/uninstall.sh`로 정리합니다.
@@ -475,22 +475,34 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
 
 **같은 판**: 관리 앱을 맨 앞(위 0)에서 엽니다. 그래서 뒤 단계에서 멈춰도 화면이 열리고, 타일이 없을 때 관리 앱을 여는 길로도 씁니다(NEMESIS나 Korea Projection 패키지가 있거나 HMG-API가 없거나 응답하지 않으면 그 전에 멈춥니다). nx4-kor는 다시 설치하지 않고, 공식 무선 모드는 스틱보다 낮을 때만 올리며, map은 없을 때만 만듭니다. 그다음 map 확인과 계획을 봅니다.
 
-**지우기**
-- `NX4/UNINSTALL`: nx4-kor만 지웁니다. HMG-API, 공식 무선 모드, 이 차의 map은 남깁니다.
-  - 설치된 모드의 `bin/uninstall.sh` → `scripts/preun.sh`(관리 앱 작업 파일 지우기 → HMG-API에서 이 모드를 뺌. 2.1.0은 시스템 파일을 바꾸지 않아 적용할 것이 없음) → 기록 지우기 → 재부팅.
+**지우기**(2026-12-11 사용자 결정: USB 설치기로만, `UNINSTALL-ALL`은 HMG-API까지, 지운 모드가 남긴 기록·설정과 이 차의 map, 설치기 자신의 기록도 지움)
+- `NX4/UNINSTALL`: nx4-kor와 그것이 남긴 것을 지웁니다. HMG-API와 공식 무선 모드는 남깁니다.
+  - 설치된 모드의 `bin/uninstall.sh` → `scripts/preun.sh`(관리 앱 작업 파일 지우기 → HMG-API에서 이 모드를 뺌 → HMG-API 폴더의 이 모드 서비스 기록 `logs/nx4-kor`와 설정 `settings/nx4-kor.json` 지우기. 2.1.0은 시스템 파일을 바꾸지 않아 적용할 것이 없음) → 기록 지우기 → 재부팅.
+    - HMG-API `engine remove`는 모드의 기록·설정을 일부러 남깁니다. 그래서 `preun.sh`가 지웁니다. 업데이트(`NX4_UPDATE=1`)와 HMG-API에서 빼지 못한 때는 둡니다. 공식 무선 모드의 것은 건드리지 않습니다.
+  - 그 뒤 설치기가 모드 폴더 없이 남은 것을 한 번 더 찾아 지웁니다(`nx4_left`): `/data/local/tmp/nx4-kor`·`nx4-kor-*.txt`(`.tmp`·`.nx4` 포함), `/data/hmgapi/public/nx4-kor-*.txt`, `logs/nx4-kor`, `settings/nx4-kor.json`. 옛 판의 `uninstall.sh`나 HMG-API 앱으로 지운 차에 남은 것입니다. 지운 것은 `install.log`에 "남은 것 지움: <경로>"로 남깁니다.
+  - 남은 HMG-API 모드가 없으면 이 차의 map(`state/local-map.json`)과 확인 결과(`state/map-check.json`)도 지웁니다. 다른 모드가 남았으면 둡니다.
+  - 확인: 지운 뒤 `engine status`(HMG-API가 설치 때 남긴 순정·기대 md5로 맡은 파일·설정을 봄)에 지운 모드의 몫(`[nx4-kor]`, `[…, nx4-kor]` 꼴 줄)이 없는지 봅니다. 없으면 "확인: HMG-API가 맡은 파일·설정에 지운 모드의 몫이 없음(engine status)"을 남기고, 남았으면 그 줄을 남기고 "순정으로 되돌리지 못한 파일·설정이 남았습니다. HMG-API 앱에서 변경 사항을 적용해 주세요."로 끝냅니다. HMG-API까지 지울 수 있는 `UNINSTALL-ALL`은 그 삭제가 모두 되돌리므로 여기서는 기록만 남기고, HMG-API를 실제로 지우지 못하면 아래와 같이 실패로 알립니다. 지우기가 실패해 지운 모드가 없으면(모드 폴더가 남음) 확인하지 않습니다(PR #162 리뷰 2).
+  - 모드 폴더 없이 위의 남은 것만 있는 차는 재부팅 없이 지우고 "NX4 KOR: 설치된 모드가 없어 남은 기록만 지웠습니다. 재부팅하지 않아도 됩니다."로 끝냅니다. 지울 것이 하나도 없으면 전처럼 "NX4 KOR 모드가 설치되어 있지 않습니다. 아무것도 바꾸지 않았습니다."입니다.
   - 옛 2.0.x면 위 2와 같이 설치기가 먼저 빼고 되돌리기만 적용한 뒤(`plan_check revert`) 옛 판의 `uninstall.sh`를 사본으로 돌립니다.
   - HMG-API를 먼저 지웠어도 남은 모드 폴더나 스틱의 사본으로 되돌립니다. 이때 `/system`은 DSP OTA 프로세스에서 순정 `mount`로 엽니다.
   - 2.1.0 이후의 `uninstall.sh`는 2.0.x의 기록(`/data/nx4-kor/backup`)을 되돌리지 못해 그 폴더만 남깁니다(2.0.x 위에 adb·HMG-API 앱으로 2.1.0을 넣은 차, PR #50). 그러면 설치기가 스틱의 `NX4/legacy-2.0`으로 마저 되돌립니다.
   - 모드 폴더 없이 2.0.x의 기록(`/data/nx4-kor/backup`)만 남았으면 스틱의 `NX4/legacy-2.0`으로 되돌립니다(위 2와 같음). HMG-API도 없으면 계획·적용 없이 그 사본의 `uninstall.sh`만 돌립니다. `legacy-2.0`이 없는 스틱이면 지우지 않고 멈춥니다.
-- `NX4/UNINSTALL-ALL`: 위와 같고, 그 뒤 공식 무선 모드도 `engine remove`하고 계획이 되돌리기뿐이면 적용합니다. 공식 무선 모드만 남은 차에서도 됩니다(그때 결과 문구는 "공식 무선 모드를 지웠습니다"). 계획에 다른 변경이 있으면 적용하지 않고 "HMG-API 앱에서 변경 사항을 적용해 주세요(무선 모드 삭제)"로 알립니다. HMG-API와 map은 남깁니다(2026-11-23 사용자 결정).
-- 설치기는 HMG-API를 지우지 않습니다(`UNINSTALL`·`UNINSTALL-ALL` 모두). HMG-API를 지우라고 하는 안내에는 모두 NEMESIS 1.17 경고를 둡니다: README "HMG-API를 지울 때", `troubleshooting.md` "되돌리기" 2, USB `README.txt` "지우기".
+- `NX4/UNINSTALL-ALL`: 위와 같고, 그 뒤 공식 무선 모드를 `engine remove`하고 계획이 되돌리기뿐이면 적용합니다. 공식 무선 모드의 기록·설정(`logs/wireless-carplay-aa`, `settings/wireless-carplay-aa.json`)도 지웁니다. 그다음 HMG-API까지 지웁니다.
+  - 공식 무선 모드가 바꾼 순정 파일(`/system/lib/libcarplay*.so` 등)·속성·기능 표시·네이티브 패치는 모두 HMG-API의 선언이라, 되돌리기 적용이나 HMG-API 삭제의 `engine restore`가 순정 백업(`/data/hmgapi/stock`)으로 되돌립니다.
+  - 계획에 다른 변경이 섞여 되돌리기를 적용하지 않았어도, HMG-API까지 지울 수 있으면 그 자리에서는 실패로 보지 않고 아래 삭제의 `engine restore`에 맡깁니다. HMG-API를 지울 수 없으면 전처럼 "HMG-API 앱에서 변경 사항을 적용해 주세요(무선 모드 삭제)"로 알립니다.
+  - 맡긴 되돌리기(이 계획의 다른 변경, `engine status`에 남은 몫)는 HMG-API를 실제로 지웠을 때만 끝난 것으로 봅니다. 앞 단계 실패·모드 남음·삭제 실패로 HMG-API를 지우지 못했으면 순정이 아닌 것이 남았으므로 "순정으로 되돌리지 못한 파일·설정이 남았습니다. HMG-API 앱에서 변경 사항을 적용해 주세요(무선 모드 삭제)."로 알립니다. 삭제가 실패했으면 그 앞에 "HMG-API를 지우지 못했습니다."가 붙습니다(PR #162 리뷰 1).
+  - HMG-API는 차에 저장된 HMG-API 자신의 삭제(`/data/hmgapi/uninstall.sh --purge`, HMG-API USB의 `UNINSTALL-PURGE`와 같음)로 지웁니다. 그 삭제가 `engine restore`(모든 모드의 변경을 순정으로) → 서비스 끄기 → 훅 끄기 → `app_process`를 순정 md5로 확인해 되돌리기 → HMG-API가 넣은 `/system` 파일 지우기 → HMG-API 앱 지우기 → NEMESIS 목록에서 빼기를 하고, 모두 끝났을 때만 `/data/hmgapi`(순정 백업, map, 기록, 설정 포함)를 지웁니다. 설치기는 종료 코드 0과 `/data/hmgapi`·`hmgapid`가 없어진 것을 보고 "HMG-API를 지움"으로 봅니다.
+  - HMG-API를 남기는 경우(결과 문구 끝에 "HMG-API는 지우지 않았습니다: <까닭>."): HMG-API가 1.1.0-rc.10(`HMG_DEL_MIN`)보다 낮음(NEMESIS 1.17에서 Android가 뜨지 않을 수 있음, 아래), 우리 두 모드 밖의 HMG-API 모드가 있음(그 모드를 HMG-API 앱에서 먼저 지움), 차에 `/data/hmgapi/uninstall.sh`가 없음. 앞 단계가 실패했거나 모드가 남았으면 지우지 않고 실패로 끝냅니다. HMG-API 삭제가 실패하면 "HMG-API를 지우지 못했습니다(그 전 단계는 끝남). USB의 NX4/install.log를 확인해 주세요."입니다(위의 맡긴 되돌리기가 있으면 그 문구 대신 적용 안내).
+  - 공식 무선 모드만 남은 차, 모드 없이 HMG-API만 남은 차에서도 됩니다. 결과 문구는 지운 것을 이어 씁니다("NX4 KOR, 공식 무선 모드, HMG-API를 지웠습니다. 재부팅합니다.").
+- 둘 다 끝에 이 설치기 자신의 기록(`/data/local/tmp/nx4-kor-usb.log`)을 스틱의 `NX4/install.log`에 옮긴 뒤 차에서 지우고, 차에서는 마무리 스크립트(`nx4-kor-ota-finish.sh`)도 마지막에 자기 자신을 지웁니다. 스틱에 쓰지 못하면 기록을 차에 남깁니다.
+- HMG-API를 지우는 길에는 NEMESIS 1.17 경고를 둡니다: README "HMG-API를 지울 때", `troubleshooting.md` "되돌리기" 2, USB `README.txt` "지우기". 설치기의 `UNINSTALL-ALL`은 아래 까닭으로 rc.10보다 낮은 HMG-API를 지우지 않습니다.
   - HMG-API 1.1.0-rc.8 이하를 NEMESIS 1.17에서 지우면 재부팅 한두 번 뒤 Android가 뜨지 않습니다([Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)).
   - 지울 때 도는 것은 그 판을 설치할 때 저장한 삭제입니다. 그래서 먼저 rc.10 이상으로 올린 뒤 지우라고 안내합니다. 2.1.2부터 이 USB는 NEMESIS가 깔린 차에서 HMG-API를 올리지 않으므로(#75) 올리는 길은 HMG-API 릴리스(NEMESIS Manager용 `hmgapi-<판>-nemesis.zip`, USB 묶음, update zip)로 안내합니다. 2.1.1 이전의 이 USB는 HMG-API를 올린 뒤 NX4 KOR까지 설치하므로 NEMESIS가 깔린 차에는 안내하지 않습니다(PR #76 리뷰 1).
   - `FORCE`로 설치한 NEMESIS 1.17 차는 rc.9로 올리기만 해도 Android가 뜨지 않으므로, rc.9로 올리지 말라는 것도 함께 적습니다.
   - #397의 비상 USB 복구는 차에서 된 적이 없다는 것도 함께 적습니다.
-- 관리 앱에는 지우기 버튼을 두지 않습니다(2026-11-24 사용자 결정, [#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44)).
-  - 2.1.0의 nx4-kor는 시스템 파일·Wi-Fi 설정을 바꾸지 않습니다. 그래서 HMG-API 앱에서 지워도 HMG-API가 앱·서비스·타일을 내리고, 기록 파일(`/data/nx4-kor`, `/data/local/tmp/nx4-kor*`)만 남습니다.
-  - 남은 기록은 `NX4/UNINSTALL`로 정리합니다. 설치기 자신의 기록(`nx4-kor-usb.log`, 차에서는 `nx4-kor-ota-finish.sh`도)은 남깁니다. `/data/nx4-kor` 없이 `/data/local/tmp/nx4-kor*`만 남은 차에서는 "설치되어 있지 않습니다"로 끝나고 지우지 않습니다(설치기는 모드 폴더, 2.0.x 기록, `/data/nx4-kor` 중 하나가 있어야 지움). 남은 것은 해가 없는 작은 파일입니다.
+- 관리 앱에는 지우기 버튼을 두지 않습니다(2026-11-24 사용자 결정, [#44](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/44). 2026-12-11에도 USB 설치기로만 두기로 함).
+  - 2.1.0의 nx4-kor는 시스템 파일·Wi-Fi 설정을 바꾸지 않습니다. 그래서 HMG-API 앱에서 지워도 HMG-API가 앱·서비스·타일을 내리고, 기록 파일(`/data/nx4-kor`, `/data/local/tmp/nx4-kor*`, HMG-API 폴더의 `logs/nx4-kor`·`settings/nx4-kor.json`)만 남습니다.
+  - 남은 것은 `NX4/UNINSTALL`로 정리합니다(모드 폴더 없이 기록만 남은 차도 위와 같이 지움).
   - 그래서 앱이 자기 자신을 지우는 흐름(root 쪽이 지우기 스크립트를 임시 폴더로 옮겨 돌림)은 만들지 않습니다.
 - 기록: 스틱의 `NX4/install.log`에 이어 씁니다. 시작할 때 스틱의 앞 기록을 내비 쪽 기록(`/data/local/tmp/nx4-kor-usb.log`)으로 옮겨 두고, 끝날 때 그 전체를 스틱에 씁니다. 그래서 여러 번 눌러도 앞의 시도가 남고(빈 줄로 나뉨), 한 번 누른 기록은 한 번만 들어갑니다. 비우려면 스틱에서 그 파일을 지웁니다.
 - 진단 기록(`diag`): 공식 무선 모드를 이 차에서 시험하기 전에 알아 둘 것([#38](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/38))을 adb 없이 가져오려고 둡니다.

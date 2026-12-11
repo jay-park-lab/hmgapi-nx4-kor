@@ -12,10 +12,14 @@
 #   NX4/legacy-2.0/                     옛 2.0.x의 되돌리기 스크립트(태그 v2.0.4-beta.1에서 그대로, scripts/build.sh). 2.0.x의
 #                                       기록(/data/nx4-kor/backup)이 남은 차를 되돌린다(old_revert): 2.0.x를 HMG-API 앱에서 지운 차,
 #                                       2.0.x 위에 2.1.0 이후를 adb·HMG-API 앱으로 넣은 차(2.1.0의 uninstall.sh는 이 기록을 남긴다)
-#   NX4/UNINSTALL                       있으면 nx4-kor를 지운다(되돌리고 재부팅). HMG-API·공식 무선 모드·map은 남긴다.
+#   NX4/UNINSTALL                       있으면 nx4-kor와 그것이 남긴 기록·설정(HMG-API의 logs/nx4-kor, settings/nx4-kor.json)을
+#                                       지운다(되돌리고 재부팅). HMG-API·공식 무선 모드는 남기고, map은 남은 모드가 없을 때만 지운다.
 #                                       2.0.x의 기록이 남으면(모드 폴더 없이, 또는 2.1.0을 지운 뒤) NX4/legacy-2.0으로 되돌린다.
 #                                       legacy-2.0이 없는 스틱이면 기록을 남기고 2.0.x USB로 안내한다
-#   NX4/UNINSTALL-ALL                   UNINSTALL과 같고, 공식 무선 모드도 지우고 적용한다(HMG-API·map은 남김)
+#   NX4/UNINSTALL-ALL                   UNINSTALL과 같고, 공식 무선 모드와 그 기록·설정, HMG-API까지 지운다(2026-12-11 사용자 결정).
+#                                       HMG-API는 HMG-API 자신의 삭제(--purge)로: 모드가 바꾼 순정 파일·설정을 되돌리고 /data/hmgapi도 지움.
+#                                       HMG-API가 HMG_DEL_MIN보다 낮거나 다른 HMG-API 모드가 있으면 HMG-API는 남긴다
+#                                       둘 다 끝에 이 설치기 자신의 기록(nx4-kor-usb.log)을 스틱에 옮긴 뒤 차에서 지운다
 #   NX4/REINSTALL                       있으면 같은 판도 다시 설치한다(nx4-kor, 공식 무선 모드)
 #   NX4/hmgapi/troubleShooter           HMG-API USB 묶음을 같은 스틱에 함께 풀어 둔 경우의 HMG-API 설치기.
 #                                       HMG-API가 없거나 최소 판보다 낮으면 이것을 대신 돌린다(재부팅 뒤 Update OTA를 한 번 더)
@@ -68,6 +72,9 @@ APP_ID=io.github.jayparklab.nx4kor
 # "다른 패키지·모드와 함께 쓸 때"). 1.1.0은 rc.10과 같은 코드다. 1.1.0보다 낮은 차(rc.10 포함)는 아래 "HMG-API 확인"이 스틱의 HMG-API로 먼저 올린다.
 # 스틱의 두 모드가 더 높은 판을 요구하면 그 판을 쓴다(need_hmg). release.yml이 이 줄을 읽는다
 HMG_MIN=1.1.0
+# UNINSTALL-ALL이 HMG-API까지 지우는 최소 판(2026-12-11 사용자 결정). 그보다 낮은 HMG-API의 삭제는 app_process를 바꾸는 루트 도구가 깔린 차에서
+# Android가 뜨지 않게 할 수 있다(rc.8 이하, Open-HMG/HMG-API#397, README "HMG-API를 지울 때"). rc.10이 고쳤다(1.1.0은 같은 코드)
+HMG_DEL_MIN=1.1.0-rc.10
 # 이 차의 map(HMG-API engine map-car --write가 쓴다)과 확인 결과(verify-map이 쓴다)
 LOCALMAP=$HMGDATA/state/local-map.json
 MAPCHK=$HMGDATA/state/map-check.json
@@ -122,8 +129,14 @@ toast() {
 
 # 끝: 기록을 스틱에 남기고, DSP 쪽이 결과를 보인 뒤(8초) /storage/upgrade를 비운다. $2=reboot이면 재부팅까지.
 # 나머지는 /data에서 돈다(/storage/upgrade를 지우면 거기 있는 이 스크립트가 끊긴다). HMG-API 설치기의 finish와 같다.
+# 지우기 갈래(SELF_RM=1)는 이 설치기 자신의 기록도 차에 남기지 않는다(2026-12-11 사용자 결정): 기록을 스틱에 옮긴 뒤에만
+# ${LOG}를 지우고, 끝 스크립트는 마지막에 자기 자신을 지운다
 finish() {
-  [ -n "$U" ] && cp $LOG $U/NX4/install.log 2>/dev/null
+  _self=
+  if [ -n "$U" ] && cp $LOG $U/NX4/install.log 2>/dev/null && [ -n "$SELF_RM" ]; then
+    rm -f $LOG
+    _self="rm -f /data/local/tmp/nx4-kor-ota-finish.sh"
+  fi
   [ -n "$ROOT" ] && exit "$1"
   sync
   _r=
@@ -132,6 +145,7 @@ finish() {
 #!/system/bin/sh
 sleep 8
 rm -rf /storage/upgrade/*
+$_self
 sync
 $_r
 END
@@ -599,9 +613,70 @@ WJ=$K/wireless/mod.json
 HMG_UP=0
 stop_pre() { toast "$1"; finish 1; }
 
-# --- 지우기 --- nx4-kor만 지운다(UNINSTALL-ALL이면 공식 무선 모드도). HMG-API와 이 차의 map은 남긴다.
-# HMG-API가 없어도 한다(HMG-API를 먼저 지운 경우: 이 모드가 직접 바꾼 Wi-Fi 잠금·순정 AP 저장값·권한 파일이 남아 있다)
+# --- 지우기에서 남은 것 찾기(2026-12-11 사용자 결정: 지운 모드가 남긴 기록·설정과 이 차의 map, 설치기 자신의 기록까지) ---
+# nx4-kor가 남길 수 있는 작은 파일: 관리 앱·서비스의 작업 파일(preun.sh가 지우는 것: 모드 없이 이것만 남은 차가 있음), hmgapid가 쓴
+# 서비스 기록(logs/<id>), HMG-API 앱에서 바꾼 설정(settings/<id>.json. HMG-API engine remove는 기록·설정을 일부러 남긴다).
+# 이 설치기의 기록(nx4-kor-usb.log)과 작업 폴더(nx4-kor-usb/)는 이름이 .txt가 아니라 걸리지 않는다(끝에 finish가 따로 지움)
+nx4_left() {
+  for _f in $ROOT/data/local/tmp/nx4-kor $ROOT/data/local/tmp/nx4-kor-*.txt $ROOT/data/local/tmp/nx4-kor-*.txt.tmp \
+      $ROOT/data/local/tmp/nx4-kor-*.txt.nx4 \
+      $HMGDATA/public/nx4-kor-*.txt $HMGDATA/public/nx4-kor-*.txt.tmp $HMGDATA/logs/$MOD $HMGDATA/settings/$MOD.json; do
+    [ -e "$_f" ] && echo "$_f"
+  done
+  return 0
+}
+# 모드 $1의 HMG-API 쪽 기록·설정
+mod_left() { for _f in $HMGDATA/logs/$1 $HMGDATA/settings/$1.json; do [ -e "$_f" ] && echo "$_f"; done; return 0; }
+# 목록($1: 줄마다 경로 하나, 경로에 빈칸 없음)을 지우고 기록에 남긴다. 지웠으면 CLEANED=1
+left_rm() { for _f in $1; do rm -rf "$_f" && { CLEANED=1; log "남은 것 지움: ${_f#$ROOT}"; }; done; return 0; }
+# HMG-API 모드 폴더 이름들(한 줄). $1이 foreign이면 우리 두 모드는 뺀다
+mods_in() {
+  _ml=
+  for _m in $HMGDATA/mods/*; do
+    [ -d "$_m" ] || continue
+    _m=${_m##*/}
+    if [ "$1" = foreign ]; then [ "$_m" = $MOD ] || [ "$_m" = $WMOD ] && continue; fi
+    _ml="${_ml:+$_ml }$_m"
+  done
+  echo "$_ml"
+}
+# HMG-API가 맡은 파일·설정(engine status: 순정 md5와 기대 md5를 HMG-API가 설치 때 남긴 기록으로 본다) 중 모드($@)의 몫이 남은 줄.
+# 줄의 모드 목록은 "[a]"·"[a, b]" 꼴이다. 되돌리기가 적용되면 그 줄은 없어진다
+own_left() {
+  mkdir -p $STAGE
+  $HMGAPID engine status > $STAGE/status.txt 2>&1
+  while IFS= read -r _l; do
+    for _id in "$@"; do
+      case "$_l" in *"[$_id]"*|*"[$_id, "*|*", $_id]"*|*", $_id, "*) echo "$_l"; break ;; esac
+    done
+  done < $STAGE/status.txt
+  return 0
+}
+# UNINSTALL-ALL이 HMG-API까지 지울 수 있는가. 안 되면 HDEL_WHY에 까닭(화면 문구). HMG-API가 있는 차에서만 부른다
+hdel_check() {
+  HDEL_WHY=
+  _hv=$(hmgver)
+  if [ ! -f $HMGDATA/uninstall.sh ]; then
+    HDEL_WHY="HMG-API의 삭제 스크립트(/data/hmgapi/uninstall.sh)가 없습니다. HMG-API 릴리스 USB로 지워 주세요"
+  else
+    vlt "$_hv" $HMG_DEL_MIN
+    [ $? = 1 ] || HDEL_WHY="HMG-API ${_hv:-(판 모름)}는 ${HMG_DEL_MIN}보다 낮아 지우면 Android가 뜨지 않을 수 있습니다(USB의 README.txt "지우기"). HMG-API 릴리스 USB로 먼저 올린 뒤 다시 해 주세요"
+  fi
+  if [ -z "$HDEL_WHY" ]; then
+    _fm=$(mods_in foreign)
+    [ -n "$_fm" ] && HDEL_WHY="다른 HMG-API 모드($_fm)가 있습니다. 그 모드를 HMG-API 앱에서 지운 뒤 다시 해 주세요"
+  fi
+  [ -z "$HDEL_WHY" ]
+}
+
+# --- 지우기 --- UNINSTALL: nx4-kor와 그것이 남긴 기록·설정. UNINSTALL-ALL: 공식 무선 모드와 그 기록·설정, HMG-API까지(2026-12-11 사용자 결정).
+# 둘 다 남은 모드가 없으면 이 차의 map을 지우고, 이 설치기 자신의 기록도 스틱에 옮긴 뒤 차에서 지운다(SELF_RM, finish).
+# HMG-API가 없어도 한다(HMG-API를 먼저 지운 경우: 이 모드가 직접 바꾼 Wi-Fi 잠금·순정 AP 저장값·권한 파일이 남아 있다).
+# HMG-API는 차에 저장된 HMG-API 자신의 삭제(/data/hmgapi/uninstall.sh --purge)로 지운다: 모드가 바꾼 파일·설정을 모두 순정으로 되돌리고
+# (engine restore), app_process를 md5로 확인해 되돌린 뒤에만 /data/hmgapi(순정 백업·map 포함)를 지운다. HMG-API가 ${HMG_DEL_MIN}보다 낮거나
+# 우리 두 모드 밖의 모드가 있으면 HMG-API는 남기고 까닭을 알린다(hdel_check). 앞 단계가 실패해도 남긴다
 if [ -f $K/UNINSTALL ] || [ -f $K/UNINSTALL-ALL ]; then
+  SELF_RM=1
   ALL=
   [ -f $K/UNINSTALL-ALL ] && ALL=1
   hmg_ready
@@ -625,15 +700,24 @@ if [ -f $K/UNINSTALL ] || [ -f $K/UNINSTALL-ALL ]; then
   fi
   WDEL=
   [ -n "$ALL" ] && [ -x $HMGAPID ] && [ -f $WINST/mod.json ] && WDEL=1
-  if [ -z "$SRC" ] && [ -z "$WDEL" ]; then
+  # UNINSTALL-ALL이고 HMG-API가 있음(HPRES). 지울 수 있으면 HOK(공식 무선 모드를 뺀 계획에 다른 변경이 섞여도 HMG-API 지우기가 되돌린다)
+  HPRES=; HOK=; HDEL_WHY=
+  [ -n "$ALL" ] && [ -x $HMGAPID ] && [ -n "$(hmgver)" ] && HPRES=1
+  [ -n "$HPRES" ] && hdel_check && HOK=1
+  # 모드 없이 남은 것만 있는 차(기록, 남은 모드가 없는데 있는 map)
+  LEFT0=$(nx4_left)
+  [ -n "$ALL" ] && [ ! -d $WINST ] && LEFT0="$LEFT0$(mod_left $WMOD)"
+  [ -z "$(mods_in all)" ] && { [ -f $LOCALMAP ] || [ -f $MAPCHK ]; } && LEFT0="$LEFT0 map"
+  if [ -z "$SRC" ] && [ -z "$WDEL" ] && [ -z "$HPRES" ] && [ -z "$LEFT0" ]; then
     rm -rf $STAGE
     toast "NX4 KOR 모드가 설치되어 있지 않습니다. 아무것도 바꾸지 않았습니다."
     finish 1
   fi
   [ -x $HMGAPID ] || log "HMG-API가 없음: 이 모드가 직접 바꾼 것만 되돌리고 남은 모드 폴더·앱을 지움"
   toast "NX4 KOR: 지우는 중..."
-  rc=0; MSG=
+  rc=0; MSG=; REB=; CLEANED=; WDEFER=; OWN=
   if [ -n "$SRC" ]; then
+    REB=1
     if [ -x $HMGAPID ] && { [ -n "$LEG" ] || { [ "$SRC" = "$INST" ] && old_nx4 $INST/mod.json; }; }; then
       # 옛 2.0.x: HMG-API rc.7부터의 계획에서도 끝까지 되돌리도록 이 설치기가 먼저 빼고(남은 되돌리기 줄과 함께) 적용한 뒤
       # 그 판 자신의 uninstall.sh를 사본으로 돌린다(old_revert)
@@ -670,12 +754,18 @@ if [ -f $K/UNINSTALL ] || [ -f $K/UNINSTALL-ALL ]; then
     fi
   fi
   if [ -n "$WDEL" ]; then
-    # 공식 무선 모드도 지운다(nx4-kor가 그것을 requires할 수 있어 nx4-kor 다음에). 계획이 되돌리기뿐일 때만 적용한다
+    REB=1
+    # 공식 무선 모드도 지운다(nx4-kor가 그것을 requires할 수 있어 nx4-kor 다음에). 계획이 되돌리기뿐일 때만 적용한다.
+    # 다른 변경이 섞였어도 HMG-API까지 지울 수 있으면(HOK) 그 삭제의 engine restore가 모두 순정으로 되돌리므로 여기서는 실패로 보지 않는다.
+    # 미룬 것(WDEFER)은 아래에서 HMG-API를 실제로 지웠는지(HDONE)로 다시 본다(PR #162 리뷰 1)
     mkdir -p $STAGE
     if $HMGAPID engine remove $WMOD >> $LOG 2>&1; then
       REMOVED=1
       plan_run revert
-      if [ -n "$P_WHY" ]; then
+      if [ -n "$P_WHY" ] && [ -n "$HOK" ]; then
+        WDEFER=$P_WHY
+        log "공식 무선 모드를 지움. 계획에 다른 변경이 있어 적용하지 않음($P_WHY): 아래 HMG-API 지우기(engine restore)에 맡김"
+      elif [ -n "$P_WHY" ]; then
         log "공식 무선 모드를 지웠지만 적용하지 않음: 계획에 다른 변경이 있음($P_WHY)"
         rc=1; if [ "$P_WHY" = noplan ]; then MSG=$PLANFAIL_MSG; else MSG="HMG-API 앱에서 변경 사항을 적용해 주세요(무선 모드 삭제)."; fi
       elif [ $P_TODO = 1 ] && ! $HMGAPID engine apply >> $LOG 2>&1; then
@@ -688,18 +778,83 @@ if [ -f $K/UNINSTALL ] || [ -f $K/UNINSTALL-ALL ]; then
       log "공식 무선 모드를 지우지 못함"; rc=1
     fi
   fi
+  # 지운 모드가 남긴 기록·설정(지우지 못한 모드의 것은 둔다)
+  [ -d $INST ] || left_rm "$(nx4_left)"
+  [ -n "$ALL" ] && [ ! -d $WINST ] && left_rm "$(mod_left $WMOD)"
+  # 확인: HMG-API가 맡은 파일·설정에 지운 모드의 몫이 남았는가(되돌리기를 적용하지 못했으면 남는다). HMG-API까지 지울 수 있으면(HOK)
+  # 그 삭제가 모두 되돌리므로 여기서는 기록만 남기고, 아래에서 HMG-API를 실제로 지웠는지로 다시 본다(PR #162 리뷰 1).
+  # 지운 모드가 없으면(지우기가 실패해 모드 폴더가 남음) 보지 않는다(리뷰 2)
+  _ids=
+  [ -d $INST ] || _ids=$MOD
+  [ -n "$ALL" ] && [ ! -d $WINST ] && _ids="$_ids $WMOD"
+  if [ -n "$_ids" ] && [ -x $HMGAPID ] && [ -d $HMGDATA ]; then
+    OWN=$(own_left $_ids)
+    if [ -z "$OWN" ]; then
+      log "확인: HMG-API가 맡은 파일·설정에 지운 모드의 몫이 없음(engine status)"
+    else
+      log "확인: 지운 모드의 몫이 아직 순정으로 돌아가지 않음(engine status):"
+      echo "$OWN" >> $LOG
+      if [ -z "$HOK" ] && [ $rc = 0 ]; then rc=1; MSG="순정으로 되돌리지 못한 파일·설정이 남았습니다. HMG-API 앱에서 변경 사항을 적용해 주세요."; fi
+    fi
+  fi
+  # HMG-API(UNINSTALL-ALL)
+  HDONE=; HFAIL=; KEEPH=
+  if [ -n "$HPRES" ]; then
+    if [ -z "$HOK" ]; then
+      KEEPH=" HMG-API는 지우지 않았습니다: $HDEL_WHY."
+      log "HMG-API는 지우지 않음: $HDEL_WHY"
+    elif [ $rc != 0 ]; then
+      log "앞 단계가 실패해 HMG-API는 지우지 않음"
+    elif [ -n "$(mods_in all)" ]; then
+      rc=1; MSG="모드가 남아 HMG-API를 지우지 않았습니다. USB의 NX4/install.log를 확인해 주세요."
+      log "모드가 남아 HMG-API는 지우지 않음: $(mods_in all)"
+    else
+      REB=1
+      toast "NX4 KOR: HMG-API를 지우는 중입니다. USB를 빼지 마세요."
+      log "HMG-API $(hmgver)를 HMG-API 자신의 삭제로 지움(uninstall.sh --purge: 모드가 바꾼 것을 순정으로, app_process를 md5로 확인해 되돌린 뒤 /data/hmgapi도)"
+      [ -n "$ROOT" ] || mount -o remount,rw /system >/dev/null 2>&1
+      sh $HMGDATA/uninstall.sh --purge >> $LOG 2>&1; _h=$?
+      if [ $_h = 0 ] && [ ! -d $HMGDATA ] && [ ! -e $HMGAPID ]; then
+        HDONE=1; log "HMG-API를 지움(/data/hmgapi와 hmgapid가 없음을 확인)"
+      else
+        rc=1; HFAIL=1; log "HMG-API 지우기 실패(종료 코드 $_h)"
+        MSG="HMG-API를 지우지 못했습니다(그 전 단계는 끝남). USB의 NX4/install.log를 확인해 주세요."
+      fi
+    fi
+  fi
+  # HMG-API 지우기에 맡긴 되돌리기(공식 무선 모드를 뺀 계획의 다른 변경, engine status에 남은 몫)는 HMG-API를 실제로 지웠을 때만
+  # 끝난 것이다. 앞 단계 실패·모드 남음·삭제 실패로 지우지 못했으면 순정이 아닌 것이 남았으니 적용하라고 알린다(PR #162 리뷰 1)
+  if [ -n "$HOK" ] && [ -z "$HDONE" ] && { [ -n "$WDEFER" ] || [ -n "$OWN" ]; }; then
+    rc=1
+    log "HMG-API를 지우지 못해 그 삭제에 맡긴 되돌리기가 끝나지 않음(지운 모드가 바꾼 것이 순정이 아닐 수 있음)"
+    if [ "$WDEFER" = noplan ]; then _am=$PLANFAIL_MSG
+    else _am="순정으로 되돌리지 못한 파일·설정이 남았습니다. HMG-API 앱에서 변경 사항을 적용해 주세요(무선 모드 삭제)."; fi
+    if [ -n "$HFAIL" ]; then MSG="HMG-API를 지우지 못했습니다. $_am"; else MSG="${MSG:+$MSG }$_am"; fi
+  fi
+  # 남은 모드가 없으면 이 차의 map(설치기가 map-car --write·verify-map으로 만든 것)도 지운다. HMG-API를 지웠으면 이미 없다
+  if [ -z "$(mods_in all)" ]; then
+    for _f in $LOCALMAP $MAPCHK; do
+      [ -f $_f ] && rm -f $_f && { CLEANED=1; log "남은 모드가 없어 이 차의 map을 지움: ${_f#$ROOT}"; }
+    done
+  fi
   rm -rf $STAGE
   # 2.1.0의 uninstall.sh가 남긴 2.0.x 기록을 이 스틱(legacy-2.0 없음)으로 되돌리지 못했으면 화면에도 알린다
   KEPT=
   [ $rc = 0 ] && [ -d $NX4_ROOT/backup ] && KEPT=" 옛 NX4 KOR 2.0.x의 기록(/data/nx4-kor/backup)은 이 USB로 되돌리지 못해 남겼습니다. 2.0.x 릴리스 USB(v2.0.4-beta.1)의 NX4/UNINSTALL로 되돌려 주세요."
-  # 아래에서 스스로 재부팅하므로 HMG-API 부팅 보호의 이번 시작 확인을 기다린다(guard_wait)
-  guard_wait
-  if [ $rc = 0 ]; then
-    if [ -n "$WDEL" ] && [ -z "$SRC" ]; then toast "공식 무선 모드를 지웠습니다(NX4 KOR는 없었습니다). 재부팅합니다.$KEPT"
-    elif [ -n "$WDEL" ]; then toast "NX4 KOR와 공식 무선 모드를 지웠습니다. 재부팅합니다.$KEPT"
-    else toast "NX4 KOR 모드를 지웠습니다. 재부팅합니다.$KEPT"; fi
-  else toast "NX4 KOR 지우기 실패: ${MSG:-USB의 NX4/install.log를 보세요.}"; fi
-  finish $rc reboot
+  # 아래에서 스스로 재부팅하므로 HMG-API 부팅 보호의 이번 시작 확인을 기다린다(guard_wait. HMG-API를 지웠으면 기다리지 않음)
+  [ -n "$REB" ] && guard_wait
+  if [ $rc != 0 ]; then
+    toast "NX4 KOR 지우기 실패: ${MSG:-USB의 NX4/install.log를 보세요.}"
+    finish $rc reboot
+  fi
+  _w=
+  [ -n "$SRC" ] && _w="NX4 KOR"
+  [ -n "$WDEL" ] && _w="${_w:+$_w, }공식 무선 모드"
+  [ -n "$HDONE" ] && _w="${_w:+$_w, }HMG-API"
+  if [ -n "$REB" ]; then toast "${_w}를 지웠습니다. 재부팅합니다.$KEPT$KEEPH"; finish 0 reboot; fi
+  if [ -n "$CLEANED" ]; then toast "NX4 KOR: 설치된 모드가 없어 남은 기록만 지웠습니다. 재부팅하지 않아도 됩니다.$KEEPH"; finish 0; fi
+  toast "NX4 KOR: 지울 모드가 없습니다.$KEEPH 아무것도 바꾸지 않았습니다."
+  finish 1
 fi
 
 # --- 설치·업데이트 ---

@@ -61,6 +61,12 @@ USB로 설치하다 멈추거나, 설치 뒤 관리 앱이 빨강·노랑일 때
 | NX4 KOR 설치에 실패했습니다 | HMG-API 엔진이 NX4 KOR를 거절함 | `install.log` 맨 아래(마지막 "NX4 KOR USB 설치기 시작" 줄 뒤)의 `refused:` 줄을 봅니다. 위쪽은 앞의 시도입니다. 업데이트 중이었다면 예전 판의 서비스는 다시 띄워 둡니다 |
 | 설치를 마쳤습니다. 관리 앱의 [지금 재부팅]이나 RESET으로 내비를 재부팅해 주세요 | 정상 흐름 | 관리 앱의 [지금 재부팅]을 누르거나 RESET으로 재부팅합니다 |
 | 이미 설치되어 있고 설정이 끝나 있습니다 | 같은 판이 있고 map 확인·적용할 것도 없음 | 관리 앱만 봅니다. 같은 판을 다시 설치하려면 `NX4` 폴더에 빈 파일 `REINSTALL`을 만듭니다 |
+| (지우기) …를 지웠습니다. 재부팅합니다. | 정상 흐름(`UNINSTALL`·`UNINSTALL-ALL`). 지운 것이 차례로 나옵니다(NX4 KOR, 공식 무선 모드, HMG-API). 지운 모드의 기록·설정, 남은 모드가 없으면 이 차의 map, 설치기 자신의 기록(`install.log`로 옮긴 뒤)도 지웠습니다 | 재부팅을 기다립니다. `install.log`에 "남은 것 지움: …"과 "확인: HMG-API가 맡은 파일·설정에 지운 모드의 몫이 없음" 줄이 남습니다 |
+| (지우기) … HMG-API는 지우지 않았습니다: <까닭>. | `UNINSTALL-ALL`이 모드는 지웠지만 HMG-API를 남김. 까닭은 HMG-API가 1.1.0-rc.10보다 낮음(NEMESIS 1.17에서 지우면 Android가 뜨지 않을 수 있음, [Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)), 다른 HMG-API 모드가 있음, 차에 HMG-API의 삭제 스크립트가 없음 중 하나입니다 | 낮은 판이면 [README](../README.md) "HMG-API를 지울 때"대로 HMG-API 릴리스로 rc.10 이상으로 올린 뒤 다시 `UNINSTALL-ALL`을 누릅니다. 다른 모드가 있으면 그 모드를 HMG-API 앱에서 지운 뒤 다시 누릅니다. 삭제 스크립트가 없으면 HMG-API 릴리스 USB의 `HMGAPI/UNINSTALL-PURGE`로 지웁니다 |
+| NX4 KOR: 설치된 모드가 없어 남은 기록만 지웠습니다. 재부팅하지 않아도 됩니다. | 모드 폴더 없이 남은 기록·설정·map만 있던 차(HMG-API 앱에서 모드를 지운 차 등). 그것만 지웠습니다 | 할 일이 없습니다 |
+| NX4 KOR 지우기 실패: 순정으로 되돌리지 못한 파일·설정이 남았습니다. HMG-API 앱에서 변경 사항을 적용해 주세요. | 모드는 지웠지만 HMG-API의 `engine status`에 지운 모드의 몫이 남음(되돌리기를 적용하지 못함). `install.log`에 그 줄이 있습니다 | HMG-API 앱에서 변경 사항을 적용하고 재부팅합니다. 앱을 열 수 없으면 아래 "HMG-API 앱을 열 수 없을 때" |
+| NX4 KOR 지우기 실패: HMG-API를 지우지 못했습니다(그 전 단계는 끝남). … | `UNINSTALL-ALL`에서 모드는 지우고 되돌리기도 적용했지만 HMG-API 자신의 삭제(`/data/hmgapi/uninstall.sh --purge`)가 실패함. 그 삭제는 모든 단계가 끝나야 `/data/hmgapi`를 지우므로 순정 백업은 남아 있습니다 | `install.log` 맨 아래에서 HMG-API 삭제가 남긴 줄을 봅니다. 재부팅한 뒤 다시 `UNINSTALL-ALL`을 누르거나 HMG-API 릴리스 USB의 `HMGAPI/UNINSTALL-PURGE`로 지웁니다 |
+| NX4 KOR 지우기 실패: (HMG-API를 지우지 못했습니다.) 순정으로 되돌리지 못한 파일·설정이 남았습니다. HMG-API 앱에서 변경 사항을 적용해 주세요(무선 모드 삭제). / (HMG-API를 지우지 못했습니다.) HMG-API가 변경 사항 계획을 내지 못했습니다… | `UNINSTALL-ALL`이 공식 무선 모드의 되돌리기를 HMG-API 지우기에 맡겼는데(계획에 다른 변경이 섞임, 또는 계획을 내지 못함. 뒤쪽이면 둘째 문구), HMG-API를 지우지 못함(앞 단계 실패, 모드가 남음, 삭제 실패). 공식 무선 모드가 바꾼 순정 파일이 그대로일 수 있습니다 | HMG-API 앱에서 변경 사항을 적용하고 재부팅합니다. 그 뒤 다시 `UNINSTALL-ALL`을 누르면 HMG-API까지 지웁니다. 둘째 문구면 먼저 재부팅한 뒤 다시 `UNINSTALL-ALL`을 눌러 봅니다. 앱을 열 수 없으면 아래 "HMG-API 앱을 열 수 없을 때" |
 
 HMG-API 설치기가 멈추면 USB의 `HMGAPI/install.log` 맨 아래 `FAIL:` 줄을 봅니다. 모두 아무것도 바꾸지 않고 멈춘 것입니다(HMG-API 1.1.0-rc.10 `install/common/install.sh`).
 
@@ -191,8 +197,8 @@ NEMESIS 1.17(LivePatch)이 깔린 차에서 다음 둘 중 하나가 일어나�
 
 1. **NX4 KOR만 지우기**
    - 설치 USB의 `NX4` 폴더에 빈 파일 `UNINSTALL`을 만들고 Engineering Mode → USB Copy → DSP → Update OTA를 누릅니다.
-   - 2.1.0 이후의 NX4 KOR는 HMG-API에서 이 모드를 지우고(관리 앱·서비스가 내려감) 작업 파일·기록 폴더를 지운 뒤 재부팅합니다. 시스템 파일·Wi-Fi 설정은 바꾸지 않았으므로 되돌릴 것이 없습니다.
-   - 공식 무선 모드와 이 차의 map은 남깁니다. 공식 무선 모드도 지우려면 `UNINSTALL` 대신 `UNINSTALL-ALL`을 만듭니다.
+   - 2.1.0 이후의 NX4 KOR는 HMG-API에서 이 모드를 지우고(관리 앱·서비스가 내려감) 작업 파일·기록 폴더, HMG-API 폴더의 이 모드 기록·설정(`logs/nx4-kor`, `settings/nx4-kor.json`), 설치기 자신의 기록(USB `install.log`로 옮긴 뒤)을 지운 뒤 재부팅합니다. 시스템 파일·Wi-Fi 설정은 바꾸지 않았으므로 되돌릴 것이 없습니다.
+   - HMG-API와 공식 무선 모드는 남깁니다. 이 차의 map은 남은 모드가 없을 때만 지웁니다. 모두 지우려면 아래 2.
    - 2.0.x를 쓰던 차에 남은 것(이 모드의 핫스팟, Wi-Fi 설정 파일 잠금, 순정 AP 저장값, 무선 권한 파일)은 설치기가 옛 판 자신의 되돌리기로 되돌립니다. 2.0.x가 아직 설치된 차는 그 모드의 사본으로, 2.0.x를 HMG-API 앱에서 먼저 지운 차나 2.0.x 위에 2.1.0 이후를 넣은 차(2.0.x의 기록 `/data/nx4-kor/backup`이 남음)는 USB의 `NX4/legacy-2.0`(2.0.x의 되돌리기 스크립트)으로 합니다. 그 폴더가 없는 USB면 기록만 남기고 그렇다고 알립니다. 그때는 2.0.x 릴리스 USB(`v2.0.4-beta.1`)의 `NX4/UNINSTALL`을 씁니다.
    - HMG-API를 먼저 지웠어도 됩니다. 그때는 남은 모드 폴더나 USB의 사본으로 되돌립니다. 자세한 것은 [README](../README.md) "삭제".
 2. **HMG-API까지 지우기**
@@ -201,10 +207,11 @@ NEMESIS 1.17(LivePatch)이 깔린 차에서 다음 둘 중 하나가 일어나�
      - 먼저 HMG-API 릴리스의 update zip(HMG-API 앱 "Check USB updates")이나 USB(`hmgapi-<판>-usb.zip`)로 rc.10 이상으로 올리고 두 번 재부팅합니다(HMG-API 1.1.0-rc.10 릴리스 노트의 NEMESIS 1.17 안내). NEMESIS Manager용 `hmgapi-<판>-nemesis.zip`도 됩니다. 이 저장소의 USB는 쓰지 않습니다(2.1.2 이후는 멈추고, 2.1.1 이전은 NX4 KOR까지 설치함, #75).
      - 판은 관리 앱 "자세히" 표의 HMG-API 칸에서 봅니다.
      - NEMESIS 1.16 이하나 NEMESIS가 없는 차는 해당하지 않습니다.
-   - **NX4 KOR를 먼저 지운 뒤에** 합니다. HMG-API 삭제는 HMG-API를 통해 바꾼 것만 되돌리므로, 2.0.x를 쓰던 차에서 순서를 바꾸면 2.0.x의 Wi-Fi 잠금이 남습니다.
-   - 이 저장소의 릴리스 USB로는 지울 수 없습니다. 맨 위 설치기가 NX4 KOR 것이라 `HMGAPI/UNINSTALL`을 읽지 않습니다.
-   - HMG-API 릴리스의 `hmgapi-<판>-usb.zip`을 따로 풀고, `HMGAPI` 폴더에 빈 파일 `UNINSTALL`을 만들어 Update OTA를 누릅니다.
-   - `UNINSTALL`은 모드 파일과 설정을 남기고 모드 앱을 꺼 두기만 합니다. 모두 지우려면 `UNINSTALL-PURGE`를 씁니다.
+   - 설치 USB의 `NX4` 폴더에 빈 파일 `UNINSTALL-ALL`을 만들고 Update OTA를 누릅니다. NX4 KOR → 공식 무선 모드 → HMG-API 차례로 지우고(HMG-API는 차에 저장된 HMG-API 자신의 삭제 `uninstall.sh --purge`로: 모드가 바꾼 순정 파일을 되돌리고 `/data/hmgapi`까지), 그 기록·설정과 map, 설치기 기록도 지운 뒤 재부팅합니다.
+     - HMG-API가 rc.10보다 낮거나 다른 HMG-API 모드가 있으면 HMG-API는 남기고 결과 문구에 까닭을 붙입니다(위 메시지 표).
+   - HMG-API만 따로 지울 때는 **NX4 KOR를 먼저 지운 뒤에** 합니다. HMG-API 삭제는 HMG-API를 통해 바꾼 것만 되돌리므로, 2.0.x를 쓰던 차에서 순서를 바꾸면 2.0.x의 Wi-Fi 잠금이 남습니다.
+   - HMG-API 릴리스 USB로 지울 수도 있습니다. 이 저장소의 릴리스 USB는 맨 위 설치기가 NX4 KOR 것이라 `HMGAPI/UNINSTALL`을 읽지 않으니, HMG-API 릴리스의 `hmgapi-<판>-usb.zip`을 따로 풀고 `HMGAPI` 폴더에 빈 파일 `UNINSTALL`을 만들어 Update OTA를 누릅니다.
+   - HMG-API의 `UNINSTALL`은 모드 파일과 설정을 남기고 모드 앱을 꺼 두기만 합니다. 모두 지우려면 `UNINSTALL-PURGE`를 씁니다.
    - 까닭과 차례는 아래 "[HMG-API를 지우기 전에(NEMESIS 1.17)](#hmg-api를-지우기-전에nemesis-117)"에 있습니다.
 3. **최후의 길: 순정 내비 업데이트**
    - 현대 내비게이션 업데이트로 순정 펌웨어를 다시 깔면 시스템 파일이 순정으로 돌아갑니다(HMG-API 문서 기준). HMG-API의 시스템 파일도 함께 사라집니다.
@@ -230,7 +237,7 @@ NEMESIS 1.17(LivePatch)이 깔린 차에서 다음 둘 중 하나가 일어나�
 지울 때 도는 것은 그 HMG-API를 설치(업데이트)할 때 저장해 둔 삭제입니다. 그래서 새 판 HMG-API USB의 `HMGAPI/UNINSTALL`로 지워도 차에 든 판의 삭제가 돕니다. 반드시 **먼저 올린 뒤** 지웁니다.
 1. HMG-API 판을 봅니다. 관리 앱 "자세히" 표의 HMG-API 칸이나 HMG-API 앱에 나옵니다.
 2. 1.1.0-rc.10보다 낮으면 HMG-API 릴리스의 `hmgapi-<판>-update.zip`을 HMG-API 앱 "Check USB updates"로 넣거나 HMG-API 릴리스의 USB(`hmgapi-<판>-usb.zip`)로 올리고 두 번 재부팅합니다(rc.10 이상, HMG-API 1.1.0-rc.10 릴리스 노트의 NEMESIS 1.17 안내). NEMESIS Manager로 `hmgapi-<판>-nemesis.zip`을 넣어도 됩니다. 이 저장소의 USB는 쓰지 않습니다(2.1.2 이후는 멈추고, 2.1.1 이전은 HMG-API를 올린 뒤 NX4 KOR까지 설치함, [#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75)).
-3. 재부팅한 뒤 NX4 KOR를 먼저(USB `NX4/UNINSTALL`), HMG-API를 나중에 지웁니다(위 "되돌리기" 2).
+3. 재부팅한 뒤 NX4 KOR를 먼저(USB `NX4/UNINSTALL`), HMG-API를 나중에 지웁니다(위 "되돌리기" 2). 이 USB의 `NX4/UNINSTALL-ALL`은 이 차례로 한 번에 지웁니다.
 
 이미 rc.8 이하를 지웠다면 위 "[HMG-API를 지운 뒤 Android가 뜨지 않을 때](#hmg-api를-지운-뒤-android가-뜨지-않을-때nemesis-117)"를 따릅니다.
 
