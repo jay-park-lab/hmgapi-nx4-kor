@@ -619,6 +619,7 @@ stop_pre() { toast "$1"; finish 1; }
 # 이 설치기의 기록(nx4-kor-usb.log)과 작업 폴더(nx4-kor-usb/)는 이름이 .txt가 아니라 걸리지 않는다(끝에 finish가 따로 지움)
 nx4_left() {
   for _f in $ROOT/data/local/tmp/nx4-kor $ROOT/data/local/tmp/nx4-kor-*.txt $ROOT/data/local/tmp/nx4-kor-*.txt.tmp \
+      $ROOT/data/local/tmp/nx4-kor-*.txt.nx4 \
       $HMGDATA/public/nx4-kor-*.txt $HMGDATA/public/nx4-kor-*.txt.tmp $HMGDATA/logs/$MOD $HMGDATA/settings/$MOD.json; do
     [ -e "$_f" ] && echo "$_f"
   done
@@ -714,7 +715,7 @@ if [ -f $K/UNINSTALL ] || [ -f $K/UNINSTALL-ALL ]; then
   fi
   [ -x $HMGAPID ] || log "HMG-API가 없음: 이 모드가 직접 바꾼 것만 되돌리고 남은 모드 폴더·앱을 지움"
   toast "NX4 KOR: 지우는 중..."
-  rc=0; MSG=; REB=; CLEANED=
+  rc=0; MSG=; REB=; CLEANED=; WDEFER=; OWN=
   if [ -n "$SRC" ]; then
     REB=1
     if [ -x $HMGAPID ] && { [ -n "$LEG" ] || { [ "$SRC" = "$INST" ] && old_nx4 $INST/mod.json; }; }; then
@@ -755,13 +756,15 @@ if [ -f $K/UNINSTALL ] || [ -f $K/UNINSTALL-ALL ]; then
   if [ -n "$WDEL" ]; then
     REB=1
     # 공식 무선 모드도 지운다(nx4-kor가 그것을 requires할 수 있어 nx4-kor 다음에). 계획이 되돌리기뿐일 때만 적용한다.
-    # 다른 변경이 섞였어도 HMG-API까지 지울 수 있으면(HOK) 그 삭제의 engine restore가 모두 순정으로 되돌리므로 실패로 보지 않는다
+    # 다른 변경이 섞였어도 HMG-API까지 지울 수 있으면(HOK) 그 삭제의 engine restore가 모두 순정으로 되돌리므로 여기서는 실패로 보지 않는다.
+    # 미룬 것(WDEFER)은 아래에서 HMG-API를 실제로 지웠는지(HDONE)로 다시 본다(PR #162 리뷰 1)
     mkdir -p $STAGE
     if $HMGAPID engine remove $WMOD >> $LOG 2>&1; then
       REMOVED=1
       plan_run revert
       if [ -n "$P_WHY" ] && [ -n "$HOK" ]; then
-        log "공식 무선 모드를 지움. 계획에 다른 변경이 있어 적용하지 않음($P_WHY): 아래 HMG-API 지우기(engine restore)가 모두 순정으로 되돌림"
+        WDEFER=$P_WHY
+        log "공식 무선 모드를 지움. 계획에 다른 변경이 있어 적용하지 않음($P_WHY): 아래 HMG-API 지우기(engine restore)에 맡김"
       elif [ -n "$P_WHY" ]; then
         log "공식 무선 모드를 지웠지만 적용하지 않음: 계획에 다른 변경이 있음($P_WHY)"
         rc=1; if [ "$P_WHY" = noplan ]; then MSG=$PLANFAIL_MSG; else MSG="HMG-API 앱에서 변경 사항을 적용해 주세요(무선 모드 삭제)."; fi
@@ -778,12 +781,13 @@ if [ -f $K/UNINSTALL ] || [ -f $K/UNINSTALL-ALL ]; then
   # 지운 모드가 남긴 기록·설정(지우지 못한 모드의 것은 둔다)
   [ -d $INST ] || left_rm "$(nx4_left)"
   [ -n "$ALL" ] && [ ! -d $WINST ] && left_rm "$(mod_left $WMOD)"
-  # 확인: HMG-API가 맡은 파일·설정에 지운 모드의 몫이 남았는가(되돌리기를 적용하지 못했으면 남는다). HMG-API까지 지우면
-  # 그 삭제가 모두 되돌리므로 기록만 남긴다
-  if [ -x $HMGAPID ] && [ -d $HMGDATA ]; then
-    _ids=
-    [ -d $INST ] || _ids=$MOD
-    [ -n "$ALL" ] && [ ! -d $WINST ] && _ids="$_ids $WMOD"
+  # 확인: HMG-API가 맡은 파일·설정에 지운 모드의 몫이 남았는가(되돌리기를 적용하지 못했으면 남는다). HMG-API까지 지울 수 있으면(HOK)
+  # 그 삭제가 모두 되돌리므로 여기서는 기록만 남기고, 아래에서 HMG-API를 실제로 지웠는지로 다시 본다(PR #162 리뷰 1).
+  # 지운 모드가 없으면(지우기가 실패해 모드 폴더가 남음) 보지 않는다(리뷰 2)
+  _ids=
+  [ -d $INST ] || _ids=$MOD
+  [ -n "$ALL" ] && [ ! -d $WINST ] && _ids="$_ids $WMOD"
+  if [ -n "$_ids" ] && [ -x $HMGAPID ] && [ -d $HMGDATA ]; then
     OWN=$(own_left $_ids)
     if [ -z "$OWN" ]; then
       log "확인: HMG-API가 맡은 파일·설정에 지운 모드의 몫이 없음(engine status)"
@@ -794,7 +798,7 @@ if [ -f $K/UNINSTALL ] || [ -f $K/UNINSTALL-ALL ]; then
     fi
   fi
   # HMG-API(UNINSTALL-ALL)
-  HDONE=; KEEPH=
+  HDONE=; HFAIL=; KEEPH=
   if [ -n "$HPRES" ]; then
     if [ -z "$HOK" ]; then
       KEEPH=" HMG-API는 지우지 않았습니다: $HDEL_WHY."
@@ -813,10 +817,19 @@ if [ -f $K/UNINSTALL ] || [ -f $K/UNINSTALL-ALL ]; then
       if [ $_h = 0 ] && [ ! -d $HMGDATA ] && [ ! -e $HMGAPID ]; then
         HDONE=1; log "HMG-API를 지움(/data/hmgapi와 hmgapid가 없음을 확인)"
       else
-        rc=1; log "HMG-API 지우기 실패(종료 코드 $_h)"
+        rc=1; HFAIL=1; log "HMG-API 지우기 실패(종료 코드 $_h)"
         MSG="HMG-API를 지우지 못했습니다(그 전 단계는 끝남). USB의 NX4/install.log를 확인해 주세요."
       fi
     fi
+  fi
+  # HMG-API 지우기에 맡긴 되돌리기(공식 무선 모드를 뺀 계획의 다른 변경, engine status에 남은 몫)는 HMG-API를 실제로 지웠을 때만
+  # 끝난 것이다. 앞 단계 실패·모드 남음·삭제 실패로 지우지 못했으면 순정이 아닌 것이 남았으니 적용하라고 알린다(PR #162 리뷰 1)
+  if [ -n "$HOK" ] && [ -z "$HDONE" ] && { [ -n "$WDEFER" ] || [ -n "$OWN" ]; }; then
+    rc=1
+    log "HMG-API를 지우지 못해 그 삭제에 맡긴 되돌리기가 끝나지 않음(지운 모드가 바꾼 것이 순정이 아닐 수 있음)"
+    if [ "$WDEFER" = noplan ]; then _am=$PLANFAIL_MSG
+    else _am="순정으로 되돌리지 못한 파일·설정이 남았습니다. HMG-API 앱에서 변경 사항을 적용해 주세요(무선 모드 삭제)."; fi
+    if [ -n "$HFAIL" ]; then MSG="HMG-API를 지우지 못했습니다. $_am"; else MSG="${MSG:+$MSG }$_am"; fi
   fi
   # 남은 모드가 없으면 이 차의 map(설치기가 map-car --write·verify-map으로 만든 것)도 지운다. HMG-API를 지웠으면 이미 없다
   if [ -z "$(mods_in all)" ]; then

@@ -601,10 +601,16 @@ check "  UNINSTALL: 설치기 자신의 기록은 스틱(NX4/install.log)에 옮
 ts $U
 check "USB 설치기: 지울 것이 없으면 아무것도 하지 않음" '[ "$(cat $T/ts.rc)" = 1 ] && grep -q "설치되어 있지 않습니다" $T/ts.out && ! grep -q "engine remove" $T/calls'
 # 모드는 HMG-API 앱에서 지웠고 /data/nx4-kor 없이 작은 기록만 남은 차: 그것만 지우고 재부팅하지 않는다(예전에는 "설치되어 있지 않습니다"로 남김)
-mkdir -p $HD/logs/nx4-kor; echo x > $R/data/local/tmp/nx4-kor-notice.txt
+mkdir -p $HD/logs/nx4-kor; echo x > $R/data/local/tmp/nx4-kor-notice.txt; echo x > $R/data/local/tmp/nx4-kor-nochip.txt.nx4
 ts $U
-check "USB 설치기: 모드 없이 작은 기록(/data/local/tmp/nx4-kor*, logs/nx4-kor)만 남았으면 그것만 지우고 재부팅하지 않음(HMG-API 모드는 건드리지 않음)" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && [ ! -e $HD/logs/nx4-kor ] && [ ! -e $R/data/local/tmp/nx4-kor-notice.txt ] && grep -q "남은 기록만 지웠습니다. 재부팅하지 않아도 됩니다" $T/ts.out && ! grep -q "engine remove" $T/calls && [ -f $HD/mods/wireless-carplay-aa/mod.json ] && [ -f $HD/state/local-map.json ]' || cat $T/ts.out
+check "USB 설치기: 모드 없이 작은 기록(/data/local/tmp/nx4-kor*(nochip.sh의 .nx4 임시 파일 포함), logs/nx4-kor)만 남았으면 그것만 지우고 재부팅하지 않음(HMG-API 모드는 건드리지 않음)" \
+  '[ "$(cat $T/ts.rc)" = 0 ] && [ ! -e $HD/logs/nx4-kor ] && [ ! -e $R/data/local/tmp/nx4-kor-notice.txt ] && [ ! -e $R/data/local/tmp/nx4-kor-nochip.txt.nx4 ] && grep -q "남은 기록만 지웠습니다. 재부팅하지 않아도 됩니다" $T/ts.out && ! grep -q "engine remove" $T/calls && [ -f $HD/mods/wireless-carplay-aa/mod.json ] && [ -f $HD/state/local-map.json ]' || cat $T/ts.out
+# nx4-kor의 uninstall.sh가 실패해 모드 폴더가 남으면 지운 모드가 없으므로 engine status 확인을 하지 않고 "몫이 없음"도 남기지 않는다(PR #162 리뷰 2)
+cp -R $F $HD/mods/nx4-kor; modset $HD/mods/nx4-kor/mod.json conflicts=-; printf '#!/bin/sh\nexit 1\n' > $HD/mods/nx4-kor/bin/uninstall.sh
+ts $U
+check "  uninstall.sh가 실패해 지운 모드가 없으면 engine status 확인을 건너뜀(\"몫이 없음\"을 남기지 않음)" \
+  '[ "$(cat $T/ts.rc)" = 1 ] && [ -d $HD/mods/nx4-kor ] && ! grep -qx "hmgapid engine status" $T/calls && ! grep -q "몫이 없음" $K/install.log' || cat $T/ts.out
+rm -rf $HD/mods/nx4-kor
 # 2.0.x 위에 adb·HMG-API 앱으로 2.1.0이 들어간 차: 2.1.0의 uninstall.sh는 2.0.x의 기록(backup)을 되돌리지 못해 그 폴더만 남긴다(PR #50 리뷰 2).
 # UNINSTALL은 스틱의 legacy-2.0으로 마저 되돌린다. 그 uninstall.sh를 흉내: 모드 폴더와 backup 밖의 기록만 지움
 cp -R $F $HD/mods/nx4-kor; modset $HD/mods/nx4-kor/mod.json conflicts=-
@@ -678,10 +684,16 @@ rm -rf $HD/mods/adb
 hmgset 1.1.0; iall; pset plan-other
 ts $U
 check "  공식 무선 모드를 뺀 계획에 다른 변경이 섞여도 HMG-API를 지울 수 있으면 적용하지 않고 HMG-API 삭제(engine restore)에 맡김" \
-  '[ "$(cat $T/ts.rc)" = 0 ] && ! grep -q "engine apply" $T/calls && grep -qx "hmgapi-uninstall --purge" $T/calls && [ ! -d $HD ] && grep -q "아래 HMG-API 지우기(engine restore)가 모두 순정으로 되돌림" $K/install.log' || cat $T/ts.out
+  '[ "$(cat $T/ts.rc)" = 0 ] && ! grep -q "engine apply" $T/calls && grep -qx "hmgapi-uninstall --purge" $T/calls && [ ! -d $HD ] && grep -q "아래 HMG-API 지우기(engine restore)에 맡김" $K/install.log' || cat $T/ts.out
 hmgback; hmgset 1.1.0; iall; pset plan-krfork; echo 1 > $T/huninst.rc
 ts $U; rm -f $T/huninst.rc
 check "  HMG-API 자신의 삭제가 실패하면 실패로 알림(HMG-API는 남음)" '[ "$(cat $T/ts.rc)" = 1 ] && grep -q "HMG-API를 지우지 못했습니다" $T/ts.out && [ -f $HD/installed.txt ]' || cat $T/ts.out
+# 공식 무선 모드의 되돌리기 적용을 HMG-API 지우기에 맡겼는데(계획에 다른 변경) 그 삭제가 실패하면, 순정이 아닌 것이 남았으니
+# "그 전 단계는 끝남" 대신 HMG-API 앱에서 적용하라고 알린다(PR #162 리뷰 1)
+hmgback; hmgset 1.1.0; iall; pset plan-other; echo 1 > $T/huninst.rc
+ts $U; rm -f $T/huninst.rc
+check "  되돌리기를 HMG-API 지우기에 맡겼는데 그 삭제가 실패하면 적용하라고 알림(\"그 전 단계는 끝남\"이 아님)" \
+  '[ "$(cat $T/ts.rc)" = 1 ] && grep -q "HMG-API를 지우지 못했습니다. 순정으로 되돌리지 못한 파일·설정이 남았습니다. HMG-API 앱에서 변경 사항을 적용해 주세요(무선 모드 삭제)." $T/ts.out && ! grep -q "그 전 단계는 끝남" $T/ts.out && ! grep -q "engine apply" $T/calls && grep -q "그 삭제에 맡긴 되돌리기가 끝나지 않음" $K/install.log' || cat $T/ts.out
 # 확인(engine status): 지운 모드의 몫이 HMG-API가 맡은 파일에 남았는데 HMG-API를 지우지 않으면(여기서는 판이 낮음) 실패로 알리고 그 줄을 기록에 남긴다
 hmgset 1.1.0-rc.8; iall; pset plan-krfork; echo "ok       /system/lib/libcarplaylog.so [wireless-carplay-aa] stock absent, expected 1234" > $T/status.out
 ts $U; rm -f $T/status.out
