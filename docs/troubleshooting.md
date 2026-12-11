@@ -191,7 +191,7 @@ NEMESIS 1.17(LivePatch)이 깔린 차에서 다음 둘 중 하나가 일어나�
   - **비상 USB는 아직 차에서 된 적이 없습니다**(#397, 2026-11-25 기준). 한 차에서는 NEMESIS가 스틱을 돌리지 않았습니다. USB는 Android의 저장소 서비스가 붙이는데, Android가 뜨지 않으면 그 서비스도 돌지 않기 때문입니다. 안 되면 미리 켜 둔 adb나 대리점이 남은 길입니다.
   - `FORCE`로 설치한 차를 rc.9로 올려 뜨지 않게 된 경우에는 이 복구를 쓰지 않습니다. 차에 순정 파일이 남지 않았기 때문입니다. 그 차의 순정 펌웨어나 대리점 리플래시가 길이고, #397에 댓글로 알립니다(HMG-API 1.1.0-rc.10 릴리스 노트).
 - **Android가 뜨지 않는 차에서 NEMESIS를 지우지 마세요.** 고쳐지지 않고, 위 복구에 쓰는 NEMESIS의 USB 처리와 root가 함께 없어집니다.
-- 미리 막는 법은 [README](../README.md) "HMG-API를 지울 때"에 있습니다. 먼저 HMG-API를 rc.10 이상으로 올린 뒤 지우면 됩니다(HMG-API 릴리스의 USB·update zip·NEMESIS Manager용 `hmgapi-<판>-nemesis.zip`. 이 저장소의 USB는 NEMESIS가 깔린 차에서 쓰지 않음: 2.1.2 이후는 멈추고 2.1.1 이전은 NX4 KOR까지 설치함). 따로 받은 rc.9로 올리지 않습니다.
+- 미리 막는 법은 아래 "[HMG-API를 지우기 전에(NEMESIS 1.17)](#hmg-api를-지우기-전에nemesis-117)"에 있습니다. 먼저 HMG-API를 rc.10 이상으로 올린 뒤 지우면 됩니다(HMG-API 릴리스의 USB·update zip·NEMESIS Manager용 `hmgapi-<판>-nemesis.zip`. 이 저장소의 USB는 NEMESIS가 깔린 차에서 쓰지 않음: 2.1.2 이후는 멈추고 2.1.1 이전은 NX4 KOR까지 설치함). 따로 받은 rc.9로 올리지 않습니다.
 
 ## 되돌리기(가벼운 것부터)
 
@@ -212,9 +212,39 @@ NEMESIS 1.17(LivePatch)이 깔린 차에서 다음 둘 중 하나가 일어나�
    - HMG-API만 따로 지울 때는 **NX4 KOR를 먼저 지운 뒤에** 합니다. HMG-API 삭제는 HMG-API를 통해 바꾼 것만 되돌리므로, 2.0.x를 쓰던 차에서 순서를 바꾸면 2.0.x의 Wi-Fi 잠금이 남습니다.
    - HMG-API 릴리스 USB로 지울 수도 있습니다. 이 저장소의 릴리스 USB는 맨 위 설치기가 NX4 KOR 것이라 `HMGAPI/UNINSTALL`을 읽지 않으니, HMG-API 릴리스의 `hmgapi-<판>-usb.zip`을 따로 풀고 `HMGAPI` 폴더에 빈 파일 `UNINSTALL`을 만들어 Update OTA를 누릅니다.
    - HMG-API의 `UNINSTALL`은 모드 파일과 설정을 남기고 모드 앱을 꺼 두기만 합니다. 모두 지우려면 `UNINSTALL-PURGE`를 씁니다.
+   - 까닭과 차례는 아래 "[HMG-API를 지우기 전에(NEMESIS 1.17)](#hmg-api를-지우기-전에nemesis-117)"에 있습니다.
 3. **최후의 길: 순정 내비 업데이트**
    - 현대 내비게이션 업데이트로 순정 펌웨어를 다시 깔면 시스템 파일이 순정으로 돌아갑니다(HMG-API 문서 기준). HMG-API의 시스템 파일도 함께 사라집니다.
    - `/data`에 있는 것(이 모드의 기록, 2.0.x를 쓰던 차는 그 판의 Wi-Fi 설정 파일 잠금 등)은 남습니다. 그 뒤에도 Wi-Fi가 이상하면, NX4 KOR 릴리스 USB로 1단계(`NX4/UNINSTALL`)를 한 번 돌립니다. HMG-API가 없어도 USB의 사본과 남은 기록으로 되돌립니다. 2.0.x가 남긴 것(Wi-Fi 잠금 등)은 USB의 `NX4/legacy-2.0`으로 되돌립니다.
+
+## HMG-API를 지우기 전에(NEMESIS 1.17)
+
+> ⚠️ **NEMESIS 1.17이 깔린 차에서는 HMG-API를 1.1.0-rc.10 이상으로 올리기 전에 지우지 마세요**([Open-HMG/HMG-API#397](https://github.com/Open-HMG/HMG-API/issues/397)).
+> - HMG-API 1.1.0-rc.8 이하를 NEMESIS 1.17에서 지우면 재부팅 한두 번 뒤 Android가 뜨지 않습니다.
+> - `HMGAPI/FORCE`로 설치한 NEMESIS 1.17 차는 1.1.0-rc.9로 올리기만 해도 Android가 뜨지 않고, 차에 순정 파일이 남지 않습니다. 그런 차는 rc.9를 거치지 않고 rc.10으로 바로 올립니다.
+> - 한번 Android가 뜨지 않으면 차주가 되돌리기 어렵습니다. 미리 켜 둔 adb가 아니면 대리점에 맡겨야 할 수 있습니다(위 "HMG-API를 지운 뒤 Android가 뜨지 않을 때").
+> - NEMESIS 1.16 이하나 NEMESIS가 없는 차는 해당하지 않습니다.
+
+**까닭**
+- NEMESIS 1.17(LivePatch)은 `/system/bin/app_process`를 자기 스크립트로 바꾸고 `app_process.real`로 Android를 띄웁니다.
+- rc.8 이하의 HMG-API 삭제는 이것을 모릅니다. 순정 파일을 NEMESIS 스크립트 자리(`app_process`)에 되돌리고, 래퍼가 부르는 순정 사본(`app_process.hmgapi-stock`)을 지웁니다.
+- 다음 부팅에 NEMESIS가 스크립트를 다시 씁니다. 그러면 `app_process.real`에 남은 HMG-API 래퍼가 지워진 사본을 불러 Android가 뜨지 않습니다.
+- rc.8 이하는 NEMESIS 1.17이 먼저 깔린 차에 설치를 거절했습니다("isn't a known stock build"). 그때 `FORCE`로 넘기면 NEMESIS의 스크립트를 "순정" 사본으로 저장합니다. 그런 차를 rc.9로 올리면 마지막 순정 파일을 덮어씁니다.
+- rc.9가 삭제를, rc.10이 `FORCE` 설치 차를 고쳤습니다(HMG-API 1.1.0-rc.10 릴리스 노트). rc.9 릴리스는 rc.10이 나오며 지워졌습니다.
+
+**차례**
+
+지울 때 도는 것은 그 HMG-API를 설치(업데이트)할 때 저장해 둔 삭제입니다. 그래서 새 판 HMG-API USB의 `HMGAPI/UNINSTALL`로 지워도 차에 든 판의 삭제가 돕니다. 반드시 **먼저 올린 뒤** 지웁니다.
+1. HMG-API 판을 봅니다. 관리 앱 "자세히" 표의 HMG-API 칸이나 HMG-API 앱에 나옵니다.
+2. 1.1.0-rc.10보다 낮으면 HMG-API 릴리스의 `hmgapi-<판>-update.zip`을 HMG-API 앱 "Check USB updates"로 넣거나 HMG-API 릴리스의 USB(`hmgapi-<판>-usb.zip`)로 올리고 두 번 재부팅합니다(rc.10 이상, HMG-API 1.1.0-rc.10 릴리스 노트의 NEMESIS 1.17 안내). NEMESIS Manager로 `hmgapi-<판>-nemesis.zip`을 넣어도 됩니다. 이 저장소의 USB는 쓰지 않습니다(2.1.2 이후는 멈추고, 2.1.1 이전은 HMG-API를 올린 뒤 NX4 KOR까지 설치함, [#75](https://github.com/jay-park-lab/hmgapi-nx4-kor/issues/75)).
+3. 재부팅한 뒤 NX4 KOR를 먼저(USB `NX4/UNINSTALL`), HMG-API를 나중에 지웁니다(위 "되돌리기" 2). 이 USB의 `NX4/UNINSTALL-ALL`은 이 차례로 한 번에 지웁니다.
+
+이미 rc.8 이하를 지웠다면 위 "[HMG-API를 지운 뒤 Android가 뜨지 않을 때](#hmg-api를-지운-뒤-android가-뜨지-않을-때nemesis-117)"를 따릅니다.
+
+**NEMESIS도 지우는 차**
+- rc.10으로 올리지 못한다면 **NEMESIS를 먼저, HMG-API를 나중에** 지우는 것도 안전한 차례입니다. #397의 표에서 HMG-API가 아직 있을 때 NEMESIS를 지우는 경우입니다. `FORCE`로 설치한 차는 rc.10으로 먼저 올리는 것이 차례이고(HMG-API 1.1.0-rc.10 릴리스 노트), 올리지 못하면 #397을 먼저 봅니다.
+- 거꾸로 rc.8 이하의 HMG-API를 지우고 재부팅한 뒤 NEMESIS를 지우면, 차주가 고칠 길이 없어 대리점에 맡겨야 할 수 있습니다.
+- Android가 뜨지 않는 차에서는 NEMESIS를 지우지 마세요.
 
 ## 도움을 청할 때 남길 것
 
