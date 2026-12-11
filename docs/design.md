@@ -479,7 +479,7 @@ Wi-Fi 칩이 없는 차(NX4HEV 260902)의 무선은 USB Wi-Fi 동글로 합니�
 - `NX4/UNINSTALL`: nx4-kor와 그것이 남긴 것을 지웁니다. HMG-API와 공식 무선 모드는 남깁니다.
   - 설치된 모드의 `bin/uninstall.sh` → `scripts/preun.sh`(관리 앱 작업 파일 지우기 → HMG-API에서 이 모드를 뺌 → HMG-API 폴더의 이 모드 서비스 기록 `logs/nx4-kor`와 설정 `settings/nx4-kor.json` 지우기. 2.1.0은 시스템 파일을 바꾸지 않아 적용할 것이 없음) → 기록 지우기 → 재부팅.
     - HMG-API `engine remove`는 모드의 기록·설정을 일부러 남깁니다. 그래서 `preun.sh`가 지웁니다. 업데이트(`NX4_UPDATE=1`)와 HMG-API에서 빼지 못한 때는 둡니다. 공식 무선 모드의 것은 건드리지 않습니다.
-  - 그 뒤 설치기가 모드 폴더 없이 남은 것을 한 번 더 찾아 지웁니다(`nx4_left`): `/data/local/tmp/nx4-kor`·`nx4-kor-*.txt`(`.tmp` 포함), `/data/hmgapi/public/nx4-kor-*.txt`, `logs/nx4-kor`, `settings/nx4-kor.json`. 옛 판의 `uninstall.sh`나 HMG-API 앱으로 지운 차에 남은 것입니다. 지운 것은 `install.log`에 "남은 것 지움: <경로>"로 남깁니다.
+  - 그 뒤 설치기가 모드 폴더 없이 남은 것을 한 번 더 찾아 지웁니다(`nx4_left`): `/data/local/tmp/nx4-kor`·`nx4-kor-*.txt`(`.tmp`·`.nx4` 포함), `/data/hmgapi/public/nx4-kor-*.txt`, `logs/nx4-kor`, `settings/nx4-kor.json`. 옛 판의 `uninstall.sh`나 HMG-API 앱으로 지운 차에 남은 것입니다. 지운 것은 `install.log`에 "남은 것 지움: <경로>"로 남깁니다.
   - 남은 HMG-API 모드가 없으면 이 차의 map(`state/local-map.json`)과 확인 결과(`state/map-check.json`)도 지웁니다. 다른 모드가 남았으면 둡니다.
   - 확인: 지운 뒤 `engine status`(HMG-API가 설치 때 남긴 순정·기대 md5로 맡은 파일·설정을 봄)에 지운 모드의 몫(`[nx4-kor]`, `[…, nx4-kor]` 꼴 줄)이 없는지 봅니다. 없으면 "확인: HMG-API가 맡은 파일·설정에 지운 모드의 몫이 없음(engine status)"을 남기고, 남았으면 그 줄을 남기고 "순정으로 되돌리지 못한 파일·설정이 남았습니다. HMG-API 앱에서 변경 사항을 적용해 주세요."로 끝냅니다. HMG-API까지 지울 수 있는 `UNINSTALL-ALL`은 그 삭제가 모두 되돌리므로 여기서는 기록만 남기고, HMG-API를 실제로 지우지 못하면 아래와 같이 실패로 알립니다. 지우기가 실패해 지운 모드가 없으면(모드 폴더가 남음) 확인하지 않습니다(PR #162 리뷰 2).
   - 모드 폴더 없이 위의 남은 것만 있는 차는 재부팅 없이 지우고 "NX4 KOR: 설치된 모드가 없어 남은 기록만 지웠습니다. 재부팅하지 않아도 됩니다."로 끝냅니다. 지울 것이 하나도 없으면 전처럼 "NX4 KOR 모드가 설치되어 있지 않습니다. 아무것도 바꾸지 않았습니다."입니다.
